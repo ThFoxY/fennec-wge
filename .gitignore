@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.tsbuildinfo
+apps/docs/.vitepress/cache/
+apps/docs/.vitepress/dist/
+
+# Tests and coverage
+coverage/
+playwright-report/
+test-results/
+
+# Tauri / Rust (from M8)
+target/
+
+# Fennec editor state and local cache (never committed, see docs/adr/0008)
+.fennec/
+
+# Personal agent files
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/worktrees/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# OS and editors
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
