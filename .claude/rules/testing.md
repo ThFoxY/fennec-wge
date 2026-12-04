@@ -1,0 +1,42 @@
+---
+paths:
+  - "**/*.test.ts"
+  - "packages/**"
+  - "scripts/**"
+---
+
+# Testing
+
+## Levels
+
+| Level                    | Tool                      | Where                        | What                                                             |
+| ------------------------ | ------------------------- | ---------------------------- | ---------------------------------------------------------------- |
+| Unit and integration     | Vitest                    | `*.test.ts` next to the code | Logic of every package and script                                |
+| Golden replays (from M7) | Vitest + headless runtime | `examples/*/replays/`        | Recorded sessions must reach their recorded state hash           |
+| End-to-end (from M8)     | Playwright                | `apps/editor/e2e/`           | Editor flows and exported games, on Chromium, Firefox and WebKit |
+
+## Rules
+
+- Every change to behavior comes with a test that fails without the change.
+- For a bug: first write a test that reproduces it, then fix it.
+- Test behavior through the public API, not private details.
+- Tests are deterministic: no real time, no real network, no `Math.random`. Use fixed
+  seeds and fake clocks. A flaky test is a bug.
+- Tests do not depend on the OS: build paths with `node:path`, compare with `/`
+  separators, never assume CRLF or LF in inputs read from disk.
+- Use temporary folders (`mkdtempSync(join(tmpdir(), "fennec-"))`) and clean them up.
+- Shared fixtures and replay helpers belong in `@fennec-wge/test-utils`.
+- Import test functions explicitly: `import { describe, expect, it } from "vitest";`.
+
+## Coverage
+
+- `pnpm test:coverage` fails below 80 % of lines, functions, branches and statements in
+  `packages/*/src`. Never lower the threshold to pass.
+- Coverage is a floor, not a goal. Test edge cases: empty input, limits, invalid data.
+
+## Golden replays
+
+- A golden replay is a recorded input file plus the expected final state hash.
+- A changed hash fails CI. If the gameplay change is intended, update the hash in the same
+  pull request and explain why in its description.
+- Scope for v0.1: identical on the same build and platform.

@@ -1,0 +1,33 @@
+# Fennec
+
+> Fennec is an open-source (MIT) 2D game engine for game jams. It has a browser editor, event-based logic (conditions, actions, implicit picking) compiled to TypeScript, a deterministic runtime with record and replay, and a merge-friendly text project format for teams using Git. It is in early development.
+
+## Start here
+
+- [README](https://github.com/ThFoxY/fennec-wge/blob/main/README.md): pitch, status, quick start
+- [AGENTS.md](https://github.com/ThFoxY/fennec-wge/blob/main/AGENTS.md): commands, repository map, rules and workflow for AI agents
+- [PRODUCT.md](https://github.com/ThFoxY/fennec-wge/blob/main/PRODUCT.md): vision, users, pillars, non-goals
+
+## Architecture
+
+- [ARCHITECTURE.md](https://github.com/ThFoxY/fennec-wge/blob/main/ARCHITECTURE.md): layers, packages, data flow, determinism, project format
+- [Architecture decision records](https://github.com/ThFoxY/fennec-wge/blob/main/docs/adr/README.md): every decision with its context and consequences
+
+## Rules
+
+- [Code style](https://github.com/ThFoxY/fennec-wge/blob/main/.claude/rules/code-style.md)
+- [Testing](https://github.com/ThFoxY/fennec-wge/blob/main/.claude/rules/testing.md)
+- [API conventions](https://github.com/ThFoxY/fennec-wge/blob/main/.claude/rules/api-conventions.md)
+- [Determinism](https://github.com/ThFoxY/fennec-wge/blob/main/.claude/rules/determinism.md)
+- [File format](https://github.com/ThFoxY/fennec-wge/blob/main/.claude/rules/file-format.md)
+
+## Project
+
+- [ROADMAP.md](https://github.com/ThFoxY/fennec-wge/blob/main/ROADMAP.md): releases, milestones, acceptance tests, open questions
+- [CONTRIBUTING.md](https://github.com/ThFoxY/fennec-wge/blob/main/CONTRIBUTING.md): setup, commits, definition of done
+- [DESIGN.md](https://github.com/ThFoxY/fennec-wge/blob/main/DESIGN.md): editor UX principles, visual identity
+
+## Optional
+
+- [Documentation site](https://thfoxy.github.io/fennec-wge/)
+- [Original project brief (2026-11-29)](https://github.com/ThFoxY/fennec-wge/blob/main/docs/archive/2026-11-29-project-brief.md)

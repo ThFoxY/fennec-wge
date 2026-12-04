@@ -1,0 +1,16 @@
+{
+  "name": "Fennec",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "26"
+    }
+  },
+  "postCreateCommand": "npm install --global pnpm@12.26.0 && pnpm install",
+  "forwardPorts": [5173],
+  "customizations": {
+    "vscode": {
+      "extensions": ["biomejs.biome", "vitest.explorer", "editorconfig.editorconfig"]
+    }
+  }
+}

@@ -1,0 +1,17 @@
+packages:
+  - apps/*
+  - packages/*
+
+# pnpm runs no dependency install scripts unless they are listed here.
+allowBuilds:
+  esbuild: true
+  lefthook: false
+
+# The docs site's content lives in docs/, outside apps/docs, so the Markdown pages
+# compiled by VitePress must resolve Vue from the repository root.
+publicHoistPattern:
+  - vue
+  - "@vue/*"
+
+# Exact versions only; Dependabot proposes updates.
+saveExact: true

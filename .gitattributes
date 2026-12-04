@@ -1,0 +1,30 @@
+# Every text file is stored and checked out with LF line endings, on every OS.
+# Deterministic output (byte-identical saves) depends on it. See docs/adr/0008.
+* text=auto eol=lf
+
+# Windows scripts keep CRLF.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary assets.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.ogg binary
+*.mp3 binary
+*.wav binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.pdf binary
+*.zip binary
+
+# Generated files: hide from diffs and language stats.
+pnpm-lock.yaml linguist-generated=true -diff
+.claude/skills/** linguist-generated=true

@@ -1,0 +1,28 @@
+{
+  "name": "@fennec-wge/renderer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fennec renderer interface and its PixiJS v8 backend (WebGPU, WebGL2 fallback).",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ThFoxY/fennec-wge.git",
+    "directory": "packages/renderer"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@fennec-wge/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

@@ -1,0 +1,154 @@
+# Architecture
+
+Fennec is a TypeScript monorepo in four layers. Each layer may only import from the layers
+below it, and CI checks that boundary (`pnpm check:layers`,
+[ADR-0033](docs/adr/0033-layer-boundary-enforcement.md)).
+
+## Layers
+
+```mermaid
+flowchart TB
+  subgraph Authoring
+    editor["Editor<br/>SolidJS web app"]
+    desktop["Desktop shell<br/>Tauri 2"]
+    cli["CLI<br/>fennec check, build, test"]
+  end
+  subgraph Project
+    format["format<br/>schemas, serializer, migrations"]
+    compiler["compiler<br/>event text to TypeScript"]
+    game[("Game project<br/>plain text files in Git")]
+  end
+  subgraph Runtime
+    runtime["runtime core<br/>tick loop, ECS, input, replay"]
+    plugins["plugins-core<br/>built-in objects and behaviors"]
+    renderer["renderer<br/>interface + PixiJS v8"]
+  end
+  subgraph Output
+    web["Web build"]
+    player["Desktop player"]
+    replays["Replay files"]
+  end
+  Authoring -->|depends on| Project
+  Project -->|depends on| Runtime
+  Runtime -->|bundled into| Output
+```
+
+The **game project** is the shared contract: the editor and the CLI write it, the compiler
+and the runtime read it.
+
+| Layer                | Packages                                                         | May depend on                                |
+| -------------------- | ---------------------------------------------------------------- | -------------------------------------------- |
+| Authoring            | `apps/editor`, `apps/desktop`, `packages/cli`                    | Authoring, Project, Runtime                  |
+| Project              | `packages/format`, `packages/compiler`                           | Project, Runtime                             |
+| Runtime              | `packages/runtime`, `packages/renderer`, `packages/plugins-core` | Runtime                                      |
+| Output               | `apps/player`                                                    | Runtime                                      |
+| Support (tests only) | `packages/test-utils`                                            | Project, Runtime; only ever a dev dependency |
+| Tooling              | `apps/docs`                                                      | Anything; nothing depends on it              |
+
+Packages in the same layer may depend on each other, without cycles. The layer of every
+package is declared in `scripts/check-layers.ts`.
+
+## Packages
+
+| Package                    | Purpose                                                                                     | Starts in |
+| -------------------------- | ------------------------------------------------------------------------------------------- | --------- |
+| `@fennec-wge/format`       | Schemas (Valibot), deterministic serializer, versioned migrations                           | M1        |
+| `@fennec-wge/compiler`     | Event file → parser → validated syntax tree → TypeScript module                             | M4        |
+| `@fennec-wge/runtime`      | Fixed-timestep loop, seeded random, ECS-style data, input, record and replay, headless mode | M2        |
+| `@fennec-wge/renderer`     | Fennec renderer interface; PixiJS v8 backend (WebGPU, WebGL2 fallback)                      | M3        |
+| `@fennec-wge/plugins-core` | Built-in objects and behaviors, on the public plugin API                                    | M3        |
+| `@fennec-wge/cli`          | `fennec check`, `fennec build`, `fennec test`                                               | M1        |
+| `@fennec-wge/test-utils`   | Shared fixtures and replay helpers                                                          | M1        |
+| `apps/editor`              | SolidJS editor: scene editor, event editor, preview                                         | M8        |
+| `apps/desktop`             | Tauri 2 shell around the editor                                                             | M8        |
+| `apps/player`              | Prebuilt desktop player for exported games                                                  | M12       |
+| `apps/docs`                | VitePress site; content in `docs/`                                                          | M0        |
+
+## Data flow
+
+```mermaid
+flowchart LR
+  user(["Jammer"]) --> editor["Editor / CLI"]
+  editor -->|writes| files[("Project files<br/>.json, .jsonl, .events")]
+  files -->|read by| format["format<br/>validate + migrate"]
+  files -->|.events| compiler["compiler"]
+  compiler -->|TypeScript module| bundle["Game bundle"]
+  format --> bundle
+  runtime["runtime + plugins + renderer"] --> bundle
+  bundle --> web["Web build"]
+  bundle --> player["Desktop player"]
+  bundle -->|headless| replay["Golden replays in CI"]
+```
+
+## Determinism
+
+Game logic runs in fixed ticks with no hidden sources of randomness, so a recorded session
+replays to the identical state ([ADR-0009](docs/adr/0009-deterministic-runtime-with-replay.md)).
+
+- **Fixed timestep.** Logic runs at a fixed tick rate. Rendering interpolates between ticks
+  and never changes game state.
+- **Seeded randomness.** One seeded generator per game.
+- **No wall clock in logic.** Game time is the tick count.
+- **Stable order.** Instances are processed in creation order. Events run top to bottom,
+  once per tick.
+- **Data and logic apart.** Instance data lives in plain components; systems run in a
+  documented, fixed order.
+
+Logic code lives in `packages/runtime/src` and `packages/plugins-core/src`.
+`pnpm check:determinism` bans `Math.random`, `Date.now`, `performance.now`, timers and
+similar APIs there. Only `packages/runtime/src/host/`, which drives frames from the real
+clock, may use them. See [.claude/rules/determinism.md](.claude/rules/determinism.md).
+
+## Game project format
+
+A game project is a folder of plain text files, designed so that two people editing
+different things never conflict ([ADR-0008](docs/adr/0008-merge-friendly-text-format.md)).
+Proposed layout, confirmed by ADRs during M1:
+
+```
+my-game/
+  fennec.json              project manifest: name, format version, settings
+  objects/
+    player.object.json     one file per object definition
+  scenes/
+    level-1/
+      scene.json           scene settings and layers
+      instances.jsonl      one instance per line, sorted by ID
+      level-1.events       event sheet in Fennec event syntax
+  assets/
+    sprites/  sounds/  tilesets/
+  .gitattributes           generated by Fennec
+  .gitignore               generated by Fennec
+  .fennec/                 local cache and editor state, never committed
+```
+
+See [.claude/rules/file-format.md](.claude/rules/file-format.md) for the merge-safety rules.
+
+## Workspace conventions
+
+- Every package exports its TypeScript sources under the `@fennec-wge/source` condition and
+  its built files to everyone else, so tests and type checks never need a build
+  ([ADR-0032](docs/adr/0032-workspace-package-conventions.md)).
+- Repository scripts are TypeScript run directly by Node.js, with no dependencies
+  ([ADR-0034](docs/adr/0034-cross-platform-repository-scripts.md)).
+- The runtime has a gzip size budget, checked by `pnpm check:size` (`size-budget.json`).
+
+## Repository layout
+
+```
+fennec-wge/
+  apps/
+    editor/            SolidJS editor (web), from M8
+    desktop/           Tauri shell around the editor, from M8
+    player/            Desktop player for exported games, from M12
+    docs/              VitePress configuration; content in docs/
+  packages/
+    format/  compiler/  runtime/  renderer/  plugins-core/  cli/  test-utils/
+  examples/
+    platformer/        Reference game, covered by golden replays (v0.1 gate)
+  docs/                Site content: guide, contributing, ADRs (docs/adr/)
+  scripts/             Repository checks (layers, determinism, skills, size, commits)
+  .agents/skills/      Canonical agent skills
+  .claude/             Claude Code settings, rules, subagents, hooks, mirrored skills
+  .github/             Workflows, templates, Copilot instructions
+```

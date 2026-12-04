@@ -1,0 +1,28 @@
+# Git hooks, installed by `pnpm install` (the root "prepare" script).
+# Docs: https://lefthook.dev
+
+pre-commit:
+  parallel: true
+  jobs:
+    - name: biome
+      glob: "*.{js,ts,tsx,mjs,cjs,json,jsonc,css}"
+      run: pnpm exec biome check --write --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+      stage_fixed: true
+    - name: skills
+      glob: ".agents/skills/**"
+      run: pnpm run sync:skills && git add .claude/skills
+
+commit-msg:
+  jobs:
+    - name: conventional-commit
+      run: node scripts/check-commit-msg.ts {1}
+
+pre-push:
+  parallel: true
+  jobs:
+    - name: lint
+      run: pnpm run lint
+    - name: typecheck
+      run: pnpm run typecheck
+    - name: test
+      run: pnpm run test

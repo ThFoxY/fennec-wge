@@ -1,0 +1,9 @@
+{
+  "budgets": [
+    {
+      "name": "@fennec-wge/runtime",
+      "path": "packages/runtime/dist",
+      "maxGzipBytes": 30720
+    }
+  ]
+}
