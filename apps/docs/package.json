@@ -1,0 +1,16 @@
+{
+  "name": "@fennec-wge/docs",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fennec documentation site (VitePress). Content lives in the repository's docs/ folder.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev .",
+    "build": "vitepress build .",
+    "preview": "vitepress preview ."
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4"
+  }
+}
