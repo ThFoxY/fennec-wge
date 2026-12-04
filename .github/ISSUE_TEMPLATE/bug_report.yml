@@ -1,0 +1,55 @@
+name: Bug report
+description: Something does not work as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! For a security vulnerability, do not open an issue:
+        see SECURITY.md.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest steps or project that shows the bug. A replay file helps a lot.
+      placeholder: |
+        1. Open …
+        2. Click …
+        3. See …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Fennec version or commit
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen?
+      multiple: true
+      options:
+        - Web editor
+        - Desktop app
+        - CLI
+        - Exported web game
+        - Exported desktop game
+        - Not sure
+  - type: input
+    id: environment
+    attributes:
+      label: OS and browser
+      placeholder: Windows 11, Firefox 150
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      render: text
