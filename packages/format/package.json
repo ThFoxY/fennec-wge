@@ -24,5 +24,11 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "valibot": "1.6.0"
+  },
+  "devDependencies": {
+    "@fennec-wge/test-utils": "workspace:*"
   }
 }
