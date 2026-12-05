@@ -2,7 +2,7 @@
   "name": "@fennec-wge/cli",
   "version": "0.0.0",
   "private": true,
-  "description": "Fennec command-line interface: fennec check, build and test.",
+  "description": "Fennec command-line interface: fennec check and fennec format.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -18,6 +18,9 @@
       "default": "./dist/index.js"
     }
   },
+  "bin": {
+    "fennec": "./dist/bin.js"
+  },
   "files": [
     "dist"
   ],
@@ -26,7 +29,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@fennec-wge/format": "workspace:*",
-    "@fennec-wge/compiler": "workspace:*"
+    "@fennec-wge/compiler": "workspace:*",
+    "@fennec-wge/format": "workspace:*"
+  },
+  "devDependencies": {
+    "@fennec-wge/test-utils": "workspace:*"
   }
 }

@@ -24,6 +24,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "build": "pnpm -r run build",
+    "fennec": "node --conditions=@fennec-wge/source packages/cli/src/bin.ts",
     "check:layers": "node scripts/check-layers.ts",
     "check:determinism": "node scripts/check-determinism.ts",
     "check:skills": "node scripts/sync-skills.ts --check",
