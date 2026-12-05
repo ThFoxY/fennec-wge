@@ -33,6 +33,7 @@ pnpm test               # vitest run (all packages and scripts)
 pnpm test packages/format       # run one package's tests
 pnpm build              # build every package in dependency order
 pnpm docs:dev           # docs site at localhost
+pnpm fennec check <dir> # run the fennec CLI from source (check, format)
 pnpm sync:skills        # copy .agents/skills/ to .claude/skills/
 pnpm changeset          # record a user-facing change
 ```
@@ -47,7 +48,7 @@ packages/compiler      event text → syntax tree → TypeScript module      (Pr
 packages/runtime       tick loop, ECS, input, replay, headless           (Runtime layer)
 packages/renderer      renderer interface + PixiJS v8 backend            (Runtime layer)
 packages/plugins-core  built-in objects and behaviors                    (Runtime layer)
-packages/cli           fennec check, build, test                         (Authoring layer)
+packages/cli           fennec check, format (later build, test)          (Authoring layer)
 packages/test-utils    shared fixtures and replay helpers                (dev-only)
 apps/editor, apps/desktop, apps/player   placeholders until M8 / M12
 apps/docs              VitePress config; site content is in docs/

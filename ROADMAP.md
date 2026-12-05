@@ -34,8 +34,8 @@ to the three desktop OSes.
 
 | ID                                 | Milestone                | Acceptance test                                              | Status      |
 | ---------------------------------- | ------------------------ | ------------------------------------------------------------ | ----------- |
-| [M0](#m0-foundations)              | Foundations              | CI is green on Windows, macOS and Linux                      | In progress |
-| [M1](#m1-project-format-v1)        | Project format v1        | Load then save a sample project: byte-identical files        | Not started |
+| [M0](#m0-foundations)              | Foundations              | CI is green on Windows, macOS and Linux                      | Done        |
+| [M1](#m1-project-format-v1)        | Project format v1        | Load then save a sample project: byte-identical files        | In review   |
 | [M2](#m2-game-loop)                | Game loop                | A headless simulation gives the same state hash twice        | Not started |
 | [M3](#m3-2d-rendering)             | 2D rendering             | An animated sprite shows under both WebGPU and WebGL2        | Not started |
 | [M4](#m4-events-and-compiler)      | Events and compiler      | A text event sheet compiles and runs                         | Not started |
@@ -88,8 +88,9 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
   with tests; `fennec check` in the CLI; generated `.gitignore` and `.gitattributes`;
   test fixtures in `test-utils`.
 - **Out of scope:** event sheet contents (M4), editor (M8), merge driver (v0.2).
-- **ADRs:** project layout and file naming; ID format; canonical serialization rules;
-  migration strategy; `fennec check` rules and exit codes.
+- **ADRs:** 0036 project layout and file naming; 0037 ID format; 0038 canonical
+  serialization; 0039 format versioning and migrations; 0040 `fennec check` and
+  `fennec format`.
 - **Acceptance test:** load then save a sample project: every file is byte-identical.
   `fennec check` reports a clear error on a broken file.
 - **Depends on:** M0.
