@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import * as fs from "node:fs";
 import { tmpdir } from "node:os";
-import { join, parse } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { join, parse, sep } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   checkTarget,
   fileSystem,
@@ -11,9 +11,31 @@ import {
   toProjectPath,
 } from "./file-system.ts";
 
+/**
+ * Makes `lstatSync` fail with a system error code when a test asks, to give every system
+ * the errors only some of them raise.
+ */
+const lstatFailure = vi.hoisted(() => ({
+  code: undefined as ((path: string) => string | undefined) | undefined,
+}));
+
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  return {
+    ...actual,
+    lstatSync: (path: fs.PathLike, options?: fs.StatSyncOptions) => {
+      const code = lstatFailure.code?.(String(path));
+      if (code !== undefined) throw systemError(code);
+      return actual.lstatSync(path, options);
+    },
+  };
+});
+
+const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = fs;
 const temporaryFolders: string[] = [];
 
 afterEach(() => {
+  lstatFailure.code = undefined;
   for (const folder of temporaryFolders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 
@@ -124,6 +146,24 @@ describe("checkTarget", () => {
     writeFileSync(join(folder, "scenes"), "");
     expect(() => checkTarget(folder, "scenes/a/scene.json", "write")).toThrow(
       /^Cannot write scenes\/a\/scene\.json: scenes is not a folder$/,
+    );
+  });
+
+  it("refuses a path through a file on systems that report it as ENOTDIR", () => {
+    const folder = temporaryFolder();
+    writeFileSync(join(folder, "scenes"), "");
+    // Linux and macOS fail this way on their own; Windows says the path does not exist.
+    lstatFailure.code = (path) =>
+      path.startsWith(join(folder, "scenes") + sep) ? "ENOTDIR" : undefined;
+    expect(() => checkTarget(folder, "scenes/a/scene.json", "write")).toThrow(
+      /^Cannot write scenes\/a\/scene\.json: scenes is not a folder$/,
+    );
+  });
+
+  it("reports any other error met while inspecting the path", () => {
+    lstatFailure.code = () => "EACCES";
+    expect(() => checkTarget(temporaryFolder(), "scenes/a/scene.json", "write")).toThrow(
+      /^Cannot inspect scenes\/a\/scene\.json: permission denied$/,
     );
   });
 

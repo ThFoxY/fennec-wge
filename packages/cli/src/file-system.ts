@@ -3,7 +3,7 @@
  * through `fileSystem`, so a disk error becomes a `ProjectFolderError` (exit code 2) with a
  * short reason and a project-relative path, never a stack trace or an absolute path.
  */
-import { lstatSync } from "node:fs";
+import { lstatSync, type Stats } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 
 /**
@@ -88,7 +88,7 @@ export function checkTarget(folder: string, path: string, action: "write" | "rem
   while (current !== root) {
     const part = current;
     const name = toProjectPath(root, part);
-    const stats = fileSystem(`inspect ${name}`, () => lstatSync(part, { throwIfNoEntry: false }));
+    const stats = fileSystem(`inspect ${name}`, () => lstatIfPresent(part));
     if (stats?.isSymbolicLink() === true) {
       throw new ProjectFolderError(`Refusing to ${action} through the symbolic link ${name}`);
     }
@@ -101,4 +101,18 @@ export function checkTarget(folder: string, path: string, action: "write" | "rem
     current = dirname(part);
   }
   return target;
+}
+
+/**
+ * Stats a path without following a link, or returns undefined when it is absent. On Linux
+ * and macOS a path through a file fails with ENOTDIR, where Windows says it does not exist:
+ * both count as absent, so `checkTarget` goes on up and names the file in the way.
+ */
+function lstatIfPresent(path: string): Stats | undefined {
+  try {
+    return lstatSync(path, { throwIfNoEntry: false });
+  } catch (error) {
+    if (systemErrorCode(error) === "ENOTDIR") return undefined;
+    throw error;
+  }
 }
