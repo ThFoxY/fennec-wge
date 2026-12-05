@@ -1,0 +1,441 @@
+import { readFixtureProject } from "@fennec-wge/test-utils";
+import { describe, expect, it } from "vitest";
+import type { JsonValue } from "./canonical-json.ts";
+import { firstDifferentLine, loadProject } from "./load-project.ts";
+import { MANIFEST_PATH, type Migration } from "./migrations.ts";
+import { formatProblem, type ProblemCode } from "./problems.ts";
+import { saveProject } from "./save-project.ts";
+
+const SAMPLE = readFixtureProject("sample");
+const PLAYER = "objects/player.object.json";
+const COIN = "objects/coin.object.json";
+const LEVEL = "scenes/level-1/scene.json";
+const LEVEL_INSTANCES = "scenes/level-1/instances.jsonl";
+
+/** The sample project with some files replaced (a string) or removed (undefined). */
+function sampleWith(changes: Record<string, string | undefined>): Map<string, string> {
+  const files = new Map(SAMPLE);
+  for (const [path, text] of Object.entries(changes)) {
+    if (text === undefined) files.delete(path);
+    else files.set(path, text);
+  }
+  return files;
+}
+
+/** Replaces `search` in a sample file, failing if it is not there. */
+function edit(path: string, search: string, replacement: string): Record<string, string> {
+  const text = SAMPLE.get(path) ?? "";
+  expect(text).toContain(search);
+  return { [path]: text.replace(search, replacement) };
+}
+
+/** Loads files and returns their problems as `file:line:column code message` lines. */
+function problemsOf(files: ReadonlyMap<string, string>): string[] {
+  return loadProject(files).problems.map(formatProblem);
+}
+
+function codesOf(files: ReadonlyMap<string, string>): ProblemCode[] {
+  return loadProject(files).problems.map((problem) => problem.code);
+}
+
+describe("loading the sample project", () => {
+  it("finds no problem", () => {
+    expect(loadProject(SAMPLE).problems).toEqual([]);
+  });
+
+  it("saves byte-identical files (M1 acceptance test)", () => {
+    const { project } = loadProject(SAMPLE);
+    expect(project).toBeDefined();
+    if (project === undefined) return;
+    expect(saveProject(project, SAMPLE)).toEqual(SAMPLE);
+  });
+
+  it("gives the same bytes when saved twice", () => {
+    const { project } = loadProject(SAMPLE);
+    if (project === undefined) throw new Error("The sample must load");
+    const once = saveProject(project, SAMPLE);
+    const reloaded = loadProject(once).project;
+    if (reloaded === undefined) throw new Error("The saved sample must load");
+    expect(saveProject(reloaded, once)).toEqual(once);
+  });
+
+  it("reads every entity, sorted by ID, and keeps the event sheet", () => {
+    const { project } = loadProject(SAMPLE);
+    expect(project?.manifest.name).toBe("Sample Platformer");
+    expect(project?.objects.map((object) => object.name)).toEqual([
+      "Coin",
+      "Ground",
+      "Player",
+      "ScoreDisplay",
+    ]);
+    expect(project?.scenes.map((scene) => scene.definition.name)).toEqual(["Level 1", "Game Over"]);
+    const [level, gameOver] = project?.scenes ?? [];
+    expect(level?.instances).toHaveLength(6);
+    expect(level?.events).toBe(SAMPLE.get("scenes/level-1/level-1.events"));
+    expect(gameOver?.instances).toEqual([]);
+    expect(gameOver !== undefined && "events" in gameOver).toBe(false);
+  });
+
+  it("ignores assets and other files outside objects/ and scenes/", () => {
+    const files = sampleWith({ "assets/sprites/player.png": "\u0000PNG", "README.md": "# Game" });
+    expect(problemsOf(files)).toEqual([]);
+  });
+});
+
+describe("missing and unreadable files", () => {
+  it("reports a folder without fennec.json", () => {
+    const result = loadProject(new Map([["README.md", "hello"]]));
+    expect(result.project).toBeUndefined();
+    expect(result.problems.map(formatProblem)).toEqual([
+      "fennec.json  error  missing-file  This folder has no fennec.json, so it is not a Fennec project",
+    ]);
+  });
+
+  it("reports a JSON syntax error at its line and keeps checking other files", () => {
+    const result = loadProject(
+      sampleWith({
+        ...edit(COIN, '"value": 10', '"value": 10,'),
+        ...edit(PLAYER, '"Player"', "42"),
+      }),
+    );
+    expect(result.project).toBeUndefined();
+    expect(result.problems.map(formatProblem)).toEqual([
+      'objects/coin.object.json:7:3  error  json-syntax  Expected a key in double quotes, found character "}"',
+      "objects/player.object.json:4:11  error  invalid-value  name: Invalid type: Expected string but received 42",
+    ]);
+  });
+
+  it("reports a duplicated key, as a Git merge can leave", () => {
+    expect(problemsOf(sampleWith(edit(PLAYER, '"id"', '"name": "Hero",\n  "id"')))).toEqual([
+      'objects/player.object.json:5:3  error  duplicate-key  The key "name" appears twice in the same object',
+    ]);
+  });
+
+  it("reports a broken line of instances.jsonl at its line", () => {
+    const files = sampleWith(edit(LEVEL_INSTANCES, '"x":160', '"x":'));
+    expect(problemsOf(files)).toEqual([
+      'scenes/level-1/instances.jsonl:4:77  error  json-syntax  Expected a JSON value, found character ","',
+    ]);
+  });
+
+  it("reports a scene folder without scene.json", () => {
+    expect(codesOf(sampleWith({ [LEVEL]: undefined }))).toEqual(["missing-file"]);
+  });
+
+  it("reports a missing instances.jsonl as fixable", () => {
+    const result = loadProject(sampleWith({ "scenes/game-over/instances.jsonl": undefined }));
+    expect(result.project).toBeDefined();
+    expect(result.problems).toMatchObject([
+      { code: "not-canonical", fixable: true, file: "scenes/game-over/instances.jsonl" },
+    ]);
+  });
+
+  it("warns about files the format does not define", () => {
+    const result = loadProject(
+      sampleWith({ "objects/notes.txt": "x", "scenes/level-1/old.events": "x" }),
+    );
+    expect(result.project).toBeDefined();
+    expect(
+      result.problems.map((problem) => [problem.code, problem.severity, problem.file]),
+    ).toEqual([
+      ["unknown-file", "warning", "objects/notes.txt"],
+      ["unknown-file", "warning", "scenes/level-1/old.events"],
+    ]);
+  });
+});
+
+describe("format versions", () => {
+  it("refuses a project newer than this Fennec, pointing at the version", () => {
+    const result = loadProject(
+      sampleWith(edit(MANIFEST_PATH, '"formatVersion": 1', '"formatVersion": 2')),
+    );
+    expect(result.project).toBeUndefined();
+    expect(result.problems.map(formatProblem)).toEqual([
+      "fennec.json:2:20  error  unsupported-version  This project uses format version 2, but this Fennec reads versions up to 1. Update Fennec to open it",
+    ]);
+  });
+
+  it("refuses an invalid version", () => {
+    const files = sampleWith(edit(MANIFEST_PATH, '"formatVersion": 1', '"formatVersion": "1"'));
+    expect(codesOf(files)).toEqual(["unsupported-version"]);
+  });
+
+  describe("with a test migration from version 1 to 2", () => {
+    const renameGround: Migration = {
+      from: 1,
+      description: "Rename Ground to Floor",
+      migrate: (documents) => {
+        const ground = documents.get("objects/ground.object.json") as Record<string, JsonValue>;
+        documents.delete("objects/ground.object.json");
+        documents.set("objects/floor.object.json", { ...ground, name: "Floor" });
+        return documents;
+      },
+    };
+    const options = { migrations: [renameGround], targetVersion: 2 };
+
+    it("migrates an older project and warns that it is outdated", () => {
+      const result = loadProject(SAMPLE, options);
+      expect(result.problems.map(formatProblem)).toEqual([
+        "fennec.json  warning  outdated-version  This project uses format version 1; the current version is 2. Run fennec format to upgrade it",
+      ]);
+      expect(result.project?.manifest.formatVersion).toBe(2);
+      expect(result.project?.objects.map((object) => object.name)).toContain("Floor");
+    });
+
+    it("reports a migration that fails on unexpected data instead of throwing", () => {
+      const failing: Migration = {
+        from: 1,
+        description: "Fails",
+        migrate: () => {
+          throw new Error("objects/coin.object.json has no name");
+        },
+      };
+      const result = loadProject(SAMPLE, { migrations: [failing], targetVersion: 2 });
+      expect(result.project).toBeUndefined();
+      expect(result.problems.map(formatProblem)).toEqual([
+        "fennec.json  error  unsupported-version  Fennec could not upgrade this project from format version 1: objects/coin.object.json has no name",
+      ]);
+    });
+
+    it("does not migrate a project with unreadable files", () => {
+      const result = loadProject(sampleWith({ [COIN]: "{" }), options);
+      expect(result.project).toBeUndefined();
+      expect(result.problems.map((problem) => problem.code)).toEqual(["json-syntax"]);
+    });
+
+    it("reports schema problems after migrating, without line numbers", () => {
+      const result = loadProject(sampleWith(edit(COIN, '"Items"', '"/Items"')), options);
+      expect(result.problems.map(formatProblem)).toEqual([
+        "fennec.json  warning  outdated-version  This project uses format version 1; the current version is 2. Run fennec format to upgrade it",
+        'objects/coin.object.json  error  invalid-value  folder: The folder must not start or end with "/" or contain "//"',
+      ]);
+    });
+  });
+});
+
+describe("consistency", () => {
+  it("reports an ID used twice, naming the first use", () => {
+    const files = sampleWith(edit(COIN, '"c0i5n4k2m8qz"', '"p3l9y8e7r2ab"'));
+    expect(problemsOf(files)).toContain(
+      'objects/player.object.json:3:9  error  duplicate-id  The ID "p3l9y8e7r2ab" is already used by the object at objects/coin.object.json:3. Give this object a new ID',
+    );
+  });
+
+  it("reports IDs shared by layers and instances too", () => {
+    const files = sampleWith(edit(LEVEL_INSTANCES, '"id":"1q2w3e4r5t6y"', '"id":"0b7mz3k1q9xd"'));
+    expect(problemsOf(files)).toContain(
+      'scenes/level-1/instances.jsonl:1:7  error  duplicate-id  The ID "0b7mz3k1q9xd" is already used by the layer at scenes/level-1/scene.json:8. Give this instance a new ID',
+    );
+  });
+
+  it("reports two objects whose names give the same file name", () => {
+    const copy = (SAMPLE.get(PLAYER) ?? "")
+      .replace('"p3l9y8e7r2ab"', '"x00000000001"')
+      .replace('"Player"', '"PLAYER"');
+    const result = loadProject(sampleWith({ "objects/player-copy.object.json": copy }));
+    expect(result.problems.map(formatProblem)).toEqual([
+      'objects/player-copy.object.json:4:11  error  file-name-mismatch  The object "PLAYER" should be saved as objects/player.object.json. Run fennec format to rename the file',
+      'objects/player.object.json:4:11  error  duplicate-name  The objects "PLAYER" and "Player" would both be saved as "player". Rename one of them',
+    ]);
+  });
+
+  it("reports two scenes whose names give the same folder", () => {
+    const files = sampleWith(edit("scenes/game-over/scene.json", '"Game Over"', '"Level-1"'));
+    expect(codesOf(files)).toEqual(["file-name-mismatch", "duplicate-name"]);
+  });
+
+  it("reports two layers of one scene with the same name", () => {
+    expect(problemsOf(sampleWith(edit(LEVEL, '"HUD"', '"Main"')))).toEqual([
+      'scenes/level-1/scene.json:17:15  error  duplicate-name  This scene already has a layer named "Main". Rename one of them',
+    ]);
+  });
+
+  it("reports a start scene that does not exist", () => {
+    expect(problemsOf(sampleWith(edit(MANIFEST_PATH, '"4hx2k9q7wm3a"', '"000000000000"')))).toEqual(
+      ['fennec.json:9:19  error  broken-reference  The start scene "000000000000" does not exist'],
+    );
+  });
+
+  it("reports instances that use a missing object or a layer of another scene", () => {
+    const files = sampleWith(
+      edit(
+        LEVEL_INSTANCES,
+        '"layerId":"9e2r8w4t6y1u","objectId":"g7r0u6n1d4wv"',
+        '"layerId":"h2j6k8l1z3xc","objectId":"000000000000"',
+      ),
+    );
+    expect(problemsOf(files)).toEqual([
+      'scenes/level-1/instances.jsonl:1:32  error  broken-reference  The instance "1q2w3e4r5t6y" is on the layer "h2j6k8l1z3xc", which this scene does not have',
+      'scenes/level-1/instances.jsonl:1:58  error  broken-reference  The instance "1q2w3e4r5t6y" uses the object "000000000000", which does not exist',
+    ]);
+  });
+
+  it("reports files named after an old name, as fixable", () => {
+    const files = sampleWith({
+      ...edit(COIN, '"Coin"', '"Gem"'),
+      ...edit(LEVEL, '"Level 1"', '"Forest"'),
+    });
+    const result = loadProject(files);
+    expect(result.project).toBeDefined();
+    expect(
+      result.problems.map((problem) => [problem.code, problem.fixable, problem.message]),
+    ).toEqual([
+      [
+        "file-name-mismatch",
+        true,
+        'The object "Gem" should be saved as objects/gem.object.json. Run fennec format to rename the file',
+      ],
+      [
+        "file-name-mismatch",
+        true,
+        'The scene "Forest" should be saved in scenes/forest/. Run fennec format to rename the folder',
+      ],
+    ]);
+  });
+});
+
+describe("data kept exactly", () => {
+  it("keeps property keys such as constructor and __proto__ through load and save", () => {
+    const files = sampleWith(
+      edit(
+        PLAYER,
+        '"speed": 120',
+        '"speed": 120,\n    "constructor": 1,\n    "__proto__": {\n      "prototype": true\n    }',
+      ),
+    );
+    const result = loadProject(files);
+    expect(result.problems.map((problem) => problem.code)).toEqual(["not-canonical"]);
+    if (result.project === undefined) throw new Error("The project must load");
+    const saved = saveProject(result.project, files).get(PLAYER) ?? "";
+    expect(saved).toContain('"__proto__": {\n      "prototype": true\n    }');
+    expect(saved).toContain('"constructor": 1');
+  });
+
+  it("keeps the event sheet of a scene folder whose name differs only by case", () => {
+    const files = new Map(
+      [...SAMPLE].map(([path, text]) => [path.replace("scenes/level-1/", "scenes/Level-1/"), text]),
+    );
+    const result = loadProject(files);
+    expect(result.problems.map((problem) => problem.code)).toEqual(["file-name-mismatch"]);
+    expect(result.project?.scenes[0]?.events).toBe(SAMPLE.get("scenes/level-1/level-1.events"));
+  });
+
+  it("refuses two event sheets whose names differ only by case, so format loses neither", () => {
+    const files = sampleWith({ "scenes/level-1/Level-1.events": "other events\n" });
+    const result = loadProject(files);
+    expect(result.project).toBeUndefined();
+    expect(result.problems.map(formatProblem)).toEqual([
+      "scenes/level-1/level-1.events  error  duplicate-name  The scene folder scenes/level-1/ has two event sheets, Level-1.events and level-1.events. Keep only one",
+    ]);
+  });
+});
+
+describe("canonical form", () => {
+  it("reports a valid file that is not in canonical form, at the first different line", () => {
+    const reordered =
+      '{\n  "formatVersion": 1,\n  "startSceneId": "4hx2k9q7wm3a",\n  "name": "Sample Platformer",\n  "settings": {"width": 480, "height": 270, "textureFiltering": "pixel"}\n}\n';
+    expect(problemsOf(sampleWith({ [MANIFEST_PATH]: reordered }))).toEqual([
+      "fennec.json:3  error  not-canonical  This file is not in canonical form; first difference at line 3. Run fennec format to fix it",
+    ]);
+  });
+
+  it("mentions CRLF line endings", () => {
+    const files = sampleWith({ [PLAYER]: (SAMPLE.get(PLAYER) ?? "").replaceAll("\n", "\r\n") });
+    expect(problemsOf(files)).toEqual([
+      "objects/player.object.json:1  error  not-canonical  This file is not in canonical form (it uses CRLF line endings); first difference at line 1. Run fennec format to fix it",
+    ]);
+  });
+
+  it.each([
+    [
+      "unsorted instances",
+      LEVEL_INSTANCES,
+      (text: string) => `${text.split("\n").reverse().join("\n").slice(1)}\n`,
+    ],
+    [
+      "a number written 120.0",
+      LEVEL_INSTANCES,
+      (text: string) => text.replace('"x":32', '"x":32.0'),
+    ],
+    ["a missing final newline", PLAYER, (text: string) => text.trimEnd()],
+    ["a byte order mark", PLAYER, (text: string) => `\uFEFF${text}`],
+    [
+      "a modified event sheet is not checked",
+      "scenes/level-1/level-1.events",
+      (text: string) => text,
+    ],
+  ])("checks %s", (name, path, change) => {
+    const files = sampleWith({ [path]: change(SAMPLE.get(path) ?? "") });
+    const expected = name.endsWith("not checked") ? [] : ["not-canonical"];
+    expect(codesOf(files)).toEqual(expected);
+  });
+
+  it("warns when a generated Git block is missing or out of date, keeping user lines", () => {
+    const files = sampleWith({ ".gitignore": undefined, ".gitattributes": "*.psd binary\n" });
+    const result = loadProject(files);
+    expect(result.problems.map(formatProblem)).toEqual([
+      ".gitattributes  warning  generated-file  The Fennec block in .gitattributes is out of date. Run fennec format to update it",
+      ".gitignore  warning  generated-file  The Fennec block in .gitignore is missing. Run fennec format to update it",
+    ]);
+    if (result.project === undefined) throw new Error("The project must load");
+    expect(saveProject(result.project, files).get(".gitattributes")).toMatch(
+      /^\*\.psd binary\n\n# >>> fennec/,
+    );
+  });
+
+  it("is not checked while the project has an error format cannot fix", () => {
+    const files = sampleWith({
+      ...edit(MANIFEST_PATH, '"4hx2k9q7wm3a"', '"000000000000"'),
+      [PLAYER]: (SAMPLE.get(PLAYER) ?? "").trimEnd(),
+    });
+    expect(codesOf(files)).toEqual(["broken-reference"]);
+  });
+});
+
+describe("firstDifferentLine", () => {
+  it("finds the first line that differs", () => {
+    expect(firstDifferentLine("a\nb\nc", "a\nx\nc")).toBe(2);
+    expect(firstDifferentLine("a\nb", "a\nb\nc")).toBe(3);
+    expect(firstDifferentLine("same", "same")).toBe(1);
+  });
+});
+
+describe("large and hostile projects", () => {
+  it("checks a valid scene with 20,000 layers in linear time", () => {
+    const { project } = loadProject(SAMPLE);
+    if (project === undefined) throw new Error("The sample must load");
+    const extraLayers = Array.from({ length: 20_000 }, (_, index) => ({
+      id: index.toString(36).padStart(12, "0"),
+      name: `Layer ${index}`,
+    }));
+    const big = {
+      ...project,
+      scenes: project.scenes.map((scene, index) =>
+        index === 0
+          ? {
+              ...scene,
+              definition: {
+                ...scene.definition,
+                layers: [...scene.definition.layers, ...extraLayers],
+              },
+            }
+          : scene,
+      ),
+    };
+    expect(loadProject(saveProject(big, SAMPLE)).problems).toEqual([]);
+  });
+
+  it("keeps at most 100 problems per file, and says how many more there are", () => {
+    const files = sampleWith({ [LEVEL_INSTANCES]: "{}\n".repeat(10_000) });
+    const problems = loadProject(files).problems.filter(
+      (problem) => problem.file === LEVEL_INSTANCES,
+    );
+    expect(problems).toHaveLength(101);
+    expect(problems[0]).toMatchObject({
+      code: "invalid-value",
+      severity: "error",
+      message:
+        "49900 more problems in this file are not shown. Fix the others first, then check again",
+    });
+  });
+});
