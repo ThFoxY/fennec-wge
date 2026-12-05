@@ -1,6 +1,6 @@
 # ADR-0034: Write repository scripts and agent hooks in TypeScript, not shell
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-04
 - Deciders: @ThFoxY
 

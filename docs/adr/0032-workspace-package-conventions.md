@@ -1,6 +1,6 @@
 # ADR-0032: Export TypeScript sources to the workspace, built files to consumers
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-04
 - Deciders: @ThFoxY
 

@@ -13,6 +13,11 @@
 - [ARCHITECTURE.md](https://github.com/ThFoxY/fennec-wge/blob/main/ARCHITECTURE.md): layers, packages, data flow, determinism, project format
 - [Architecture decision records](https://github.com/ThFoxY/fennec-wge/blob/main/docs/adr/README.md): every decision with its context and consequences
 
+## Reference
+
+- [Project format](https://github.com/ThFoxY/fennec-wge/blob/main/docs/reference/project-format.md): layout, files, IDs, canonical form, versions
+- [Command line](https://github.com/ThFoxY/fennec-wge/blob/main/docs/reference/cli.md): fennec check and fennec format, output, exit codes, problem codes
+
 ## Rules
 
 - [Code style](https://github.com/ThFoxY/fennec-wge/blob/main/.claude/rules/code-style.md)

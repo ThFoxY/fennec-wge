@@ -1,8 +1,63 @@
-import { describe, expect, it } from "vitest";
-import { packageName } from "./index.ts";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  copyFixtureProject,
+  FIXTURE_PROJECTS,
+  fixtureProjectPath,
+  readFixtureProject,
+  readFolderFiles,
+} from "./index.ts";
 
-describe("@fennec-wge/test-utils", () => {
-  it("exposes its package name", () => {
-    expect(packageName).toBe("@fennec-wge/test-utils");
+const temporaryFolders: string[] = [];
+
+function temporaryFolder(): string {
+  const folder = mkdtempSync(join(tmpdir(), "fennec-"));
+  temporaryFolders.push(folder);
+  return folder;
+}
+
+afterEach(() => {
+  for (const folder of temporaryFolders.splice(0)) rmSync(folder, { recursive: true, force: true });
+});
+
+describe("fixture projects", () => {
+  it.each(FIXTURE_PROJECTS)("%s has a manifest", (name) => {
+    expect(existsSync(join(fixtureProjectPath(name), "fennec.json"))).toBe(true);
+  });
+});
+
+describe("readFixtureProject", () => {
+  it("reads every file by relative path with / separators, sorted", () => {
+    const files = readFixtureProject("sample");
+    expect([...files.keys()]).toEqual([
+      ".gitattributes",
+      ".gitignore",
+      "fennec.json",
+      "objects/coin.object.json",
+      "objects/ground.object.json",
+      "objects/player.object.json",
+      "objects/score-display.object.json",
+      "scenes/game-over/instances.jsonl",
+      "scenes/game-over/scene.json",
+      "scenes/level-1/instances.jsonl",
+      "scenes/level-1/level-1.events",
+      "scenes/level-1/scene.json",
+    ]);
+    expect(files.get("scenes/game-over/instances.jsonl")).toBe("");
+  });
+
+  it("gives LF line endings whatever the OS", () => {
+    for (const text of readFixtureProject("sample").values()) expect(text).not.toContain("\r");
+  });
+});
+
+describe("copyFixtureProject", () => {
+  it("copies the whole project into a folder", () => {
+    const target = join(temporaryFolder(), "copy");
+    copyFixtureProject("sample", target);
+    expect(readFolderFiles(target)).toEqual(readFixtureProject("sample"));
+    expect(readFileSync(join(target, "fennec.json"), "utf8")).toContain('"formatVersion": 1');
   });
 });

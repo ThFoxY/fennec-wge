@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "name": "Sample Platformer",
+  "settings": {
+    "height": 270,
+    "textureFiltering": "pixel",
+    "width": 480
+  },
+  "startSceneId": "4hx2k9q7wm3a"
+}

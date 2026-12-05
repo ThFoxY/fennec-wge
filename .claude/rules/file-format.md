@@ -9,7 +9,8 @@ paths:
 
 A Fennec game project is a folder of text files designed so that two people editing
 different things never conflict ([ADR-0008](../../docs/adr/0008-merge-friendly-text-format.md)).
-Each rule is confirmed in detail by an ADR during M1.
+ADRs 0036 to 0040 set the details; the reference is
+[docs/reference/project-format.md](../../docs/reference/project-format.md).
 
 ## Merge-safety rules
 
@@ -35,8 +36,14 @@ Each rule is confirmed in detail by an ADR during M1.
 
 - Write only through the serializer in `@fennec-wge/format`. Never `JSON.stringify` a
   project file directly.
-- Read through the schema: validate, then migrate, then use.
-- A format change bumps the format version and adds a migration with tests, in the same
-  pull request, plus an ADR when the change is structural.
-- Round-trip tests are mandatory: load then save a fixture project, compare bytes.
+- Read through `loadProject`: parse, migrate, validate, check, then use. Never trust a file
+  that has not been through it.
+- From v0.1.0, a format change bumps the format version and adds a migration with tests, in
+  the same pull request, plus an ADR when the change is structural.
+- Round-trip tests are mandatory: load then save a fixture project, compare bytes. Fixture
+  projects live in `packages/test-utils/fixtures/projects/` (`readFixtureProject`).
+- Before v0.1.0, format version 1 is a draft: a format change updates the fixtures instead
+  of adding a migration ([ADR-0039](../../docs/adr/0039-format-versioning-and-migrations.md)).
+- A new problem code is added to `PROBLEM_CODES` and to the table in
+  `docs/reference/cli.md`; a test checks that they match.
 - Never depend on the OS: always write LF, always use `/` in stored paths.

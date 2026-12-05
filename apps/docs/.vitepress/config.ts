@@ -19,6 +19,7 @@ export default defineConfig({
   themeConfig: {
     nav: [
       { text: "Guide", link: "/guide/what-is-fennec" },
+      { text: "Reference", link: "/reference/project-format" },
       { text: "Contributing", link: "/contributing/" },
       { text: "Decisions", link: "/adr/" },
       { text: "Roadmap", link: `${repo}/blob/main/ROADMAP.md` },
@@ -30,6 +31,15 @@ export default defineConfig({
           items: [
             { text: "What is Fennec?", link: "/guide/what-is-fennec" },
             { text: "Getting started", link: "/guide/getting-started" },
+          ],
+        },
+      ],
+      "/reference/": [
+        {
+          text: "Reference",
+          items: [
+            { text: "Project format", link: "/reference/project-format" },
+            { text: "Command line", link: "/reference/cli" },
           ],
         },
       ],

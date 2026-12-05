@@ -1,9 +1,14 @@
 /**
- * @fennec-wge/cli: Fennec command-line interface: fennec check, build and test.
- *
- * Placeholder entry point created in M0. The real implementation starts in M1.
- * See ROADMAP.md.
+ * @fennec-wge/cli: the `fennec` command line. `fennec check` reports problems in a project;
+ * `fennec format` rewrites it in canonical form (docs/adr/0040).
  */
-
-/** The npm name of this package. */
-export const packageName = "@fennec-wge/cli" as const;
+export { type ApplyResult, applyChanges, type FolderChanges } from "./apply-changes.ts";
+export { type CliIo, EXIT_CODES, HELP, runCli } from "./cli.ts";
+export { ProjectFolderError } from "./file-system.ts";
+export {
+  DEFAULT_READ_LIMITS,
+  type ReadLimits,
+  type ReadOptions,
+  type ReadResult,
+  readProjectFolder,
+} from "./read-project-folder.ts";

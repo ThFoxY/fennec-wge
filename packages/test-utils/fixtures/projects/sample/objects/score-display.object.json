@@ -1,0 +1,9 @@
+{
+  "folder": "UI",
+  "id": "s1c9o3r5e7dk",
+  "name": "ScoreDisplay",
+  "properties": {
+    "text": "Score: 0"
+  },
+  "type": "fennec.text"
+}

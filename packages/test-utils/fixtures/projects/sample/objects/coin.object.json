@@ -1,0 +1,9 @@
+{
+  "folder": "Items",
+  "id": "c0i5n4k2m8qz",
+  "name": "Coin",
+  "properties": {
+    "value": 10
+  },
+  "type": "fennec.active"
+}

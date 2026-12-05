@@ -1,0 +1,25 @@
+# >>> fennec: generated block, do not edit
+# Project files are text with LF line endings on every OS.
+.gitignore text eol=lf
+.gitattributes text eol=lf
+fennec.json text eol=lf
+*.object.json text eol=lf
+scene.json text eol=lf
+*.jsonl text eol=lf
+*.events text eol=lf
+# Assets are binary: never converted or diffed as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ase binary
+*.aseprite binary
+*.ogg binary
+*.mp3 binary
+*.wav binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+# <<< fennec

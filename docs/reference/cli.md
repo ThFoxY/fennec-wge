@@ -1,0 +1,98 @@
+# Command line
+
+The `fennec` command checks and formats a game project. Inside the Fennec repository, run it
+with `pnpm fennec <command>`.
+
+```
+fennec check [folder]    report problems; changes nothing
+fennec format [folder]   rewrite the project in canonical form
+fennec --help            show help
+fennec --version         show the version
+```
+
+The folder defaults to the current folder. See
+[ADR-0040](../adr/0040-cli-check-and-format.md).
+
+::: tip In the Fennec repository
+`pnpm fennec` runs from the repository root, so a relative folder is relative to the root:
+`pnpm fennec check packages/test-utils/fixtures/projects/sample`.
+:::
+
+## `fennec check`
+
+Reads `fennec.json`, `.gitignore`, `.gitattributes` and every file in `objects/` and
+`scenes/`, then reports each problem on one line. Names are case-sensitive on every OS:
+a folder named `Objects/` is reported and ignored. Symbolic links and junctions are
+reported, never followed. Folders deeper than the format allows (such as
+`scenes/level-1/backup/`) are reported and skipped, and files the format does not use
+are listed but never read.
+
+To stay safe on any folder, it stops with exit code 2 past 100,000 files and folders, a
+project file larger than 32 MiB, or 256 MiB of project files in all. An `instances.jsonl`
+with more than 1,000,000 instances is a `json-syntax` error. It prints at most 100
+problems per file and 1,000 in all, then one line per file saying how many more there
+are, with the code of the most serious one. Control characters in file names and messages
+are printed escaped, as `\u001b` for example, and a backslash is doubled.
+
+```
+objects/coin.object.json:7:3  error  json-syntax  Expected a key in double quotes, found character "}"
+1 error, 0 warnings.
+```
+
+The format is `path:line:column  severity  code  message`. Paths are relative to the
+project and use `/`. Line and column are left out when they do not apply.
+
+Run it in CI and in a pre-commit hook. It never changes a file.
+
+## `fennec format`
+
+Loads the project and saves it in canonical form. It:
+
+- rewrites files that are not in canonical form;
+- renames files and scene folders whose entity was renamed, and removes the old ones;
+- creates a missing `instances.jsonl`;
+- upgrades a project that uses an older format version;
+- adds or updates the Fennec block in `.gitignore` and `.gitattributes`, keeping your lines.
+
+It prints each file it writes or removes. If the project has a problem it cannot fix, it
+prints the problems and changes nothing. It never touches assets or unknown files, and
+never writes through a symbolic link.
+
+Changes are all or nothing. New files are first written into `.fennec/format-XXXX/`, the
+files they replace or remove are moved there too, then the new files are moved into place.
+If the disk refuses a step, the steps already done are undone, the message ends with
+"Nothing was changed", and the exit code is 2. If even undoing fails, the message says so,
+and the previous files stay in `.fennec/format-XXXX/old/`, under their project paths. If
+only deleting `.fennec/format-XXXX/` fails at the end, every change was made: it prints a
+warning and exits with code 0.
+
+## Exit codes
+
+| Code | Meaning                                                                    |
+| ---- | -------------------------------------------------------------------------- |
+| 0    | No errors (warnings may have been printed)                                 |
+| 1    | The project has at least one error                                         |
+| 2    | Usage error, or the folder cannot be read or written, or is not a project  |
+| 3    | Internal error: a bug in Fennec. Please report it with the printed details |
+
+## Problem codes
+
+Codes are stable: new ones may be added, but a code never changes its meaning. "Fixable"
+problems are fixed by `fennec format`.
+
+| Code                  | Severity | Fixable | Meaning                                                                        |
+| --------------------- | -------- | ------- | ------------------------------------------------------------------------------ |
+| `unreadable-file`     | error    | no      | A file is not valid UTF-8 text, or is a symbolic link                          |
+| `json-syntax`         | error    | no      | A file is not valid JSON or JSON Lines                                         |
+| `duplicate-key`       | error    | no      | The same key appears twice in one object, often after a Git merge              |
+| `missing-file`        | error    | no      | A required file is missing, such as `fennec.json` or a scene's `scene.json`    |
+| `unsupported-version` | error    | no      | The format version is invalid or newer than this Fennec                        |
+| `invalid-value`       | error    | no      | A value does not match the format: wrong type, missing or unknown key          |
+| `duplicate-id`        | error    | no      | Two entities share the same ID                                                 |
+| `duplicate-name`      | error    | no      | Two objects, scenes, layers or event sheets of one scene have names that clash |
+| `broken-reference`    | error    | no      | An ID refers to an object, scene or layer that does not exist                  |
+| `file-name-mismatch`  | error    | yes     | A file's name does not match its entity's name                                 |
+| `not-canonical`       | error    | yes     | A valid file is not in canonical form, for example after a hand edit           |
+| `outdated-version`    | warning  | yes     | The project uses an older format version                                       |
+| `generated-file`      | warning  | yes     | The Fennec block in `.gitignore` or `.gitattributes` is missing or old         |
+| `unknown-file`        | warning  | no      | A file is not part of the format, or a name differs only by case               |

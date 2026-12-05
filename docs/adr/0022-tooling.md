@@ -1,6 +1,6 @@
 # ADR-0022: Use pnpm, Vite, Biome, Vitest, Playwright, Valibot, Changesets, Lefthook, VitePress and GitHub Actions
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-29
 - Deciders: @ThFoxY
 - Source: decision D22 of the [project brief](https://github.com/ThFoxY/fennec-wge/blob/main/docs/archive/2026-11-29-project-brief.md)
@@ -15,5 +15,5 @@ Tooling as set up in M0: pnpm workspaces, TypeScript 7, Vite, Biome (lint and fo
 
 ## Consequences
 
-- Status stays Proposed until the maintainer confirms it at the end of M0.
+- Confirmed by the maintainer at the end of M0.
 - Dependabot proposes updates weekly.

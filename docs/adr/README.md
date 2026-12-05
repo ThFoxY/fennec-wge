@@ -34,7 +34,7 @@ Use [the template](template.md), or the `new-adr` agent skill.
 | [0019](0019-2d-first-3d-ready.md)                   | Build 2D first, keep the architecture ready for 3D                                                     | Accepted |
 | [0020](0020-v0-1-export-targets.md)                 | Export to web, Windows, macOS and Linux in v0.1                                                        | Accepted |
 | [0021](0021-autotiles-and-ai-assistant-timing.md)   | Schedule autotiles in v0.2 and the AI assistant at the end                                             | Accepted |
-| [0022](0022-tooling.md)                             | Use pnpm, Vite, Biome, Vitest, Playwright, Valibot, Changesets, Lefthook, VitePress and GitHub Actions | Proposed |
+| [0022](0022-tooling.md)                             | Use pnpm, Vite, Biome, Vitest, Playwright, Valibot, Changesets, Lefthook, VitePress and GitHub Actions | Accepted |
 | [0023](0023-desktop-export-with-prebuilt-player.md) | Export desktop games with a prebuilt Fennec player                                                     | Accepted |
 | [0024](0024-npm-scope.md)                           | Publish under the npm scope @fennec-wge                                                                | Accepted |
 | [0025](0025-browser-support.md)                     | Support the latest two versions of major browsers                                                      | Accepted |
@@ -44,7 +44,12 @@ Use [the template](template.md), or the `new-adr` agent skill.
 | [0029](0029-no-dco-or-cla.md)                       | Require no DCO or CLA sign-off                                                                         | Accepted |
 | [0030](0030-node-version-policy.md)                 | Target the active Node.js LTS, support the previous LTS                                                | Accepted |
 | [0031](0031-agent-skills-location.md)               | Keep agent skills in .agents/skills, mirrored to .claude/skills                                        | Accepted |
-| [0032](0032-workspace-package-conventions.md)       | Export TypeScript sources to the workspace, built files to consumers                                   | Proposed |
-| [0033](0033-layer-boundary-enforcement.md)          | Enforce layer boundaries with a repository script                                                      | Proposed |
-| [0034](0034-cross-platform-repository-scripts.md)   | Write repository scripts and agent hooks in TypeScript, not shell                                      | Proposed |
+| [0032](0032-workspace-package-conventions.md)       | Export TypeScript sources to the workspace, built files to consumers                                   | Accepted |
+| [0033](0033-layer-boundary-enforcement.md)          | Enforce layer boundaries with a repository script                                                      | Accepted |
+| [0034](0034-cross-platform-repository-scripts.md)   | Write repository scripts and agent hooks in TypeScript, not shell                                      | Accepted |
 | [0035](0035-no-npm-publishing.md)                   | Do not publish packages to npm                                                                         | Accepted |
+| [0036](0036-project-layout-and-file-naming.md)      | Store a project as one file per entity, named after the entity                                         | Proposed |
+| [0037](0037-id-format.md)                           | Use random 12-character base-36 IDs                                                                    | Proposed |
+| [0038](0038-canonical-serialization.md)             | Serialize project files in one canonical form                                                          | Proposed |
+| [0039](0039-format-versioning-and-migrations.md)    | Version the project format with an integer and step-by-step migrations                                 | Proposed |
+| [0040](0040-cli-check-and-format.md)                | Provide fennec check and fennec format, with stable exit codes                                         | Proposed |

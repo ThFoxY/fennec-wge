@@ -1,9 +1,33 @@
 # @fennec-wge/format
 
-Schemas, the deterministic serializer and versioned migrations for Fennec game projects. The game project is the shared contract between the editor, the CLI, the compiler and the runtime.
+The Fennec game project format: schemas, a strict JSON parser, the canonical serializer,
+migrations, and loading, checking, saving and formatting a project. The game project is the
+shared contract between the editor, the CLI, the compiler and the runtime.
 
-|                       |                                                                               |
-| --------------------- | ----------------------------------------------------------------------------- |
-| Layer                 | Project (see [ARCHITECTURE.md](../../ARCHITECTURE.md))                        |
-| Status                | Placeholder. Implementation starts in M1 (see [ROADMAP.md](../../ROADMAP.md)) |
-| Internal dependencies | none                                                                          |
+|                       |                                                                          |
+| --------------------- | ------------------------------------------------------------------------ |
+| Layer                 | Project (see [ARCHITECTURE.md](../../ARCHITECTURE.md))                   |
+| Status                | Format version 1, draft until v0.1.0 (M1)                                |
+| Internal dependencies | none                                                                     |
+| External dependencies | [Valibot](https://valibot.dev) (schemas)                                 |
+| Reference             | [Project format](../../docs/reference/project-format.md), ADRs 0036–0040 |
+
+## Usage
+
+The package never touches the disk: files are a map of relative paths (with `/`) to text,
+so it runs in Node.js and in the browser.
+
+```ts
+import { formatProblem, loadProject, saveProject } from "@fennec-wge/format";
+
+const { project, problems } = loadProject(files); // files: Map<string, string>
+for (const problem of problems) console.log(formatProblem(problem));
+if (project !== undefined) {
+  const saved = saveProject(project, files); // canonical text, same bytes as files if unchanged
+}
+```
+
+- `loadProject` parses, migrates, validates and checks; it returns problems instead of
+  throwing.
+- `saveProject` writes canonical files; `formatProject` plans what `fennec format` changes.
+- `createId` makes a new random ID for a new entity.

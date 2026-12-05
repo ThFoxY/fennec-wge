@@ -14,7 +14,8 @@
       "!**/coverage",
       "!**/.vitepress/cache",
       "!pnpm-lock.yaml",
-      "!**/*.md"
+      "!**/*.md",
+      "!packages/test-utils/fixtures"
     ]
   },
   "formatter": {

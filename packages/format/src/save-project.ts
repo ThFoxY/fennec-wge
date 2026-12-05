@@ -1,0 +1,74 @@
+/**
+ * Saves a project as files in canonical form (docs/adr/0038).
+ */
+import { toCanonicalJson, toCanonicalJsonLines } from "./canonical-json.ts";
+import { GENERATED_FILES, updateGeneratedBlock } from "./generated-files.ts";
+import { MANIFEST_PATH } from "./migrations.ts";
+import { objectPath, scenePaths } from "./project-paths.ts";
+import type { Instance, ObjectDefinition, ProjectManifest, SceneDefinition } from "./schemas.ts";
+
+/** A project's files, by path relative to the project folder (with `/`), as text. */
+export type ProjectFiles = ReadonlyMap<string, string>;
+
+/** A scene with its instances and event sheet. */
+export interface ProjectScene {
+  readonly definition: SceneDefinition;
+  readonly instances: readonly Instance[];
+  /** Event sheet text, kept as is until M4 defines its contents. */
+  readonly events?: string;
+}
+
+/** A whole game project, in memory. */
+export interface Project {
+  readonly manifest: ProjectManifest;
+  readonly objects: readonly ObjectDefinition[];
+  readonly scenes: readonly ProjectScene[];
+}
+
+/** Thrown when a project cannot be saved, because two entities would share a file. */
+export class SaveProjectError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SaveProjectError";
+  }
+}
+
+/**
+ * Returns the files of a project in canonical form. `previous` holds the files on disk, so
+ * the user's lines in `.gitignore` and `.gitattributes` are kept.
+ */
+export function saveProject(
+  project: Project,
+  previous: ProjectFiles = new Map(),
+): Map<string, string> {
+  const files = new Map<string, string>();
+  const add = (path: string, text: string, owner: string): void => {
+    if (files.has(path)) {
+      throw new SaveProjectError(
+        `${owner} would be saved to ${path}, which is already used. Rename one of them`,
+      );
+    }
+    files.set(path, text);
+  };
+
+  add(MANIFEST_PATH, toCanonicalJson(project.manifest), "The manifest");
+  for (const file of GENERATED_FILES) {
+    add(file, updateGeneratedBlock(file, previous.get(file)), file);
+  }
+  for (const object of project.objects) {
+    add(objectPath(object.name), toCanonicalJson(object), `Object "${object.name}"`);
+  }
+  for (const scene of project.scenes) {
+    const paths = scenePaths(scene.definition.name);
+    const owner = `Scene "${scene.definition.name}"`;
+    add(paths.scene, toCanonicalJson(scene.definition), owner);
+    add(paths.instances, toCanonicalJsonLines(sortById(scene.instances)), owner);
+    if (scene.events !== undefined) add(paths.events, scene.events, owner);
+  }
+  return files;
+}
+
+/** Sorts entities by ID, comparing UTF-16 code units. */
+export function sortById<T extends { readonly id: string }>(entities: readonly T[]): T[] {
+  return [...entities].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
