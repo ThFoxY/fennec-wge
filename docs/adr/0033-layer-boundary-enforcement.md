@@ -1,6 +1,6 @@
 # ADR-0033: Enforce layer boundaries with a repository script
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-04
 - Deciders: @ThFoxY
 
