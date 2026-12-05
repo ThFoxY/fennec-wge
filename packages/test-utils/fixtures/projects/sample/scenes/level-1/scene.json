@@ -1,0 +1,22 @@
+{
+  "backgroundColor": "#87ceeb",
+  "folder": "",
+  "height": 540,
+  "id": "4hx2k9q7wm3a",
+  "layers": [
+    {
+      "id": "0b7mz3k1q9xd",
+      "name": "Background"
+    },
+    {
+      "id": "9e2r8w4t6y1u",
+      "name": "Main"
+    },
+    {
+      "id": "m5p0a7s3d9fg",
+      "name": "HUD"
+    }
+  ],
+  "name": "Level 1",
+  "width": 1920
+}

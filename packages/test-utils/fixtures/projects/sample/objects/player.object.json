@@ -1,0 +1,10 @@
+{
+  "folder": "Characters",
+  "id": "p3l9y8e7r2ab",
+  "name": "Player",
+  "properties": {
+    "animation": "idle",
+    "speed": 120
+  },
+  "type": "fennec.active"
+}
