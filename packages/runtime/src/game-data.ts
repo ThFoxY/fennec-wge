@@ -1,0 +1,99 @@
+/**
+ * What a game needs from its project (docs/adr/0050). A project loaded by
+ * `@fennec-wge/format` has this shape, so it can be given as is; the runtime never imports
+ * the format, which sits in a higher layer.
+ */
+
+/** A JSON value, as read from a project file. */
+export type JsonValue =
+  | null
+  | boolean
+  | number
+  | string
+  | readonly JsonValue[]
+  | { readonly [key: string]: JsonValue };
+
+/** Texture filtering of a project: smooth, or pixel-perfect (nearest neighbor). */
+export type TextureFiltering = "smooth" | "pixel";
+
+/** Texture filtering of one image: the project's, or its own (docs/adr/0048). */
+export type ImageFiltering = "project" | TextureFiltering;
+
+/**
+ * How a sprite sheet or tileset is cut into cells of equal size. Cells are numbered from 0,
+ * left to right, then top to bottom.
+ */
+export interface ImageGrid {
+  readonly cellWidth: number;
+  readonly cellHeight: number;
+  readonly columns: number;
+  readonly rows: number;
+  readonly offsetX: number;
+  readonly offsetY: number;
+  readonly spacingX: number;
+  readonly spacingY: number;
+}
+
+/** Settings of an image: its filtering, and its grid, or null for a plain image. */
+export interface ImageSettings {
+  readonly filtering: ImageFiltering;
+  readonly grid: ImageGrid | null;
+}
+
+/** An image of the project, such as `assets/sprites/hero.png`, and its settings. */
+export interface GameImage {
+  readonly path: string;
+  readonly settings: ImageSettings;
+}
+
+/** An object of the project: a kind of thing that scenes place instances of. */
+export interface GameObject {
+  readonly id: string;
+  readonly name: string;
+  /** Type of the object, given by a plugin, such as `fennec.active`. */
+  readonly type: string;
+  /** Settings of the object, checked by its plugin. */
+  readonly properties: Readonly<Record<string, JsonValue>>;
+}
+
+/** An instance of an object, placed in a scene. */
+export interface GameInstance {
+  readonly id: string;
+  readonly objectId: string;
+  readonly layerId: string;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** A scene: its settings, and the instances it starts with. */
+export interface GameScene {
+  readonly definition: {
+    readonly id: string;
+    readonly name: string;
+    /** Scene size, in pixels: the area the camera can show. */
+    readonly width: number;
+    readonly height: number;
+    /** `#rrggbb`. */
+    readonly backgroundColor: string;
+    /** Layers, from back to front. */
+    readonly layers: readonly { readonly id: string; readonly name: string }[];
+  };
+  readonly instances: readonly GameInstance[];
+}
+
+/** Everything a game needs from its project. */
+export interface GameData {
+  readonly manifest: {
+    readonly name: string;
+    readonly startSceneId: string;
+    readonly settings: {
+      /** Game resolution, in pixels: the size of the screen in game pixels. */
+      readonly width: number;
+      readonly height: number;
+      readonly textureFiltering: TextureFiltering;
+    };
+  };
+  readonly objects: readonly GameObject[];
+  readonly scenes: readonly GameScene[];
+  readonly images: readonly GameImage[];
+}

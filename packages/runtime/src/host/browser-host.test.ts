@@ -56,13 +56,31 @@ class FakeWindow implements HostWindow {
     return count;
   }
 
-  key(type: "keydown" | "keyup", code: string, key: string, repeat = false): void {
-    for (const listener of this.listeners.get(type) ?? []) listener({ code, key, repeat });
+  /** Sends a key event; returns true if the host stopped its default action. */
+  key(
+    type: "keydown" | "keyup",
+    code: string,
+    key: string,
+    repeat = false,
+    target: unknown = null,
+  ): boolean {
+    let prevented = false;
+    const event: HostKeyEvent = {
+      code,
+      key,
+      repeat,
+      target,
+      preventDefault: () => {
+        prevented = true;
+      },
+    };
+    for (const listener of this.listeners.get(type) ?? []) listener(event);
+    return prevented;
   }
 
   blur(): void {
     for (const listener of this.listeners.get("blur") ?? []) {
-      listener({ code: "", key: "", repeat: false });
+      listener({ code: "", key: "", repeat: false, target: null, preventDefault: () => {} });
     }
   }
 
@@ -103,6 +121,54 @@ describe("startBrowserHost", () => {
     window.frame(1000 + TICK * 2);
     expect(game.tick).toBe(2);
     expect(alphas.map((alpha) => Math.round(alpha * 10) / 10)).toEqual([0, 0.5, 0]);
+  });
+
+  it("calls onTick after each tick a frame may draw: the last two of a catch-up", () => {
+    const window = new FakeWindow();
+    const game = new Game({ seed: 0, systems: [] });
+    const ticks: number[] = [];
+    startBrowserHost({ game, window, onTick: () => ticks.push(game.tick) });
+    window.frame(0);
+    window.frame(TICK);
+    window.frame(TICK * 2);
+    expect(ticks).toEqual([1, 2]);
+    window.frame(TICK * 6);
+    expect(ticks).toEqual([1, 2, 5, 6]);
+  });
+
+  it("stops the keys that scroll the page, repeats included, but not others", () => {
+    const window = new FakeWindow();
+    startBrowserHost({ game: new Game({ seed: 0, systems: [] }), window });
+    for (const code of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"]) {
+      expect(window.key("keydown", code, code)).toBe(true);
+    }
+    for (const code of ["PageUp", "PageDown", "Home", "End"]) {
+      expect(window.key("keydown", code, code)).toBe(true);
+    }
+    expect(window.key("keydown", "Space", " ", true)).toBe(true);
+    expect(window.key("keydown", "KeyW", "w")).toBe(false);
+    expect(window.key("keydown", "Tab", "Tab")).toBe(false);
+    expect(window.key("keydown", "F5", "F5")).toBe(false);
+    expect(window.key("keyup", "Space", " ")).toBe(false);
+  });
+
+  it("lets other focused elements keep their keys: fields, buttons, links, panels", () => {
+    const window = new FakeWindow();
+    startBrowserHost({ game: new Game({ seed: 0, systems: [] }), window });
+    for (const tagName of ["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A", "DIV", "svg"]) {
+      expect(window.key("keydown", "Space", " ", false, { tagName })).toBe(false);
+    }
+    expect(window.key("keydown", "Space", " ", false, { isContentEditable: true })).toBe(false);
+  });
+
+  it("takes the keys sent to the page itself, a canvas, the window or the document", () => {
+    const window = new FakeWindow();
+    startBrowserHost({ game: new Game({ seed: 0, systems: [] }), window });
+    for (const tagName of ["BODY", "HTML", "CANVAS", "canvas"]) {
+      expect(window.key("keydown", "ArrowDown", "ArrowDown", false, { tagName })).toBe(true);
+    }
+    expect(window.key("keydown", "PageDown", "PageDown", false, {})).toBe(true);
+    expect(window.key("keydown", "Home", "Home", false, null)).toBe(true);
   });
 
   it("runs at most 5 ticks in one frame", () => {

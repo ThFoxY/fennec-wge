@@ -110,6 +110,58 @@ describe("World", () => {
     expect(world.query(Speed)).toEqual([1, 7, 8, 9, 10]);
   });
 
+  it("visits entities with their components, in creation order", () => {
+    const world = new World();
+    const Extra = defineComponent<{ name: string }>("extra");
+    const Last = defineComponent<{ last: true }>("last");
+    for (let index = 0; index < 4; index++) {
+      const entity = world.create();
+      world.add(entity, Speed, { value: index });
+      if (index !== 1) world.add(entity, Position, { x: index, y: -index });
+      world.add(entity, Tag, {});
+      world.add(entity, Extra, { name: `e${index}` });
+      world.add(entity, Last, { last: true });
+    }
+    world.add(1, Speed, { value: 10 });
+    const one: [number, number][] = [];
+    world.each([Speed], (entity, speed) => one.push([entity, speed.value]));
+    expect(one).toEqual([
+      [1, 10],
+      [2, 1],
+      [3, 2],
+      [4, 3],
+    ]);
+    const two: string[] = [];
+    world.each([Position, Speed], (entity, position, speed) => {
+      two.push(`${entity}:${position.x},${position.y}:${speed.value}`);
+    });
+    expect(two).toEqual(["1:0,0:10", "3:2,-2:2", "4:3,-3:3"]);
+    const three: number[] = [];
+    world.each([Position, Speed, Tag], (entity) => three.push(entity));
+    expect(three).toEqual([1, 3, 4]);
+    const five: string[] = [];
+    world.each([Position, Speed, Tag, Extra, Last], (entity, _position, _speed, _tag, extra) => {
+      five.push(`${entity}${extra.name}`);
+    });
+    expect(five).toEqual(["1e0", "3e2", "4e3"]);
+    const all: number[] = [];
+    world.each([], (entity) => all.push(entity));
+    expect(all).toEqual([1, 2, 3, 4]);
+  });
+
+  it("skips entities that lose a component during a visit, and visits no new ones", () => {
+    const world = new World();
+    for (let index = 0; index < 4; index++) world.add(world.create(), Speed, { value: index });
+    const visited: number[] = [];
+    world.each([Speed], (entity) => {
+      visited.push(entity);
+      if (entity === 1) world.destroy(2);
+      if (entity === 3) world.remove(4, Speed);
+      world.add(world.create(), Speed, { value: 0 });
+    });
+    expect(visited).toEqual([1, 3]);
+  });
+
   it("refuses two component types with the same name", () => {
     const world = new World();
     world.add(world.create(), Position, { x: 0, y: 0 });

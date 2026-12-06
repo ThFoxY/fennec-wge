@@ -13,7 +13,27 @@ export interface HostKeyEvent {
   readonly code: string;
   readonly key: string;
   readonly repeat: boolean;
+  /** Where the key was typed: a focused field, button or link keeps its keys. */
+  readonly target: unknown;
+  preventDefault(): void;
 }
+
+/**
+ * Keys that scroll the page around the game (docs/adr/0051). While no other element of
+ * the page has focus, they move the game only. Other keys keep their meaning in the
+ * browser.
+ */
+export const SCROLL_KEYS: ReadonlySet<string> = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Space",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+]);
 
 type WindowEventType = "keydown" | "keyup" | "blur";
 
@@ -30,11 +50,16 @@ export interface HostWindow {
   removeEventListener(type: WindowEventType, listener: (event: HostKeyEvent) => void): void;
 }
 
-/** What `startBrowserHost` needs: the game, and optionally a window and a frame callback. */
+/** What `startBrowserHost` needs: the game, and optionally a window and callbacks. */
 export interface BrowserHostOptions {
   readonly game: Game;
   /** The window to run in; the browser's own by default. */
   readonly window?: HostWindow;
+  /**
+   * Called after each tick that a frame may draw, so the renderer can keep the last two
+   * states: when a frame runs several ticks to catch up, only after its last two.
+   */
+  readonly onTick?: () => void;
   /**
    * Called after each frame's ticks, with how far the game is toward its next tick, from
    * 0 to 1, so the renderer can draw between the last two states.
@@ -54,10 +79,12 @@ export interface BrowserHost {
  * previous tick. Key repeats, and keys the browser cannot name (an empty code or key, as
  * some virtual keyboards send), are ignored. When the window loses focus, the page is
  * hidden or a Meta key is released, every held key is released. While the page is hidden,
- * no tick runs, and that time is not caught up. If a system throws, the game stops.
+ * no tick runs, and that time is not caught up. If a system throws, the game stops. The
+ * keys of `SCROLL_KEYS` do not scroll the page, unless another element has focus: a text
+ * field, a button, a link or any other element but the page itself and canvases.
  */
 export function startBrowserHost(options: BrowserHostOptions): BrowserHost {
-  const { game, onFrame } = options;
+  const { game, onFrame, onTick } = options;
   const view = options.window ?? browserWindow();
   const timestep = new FixedTimestep();
   const held = new Map<string, string>();
@@ -67,6 +94,8 @@ export function startBrowserHost(options: BrowserHostOptions): BrowserHost {
   let stopped = false;
 
   const keyDown = (event: HostKeyEvent): void => {
+    // Repeats scroll the page too, so they are stopped before being ignored.
+    if (SCROLL_KEYS.has(event.code) && !keepsKeys(event.target)) event.preventDefault();
     if (event.repeat || event.code === "" || event.key === "" || held.has(event.code)) return;
     // Recorded input holds the character as the keyboard reads it, whatever Shift did.
     const key = normalizeCharacter(event.key);
@@ -118,6 +147,8 @@ export function startBrowserHost(options: BrowserHostOptions): BrowserHost {
           const events = queue;
           queue = [];
           game.step(events);
+          // Earlier ticks of a catch-up frame are never drawn: capturing them is wasted.
+          if (tick >= ticks - 2) onTick?.();
         }
       } catch (error) {
         stop();
@@ -135,6 +166,22 @@ export function startBrowserHost(options: BrowserHostOptions): BrowserHost {
   frame = view.requestAnimationFrame(runFrame);
 
   return { stop };
+}
+
+/** Elements that take keys for the game when they have focus. */
+const GAME_TARGETS: ReadonlySet<string> = new Set(["BODY", "HTML", "CANVAS"]);
+
+/**
+ * Tells whether a key went to an element that must keep its effect: any focused element
+ * but the page itself and canvases, such as a text field, a button, a link or a scrolling
+ * panel. Keys sent to the window or the document go to the game.
+ */
+function keepsKeys(target: unknown): boolean {
+  if (typeof target !== "object" || target === null) return false;
+  const element = target as { readonly tagName?: unknown; readonly isContentEditable?: unknown };
+  if (element.isContentEditable === true) return true;
+  const { tagName } = element;
+  return typeof tagName === "string" && !GAME_TARGETS.has(tagName.toUpperCase());
 }
 
 function browserWindow(): HostWindow {

@@ -2,20 +2,58 @@
  * @fennec-wge/runtime: the deterministic core of a Fennec game. A fixed 60-tick loop,
  * entities and components, a seeded random generator, keyboard input, state hashing, a
  * headless mode and a browser host. The same seed and inputs always give the same game.
- * See docs/adr/0041 to 0045.
+ * It also starts a game from a project's scene, with object types given by plugins.
+ * See docs/adr/0041 to 0046 and 0050.
  */
 export { hashValue, type PlainValue } from "./canonical-encoding.ts";
 export { FixedTimestep, MAX_TICKS_PER_FRAME } from "./fixed-timestep.ts";
 export { Game, type GameOptions, type System, TICK_RATE, TICK_SECONDS } from "./game.ts";
+export type {
+  GameData,
+  GameImage,
+  GameInstance,
+  GameObject,
+  GameScene,
+  ImageFiltering,
+  ImageGrid,
+  ImageSettings,
+  JsonValue,
+  TextureFiltering,
+} from "./game-data.ts";
 export { type HeadlessOptions, type HeadlessResult, runHeadless } from "./headless.ts";
 export {
   type BrowserHost,
   type BrowserHostOptions,
   type HostKeyEvent,
   type HostWindow,
+  SCROLL_KEYS,
   startBrowserHost,
 } from "./host/browser-host.ts";
 export { checkInputEvent, type InputEvent, type KeyInputEvent } from "./input.ts";
 export { Keyboard, type KeyboardState, normalizeCharacter } from "./keyboard.ts";
+export {
+  checkObjectProperties,
+  type ObjectType,
+  type ObjectTypeContext,
+  type ParseResult,
+  type PropertyIssue,
+} from "./object-type.ts";
 export { Random, type RandomState } from "./random.ts";
-export { type ComponentType, defineComponent, type Entity, World } from "./world.ts";
+export {
+  Camera,
+  type CreateGameOptions,
+  createGame,
+  GameDataError,
+  Position,
+  Scene,
+  SceneInstance,
+  Sprite,
+  sceneEntity,
+} from "./scene.ts";
+export {
+  type ComponentData,
+  type ComponentType,
+  defineComponent,
+  type Entity,
+  World,
+} from "./world.ts";
