@@ -1,6 +1,6 @@
 # ADR-0040: Provide fennec check and fennec format, with stable exit codes
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Deciders: @ThFoxY
 
