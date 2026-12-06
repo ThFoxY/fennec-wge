@@ -79,7 +79,8 @@ export interface BrowserHost {
  * previous tick. Key repeats, and keys the browser cannot name (an empty code or key, as
  * some virtual keyboards send), are ignored. When the window loses focus, the page is
  * hidden or a Meta key is released, every held key is released. While the page is hidden,
- * no tick runs, and that time is not caught up. If a system throws, the game stops. The
+ * no tick runs, and that time is not caught up. If a system or a callback throws, the game
+ * stops. The
  * keys of `SCROLL_KEYS` do not scroll the page, unless another element has focus: a text
  * field, a button, a link or any other element but the page itself and canvases.
  */
@@ -150,11 +151,11 @@ export function startBrowserHost(options: BrowserHostOptions): BrowserHost {
           // Earlier ticks of a catch-up frame are never drawn: capturing them is wasted.
           if (tick >= ticks - 2) onTick?.();
         }
+        if (!stopped) onFrame?.(timestep.alpha);
       } catch (error) {
         stop();
         throw error;
       }
-      if (!stopped) onFrame?.(timestep.alpha);
     }
     if (!stopped) frame = view.requestAnimationFrame(runFrame);
   };

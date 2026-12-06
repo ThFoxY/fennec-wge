@@ -323,6 +323,21 @@ describe("startBrowserHost", () => {
     expect(window.listenerCount).toBe(0);
   });
 
+  it("stops when drawing throws, and lets go of the keyboard", () => {
+    const window = new FakeWindow();
+    const game = new Game({ seed: 0, systems: [] });
+    startBrowserHost({
+      game,
+      window,
+      onFrame: () => {
+        throw new Error("lost device");
+      },
+    });
+    expect(() => window.frame(0)).toThrow("lost device");
+    expect(window.framesWaiting).toBe(0);
+    expect(window.listenerCount).toBe(0);
+  });
+
   it("runs no more ticks once a system stops the host", () => {
     const window = new FakeWindow();
     let host: { stop(): void } | undefined;
