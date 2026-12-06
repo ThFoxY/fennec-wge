@@ -1,6 +1,6 @@
 # ADR-0039: Version the project format with an integer and step-by-step migrations
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Deciders: @ThFoxY
 

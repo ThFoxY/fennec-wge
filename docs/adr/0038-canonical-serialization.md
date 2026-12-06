@@ -1,6 +1,6 @@
 # ADR-0038: Serialize project files in one canonical form
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Deciders: @ThFoxY
 

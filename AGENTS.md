@@ -34,6 +34,7 @@ pnpm test packages/format       # run one package's tests
 pnpm build              # build every package in dependency order
 pnpm docs:dev           # docs site at localhost
 pnpm fennec check <dir> # run the fennec CLI from source (check, format)
+pnpm demo:headless      # run a sample simulation twice: same seed, same state hash
 pnpm sync:skills        # copy .agents/skills/ to .claude/skills/
 pnpm changeset          # record a user-facing change
 ```

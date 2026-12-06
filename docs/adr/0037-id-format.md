@@ -1,6 +1,6 @@
 # ADR-0037: Use random 12-character base-36 IDs
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Deciders: @ThFoxY
 

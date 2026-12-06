@@ -1,6 +1,6 @@
 # ADR-0036: Store a project as one file per entity, named after the entity
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Deciders: @ThFoxY
 

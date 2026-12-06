@@ -264,7 +264,11 @@ importers:
 
   packages/runtime: {}
 
-  packages/test-utils: {}
+  packages/test-utils:
+    dependencies:
+      '@fennec-wge/runtime':
+        specifier: workspace:*
+        version: link:../runtime
 
 packages:
 

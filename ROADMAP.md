@@ -35,8 +35,8 @@ to the three desktop OSes.
 | ID                                 | Milestone                | Acceptance test                                              | Status      |
 | ---------------------------------- | ------------------------ | ------------------------------------------------------------ | ----------- |
 | [M0](#m0-foundations)              | Foundations              | CI is green on Windows, macOS and Linux                      | Done        |
-| [M1](#m1-project-format-v1)        | Project format v1        | Load then save a sample project: byte-identical files        | In review   |
-| [M2](#m2-game-loop)                | Game loop                | A headless simulation gives the same state hash twice        | Not started |
+| [M1](#m1-project-format-v1)        | Project format v1        | Load then save a sample project: byte-identical files        | Done        |
+| [M2](#m2-game-loop)                | Game loop                | A headless simulation gives the same state hash twice        | In review   |
 | [M3](#m3-2d-rendering)             | 2D rendering             | An animated sprite shows under both WebGPU and WebGL2        | Not started |
 | [M4](#m4-events-and-compiler)      | Events and compiler      | A text event sheet compiles and runs                         | Not started |
 | [M5](#m5-counter-text-variables)   | Counter, Text, variables | A score goes up on screen when a coin is collected           | Not started |
@@ -102,10 +102,10 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
   generator; ECS-style components and systems in a fixed order; input abstraction
   (keyboard first); state hashing; headless mode for Node.js.
 - **Out of scope:** rendering (M3), events (M4), replay files (M7).
-- **ADRs:** tick rate and loop design; random generator algorithm; state hash algorithm;
-  ECS storage and system order; input model.
+- **ADRs:** 0041 tick rate and loop design; 0042 random generator algorithm; 0043 state
+  hash algorithm; 0044 ECS storage and system order; 0045 input model.
 - **Acceptance test:** a headless simulation run twice with the same seed and inputs gives
-  the same state hash.
+  the same state hash: `pnpm demo:headless`.
 - **Depends on:** M0.
 
 ### M3 2D rendering
@@ -210,3 +210,11 @@ New questions found while building go here, then become ADRs once answered.
 
 - [x] **Q8. npm publishing.** Answered: packages are not published to npm and stay
       `private` ([ADR-0035](docs/adr/0035-no-npm-publishing.md)).
+- [ ] **Q9. Keys that scroll the page.** The arrow keys and Space also scroll the web page
+      around a game, for example on a game jam site that embeds it. Should the browser host
+      stop that (`preventDefault`) while the game has focus, and for which keys? To decide
+      in M3 or M8.
+- [ ] **Q10. Tick rate as a project option.** The tick rate is 60 per second, fixed
+      ([ADR-0041](docs/adr/0041-fixed-tick-rate-and-game-loop.md)). The maintainer wants it
+      to become a project option later: it needs a format change and an ADR that
+      supersedes ADR-0041.
