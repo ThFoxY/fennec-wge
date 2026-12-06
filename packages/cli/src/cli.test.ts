@@ -316,7 +316,9 @@ describe("the fennec executable", () => {
       encoding: "utf8",
     });
 
-  it("prints to stdout and sets the exit code", () => {
+  // Three Node.js processes, each loading the sources: slow on Windows while the pre-push
+  // hook runs lint and typecheck beside the tests.
+  it("prints to stdout and sets the exit code", { timeout: 30_000 }, () => {
     const folder = sampleCopy();
     expect(fennec("check", folder)).toMatchObject({
       status: 0,
