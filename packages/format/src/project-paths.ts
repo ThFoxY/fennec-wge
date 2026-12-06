@@ -23,6 +23,28 @@ export const INSTANCES_FILE = "instances.jsonl";
 /** Suffix of an event sheet. */
 export const EVENTS_FILE_SUFFIX = ".events";
 
+/** Folder of assets: images, and later sounds and fonts. */
+export const ASSETS_FOLDER = "assets";
+
+/** Extensions of the image files Fennec uses, in lower case; matched without case. */
+export const IMAGE_EXTENSIONS: readonly string[] = [".png", ".jpg", ".jpeg", ".webp"];
+
+/** Suffix of an image's settings file, added to the image's own name. */
+export const IMAGE_SETTINGS_SUFFIX = ".json";
+
+/** Path of the settings file of an image: `assets/hero.png` → `assets/hero.png.json`. */
+export function imageSettingsPath(imagePath: string): string {
+  return `${imagePath}${IMAGE_SETTINGS_SUFFIX}`;
+}
+
+/** Tells whether a path in `assets/` names an image, from its extension. */
+function isImagePath(path: string): boolean {
+  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+  return IMAGE_EXTENSIONS.some(
+    (extension) => name.endsWith(extension) && name.length > extension.length,
+  );
+}
+
 /** Path of the file of the object with this name. */
 export function objectPath(name: string): string {
   return `${OBJECTS_FOLDER}/${toSlug(name)}${OBJECT_FILE_SUFFIX}`;
@@ -58,12 +80,15 @@ export type ProjectFileKind =
   | { readonly kind: "scene"; readonly folder: string }
   | { readonly kind: "instances"; readonly folder: string }
   | { readonly kind: "events"; readonly folder: string }
+  | { readonly kind: "image" }
+  | { readonly kind: "image-settings"; readonly image: string }
   | { readonly kind: "unknown" }
   | { readonly kind: "other" };
 
 /**
- * Classifies a file by its path. `unknown` is a file in `objects/` or `scenes/` that the
- * format does not define; `other` is any file outside them, such as an asset.
+ * Classifies a file by its path. `image` is an image in `assets/`, at any depth, and
+ * `image-settings` its settings file. `unknown` is a file in `objects/` or `scenes/` that
+ * the format does not define; `other` is any other file, such as a sound.
  */
 export function classifyPath(path: string): ProjectFileKind {
   if (path === MANIFEST_PATH) return { kind: "manifest" };
@@ -87,6 +112,13 @@ export function classifyPath(path: string): ProjectFileKind {
       return { kind: "events", folder };
     }
     return { kind: "unknown" };
+  }
+  if (parts[0] === ASSETS_FOLDER && parts.length > 1) {
+    if (isImagePath(path)) return { kind: "image" };
+    if (path.endsWith(IMAGE_SETTINGS_SUFFIX)) {
+      const image = path.slice(0, -IMAGE_SETTINGS_SUFFIX.length);
+      if (isImagePath(image)) return { kind: "image-settings", image };
+    }
   }
   return { kind: "other" };
 }

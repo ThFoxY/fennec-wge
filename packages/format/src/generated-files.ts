@@ -2,6 +2,7 @@
  * The block Fennec generates and keeps up to date in a project's `.gitignore` and
  * `.gitattributes` (docs/adr/0036). Lines outside the block belong to the user.
  */
+import { IMAGE_EXTENSIONS, imageSettingsPath } from "./project-paths.ts";
 
 /** First line of a generated block. */
 export const BLOCK_START = "# >>> fennec: generated block, do not edit";
@@ -23,7 +24,11 @@ export const GENERATED_BLOCKS: Readonly<
     "scene.json text eol=lf",
     "*.jsonl text eol=lf",
     "*.events text eol=lf",
-    "# Assets are binary: never converted or diffed as text.",
+    // Image settings files (docs/adr/0048).
+    ...IMAGE_EXTENSIONS.map(
+      (extension) => `${imageSettingsPath(`*${anyCase(extension)}`)} text eol=lf`,
+    ),
+    "# Assets are binary: never converted or diffed as text. Extensions in any case.",
     ...[
       "png",
       "jpg",
@@ -39,9 +44,17 @@ export const GENERATED_BLOCKS: Readonly<
       "otf",
       "woff",
       "woff2",
-    ].map((extension) => `*.${extension} binary`),
+    ].map((extension) => `*.${anyCase(extension)} binary`),
   ],
 };
+
+/**
+ * A pattern for any case of an extension, `.[pP][nN][gG]`: Git matches attributes by
+ * case on Linux, and Fennec accepts `HERO.PNG` as an image.
+ */
+function anyCase(extension: string): string {
+  return extension.replaceAll(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`);
+}
 
 /** A file that holds a generated block. */
 export type GeneratedFile = keyof typeof GENERATED_BLOCKS;

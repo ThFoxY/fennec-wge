@@ -68,7 +68,7 @@ function describeIssue(issue: v.GenericIssue): string {
 }
 
 /** Position of the value at `keys`, or of its closest parent that has one. */
-function findPosition(
+export function findPosition(
   positions: SourcePositions,
   keys: readonly (string | number)[],
 ): SourcePosition | undefined {

@@ -64,6 +64,46 @@ export interface SceneDefinition {
   readonly layers: readonly Layer[];
 }
 
+/**
+ * Texture filtering of one image (docs/adr/0048): `"project"` follows the project's
+ * `textureFiltering`; `"smooth"` and `"pixel"` replace it for this image.
+ */
+export const IMAGE_FILTERING_MODES = ["project", "smooth", "pixel"] as const;
+
+/** Texture filtering of one image. */
+export type ImageFiltering = (typeof IMAGE_FILTERING_MODES)[number];
+
+/**
+ * How a sprite sheet or tileset is cut into cells of equal size. Cells are numbered from 0,
+ * left to right, then top to bottom.
+ */
+export interface ImageGrid {
+  /** Size of a cell, in pixels. */
+  readonly cellWidth: number;
+  readonly cellHeight: number;
+  /** Number of cells across and down. */
+  readonly columns: number;
+  readonly rows: number;
+  /** Where the first cell starts, from the image's top-left corner, in pixels. */
+  readonly offsetX: number;
+  readonly offsetY: number;
+  /** Gap between two cells, in pixels. */
+  readonly spacingX: number;
+  readonly spacingY: number;
+}
+
+/**
+ * Settings of an image, in a file next to it: `hero.png` has `hero.png.json`.
+ * `grid` is null for a plain image, used whole.
+ */
+export interface ImageSettings {
+  readonly filtering: ImageFiltering;
+  readonly grid: ImageGrid | null;
+}
+
+/** Settings of an image with no settings file yet: a plain image, project filtering. */
+export const DEFAULT_IMAGE_SETTINGS: ImageSettings = { filtering: "project", grid: null };
+
 /** An instance of an object in a scene, one line of `instances.jsonl`. */
 export interface Instance {
   readonly id: string;
@@ -209,6 +249,36 @@ export const SceneDefinitionSchema: v.GenericSchema<unknown, SceneDefinition> = 
   layers: v.pipe(
     v.array(jsonObject({ id: IdSchema, name: LabelSchema })),
     v.minLength(1, "A scene needs at least one layer"),
+  ),
+});
+
+/** A whole number from `min` to 16384: a size in pixels, or a count of cells. */
+function gridNumberSchema(min: number) {
+  return v.pipe(
+    v.number(),
+    v.integer("Expected a whole number"),
+    v.minValue(min, `Expected at least ${min}`),
+    v.maxValue(16_384, "Expected at most 16384"),
+  );
+}
+
+/** Schema of an image settings file. */
+export const ImageSettingsSchema: v.GenericSchema<unknown, ImageSettings> = jsonObject({
+  filtering: v.picklist(
+    IMAGE_FILTERING_MODES,
+    `Expected one of: ${IMAGE_FILTERING_MODES.join(", ")}`,
+  ),
+  grid: v.nullable(
+    jsonObject({
+      cellWidth: gridNumberSchema(1),
+      cellHeight: gridNumberSchema(1),
+      columns: gridNumberSchema(1),
+      rows: gridNumberSchema(1),
+      offsetX: gridNumberSchema(0),
+      offsetY: gridNumberSchema(0),
+      spacingX: gridNumberSchema(0),
+      spacingY: gridNumberSchema(0),
+    }),
   ),
 });
 

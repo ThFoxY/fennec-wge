@@ -11,6 +11,7 @@ export {
   toCanonicalJsonLine,
   toCanonicalJsonLines,
 } from "./canonical-json.ts";
+export type { PropertiesCheck, PropertyIssue } from "./check-project.ts";
 export { type FormatResult, formatProject } from "./format-project.ts";
 export { GENERATED_FILES } from "./generated-files.ts";
 export { createId, ID_PATTERN, isId, type RandomBytes } from "./id.ts";
@@ -27,7 +28,7 @@ export {
   type SourcePosition,
   type SourcePositions,
 } from "./json-parser.ts";
-export { type LoadResult, loadProject } from "./load-project.ts";
+export { type LoadOptions, type LoadResult, loadProject } from "./load-project.ts";
 export {
   MANIFEST_PATH,
   MIGRATIONS,
@@ -54,16 +55,31 @@ export {
   sortProblems,
   toPrintable,
 } from "./problems.ts";
-export { classifyPath, objectPath, type ProjectFileKind, scenePaths } from "./project-paths.ts";
+export {
+  ASSETS_FOLDER,
+  classifyPath,
+  IMAGE_EXTENSIONS,
+  imageSettingsPath,
+  objectPath,
+  type ProjectFileKind,
+  scenePaths,
+} from "./project-paths.ts";
 export {
   type Project,
   type ProjectFiles,
+  type ProjectImage,
   type ProjectScene,
   SaveProjectError,
   saveProject,
 } from "./save-project.ts";
 export {
   CURRENT_FORMAT_VERSION,
+  DEFAULT_IMAGE_SETTINGS,
+  IMAGE_FILTERING_MODES,
+  type ImageFiltering,
+  type ImageGrid,
+  type ImageSettings,
+  ImageSettingsSchema,
   type Instance,
   InstanceSchema,
   type Layer,

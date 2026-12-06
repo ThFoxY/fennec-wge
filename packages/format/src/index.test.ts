@@ -1,4 +1,4 @@
-import { readFixtureProject } from "@fennec-wge/test-utils";
+import { readFixtureProject, withoutImages } from "@fennec-wge/test-utils";
 import { describe, expect, it } from "vitest";
 import * as format from "./index.ts";
 
@@ -8,7 +8,7 @@ describe("@fennec-wge/format public API", () => {
     const { project, problems } = format.loadProject(files);
     expect(problems).toEqual([]);
     if (project === undefined) throw new Error("The sample must load");
-    expect(format.saveProject(project, files)).toEqual(files);
+    expect(format.saveProject(project, files)).toEqual(withoutImages(files));
     expect(format.formatProject(files).write.size).toBe(0);
   });
 

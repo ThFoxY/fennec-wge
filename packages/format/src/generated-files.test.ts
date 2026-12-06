@@ -56,7 +56,13 @@ describe("updateGeneratedBlock", () => {
   it("ignores .fennec/ and keeps project files LF and assets binary", () => {
     expect(GENERATED_BLOCKS[".gitignore"]).toContain("/.fennec/");
     expect(GENERATED_BLOCKS[".gitattributes"]).toEqual(
-      expect.arrayContaining(["*.jsonl text eol=lf", "*.object.json text eol=lf", "*.png binary"]),
+      expect.arrayContaining([
+        "*.jsonl text eol=lf",
+        "*.object.json text eol=lf",
+        "*.[pP][nN][gG].json text eol=lf",
+        "*.[wW][eE][bB][pP].json text eol=lf",
+        "*.[pP][nN][gG] binary",
+      ]),
     );
   });
 });

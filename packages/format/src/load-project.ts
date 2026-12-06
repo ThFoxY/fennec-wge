@@ -4,9 +4,11 @@
 import type { JsonValue } from "./canonical-json.ts";
 import {
   checkConsistency,
+  checkProperties,
   type Located,
   type LocatedProject,
   type LocatedScene,
+  type PropertiesCheck,
 } from "./check-project.ts";
 import { GENERATED_FILES } from "./generated-files.ts";
 import {
@@ -24,10 +26,18 @@ import {
   UnsupportedVersionError,
 } from "./migrations.ts";
 import { createProblem, type Problem, ProblemList } from "./problems.ts";
-import { classifyPath, INSTANCES_FILE, SCENE_FILE } from "./project-paths.ts";
-import { type Project, type ProjectFiles, saveProject, sortById } from "./save-project.ts";
+import { classifyPath, INSTANCES_FILE, imageSettingsPath, SCENE_FILE } from "./project-paths.ts";
+import {
+  type Project,
+  type ProjectFiles,
+  type ProjectImage,
+  saveProject,
+  sortById,
+} from "./save-project.ts";
 import {
   CURRENT_FORMAT_VERSION,
+  DEFAULT_IMAGE_SETTINGS,
+  ImageSettingsSchema,
   type Instance,
   InstanceSchema,
   ObjectDefinitionSchema,
@@ -35,6 +45,15 @@ import {
   SceneDefinitionSchema,
 } from "./schemas.ts";
 import { validateValue } from "./validate.ts";
+
+/** Options of `loadProject`. */
+export interface LoadOptions extends MigrateOptions {
+  /**
+   * Checks the properties of each object with the plugin of its type. Without it, the
+   * properties only have to be plain JSON.
+   */
+  readonly checkProperties?: PropertiesCheck;
+}
 
 /** Result of loading a project. */
 export interface LoadResult {
@@ -59,15 +78,18 @@ interface ParsedFiles {
   readonly positions: Map<string, Positions | readonly Positions[]>;
   /** Files that exist but could not be parsed: already reported, never "missing". */
   readonly unreadable: Set<string>;
+  /** Paths of the image files, whose content is never read. */
+  readonly images: Set<string>;
   readonly problems: ProblemList;
 }
 
 /**
  * Loads a project from its files. Never throws for a problem in the project: problems are
- * returned, with their file and line. Files outside `fennec.json`, `objects/` and
- * `scenes/` (such as assets) are ignored. `options` replaces the migrations, in tests.
+ * returned, with their file and line. In `assets/`, only images and their settings files
+ * are used; other files are ignored. `options` can check object properties, and replaces
+ * the migrations in tests.
  */
-export function loadProject(files: ProjectFiles, options: MigrateOptions = {}): LoadResult {
+export function loadProject(files: ProjectFiles, options: LoadOptions = {}): LoadResult {
   const currentVersion = options.targetVersion ?? CURRENT_FORMAT_VERSION;
   const parsed = parseFiles(files);
   const problems = parsed.problems;
@@ -135,11 +157,14 @@ export function loadProject(files: ProjectFiles, options: MigrateOptions = {}): 
     ? new Map<string, Positions | readonly Positions[]>()
     : parsed.positions;
 
-  const located = validateDocuments(documents, positions, parsed.unreadable, problems);
+  const located = validateDocuments(documents, positions, parsed, problems);
   if (located === undefined || problems.hasBlockingErrors()) return done();
 
   const project = toProject(located, documents);
   checkConsistency(located, problems);
+  if (options.checkProperties !== undefined) {
+    checkProperties(located, options.checkProperties, problems);
+  }
   if (!migrated && !problems.hasBlockingErrors()) {
     problems.addAll(checkCanonicalForm(project, files));
   }
@@ -151,6 +176,7 @@ function parseFiles(files: ProjectFiles): ParsedFiles {
     documents: new Map(),
     positions: new Map(),
     unreadable: new Set(),
+    images: new Set(),
     problems: new ProblemList(),
   };
   for (const [path, text] of files) {
@@ -168,6 +194,10 @@ function parseFiles(files: ProjectFiles): ParsedFiles {
     }
     if (kind === "events") {
       result.documents.set(path, text);
+      continue;
+    }
+    if (kind === "image") {
+      result.images.add(path);
       continue;
     }
     try {
@@ -224,9 +254,10 @@ function isRecordPositions(
 function validateDocuments(
   documents: ReadonlyMap<string, JsonValue>,
   positions: ReadonlyMap<string, Positions | readonly Positions[]>,
-  unreadable: ReadonlySet<string>,
+  parsed: ParsedFiles,
   problems: ProblemList,
 ): LocatedProject | undefined {
+  const { unreadable } = parsed;
   const validate = <T>(
     schema: Parameters<typeof validateValue<T>>[0],
     path: string,
@@ -288,7 +319,60 @@ function validateDocuments(
       : validateInstances(documents, positions, instancesPath, problems);
     if (definition !== undefined) scenes.push({ definition, folder, instances });
   }
-  return manifest === undefined ? undefined : { manifest, objects, scenes };
+  const unsettledImages = new Set<string>();
+  const images = validateImages(documents, parsed, validate, problems, unsettledImages);
+  return manifest === undefined
+    ? undefined
+    : { manifest, objects, scenes, images, unsettledImages };
+}
+
+/**
+ * Reads the settings of every image. An image with no settings file gets the default
+ * settings, and is added to `unsettled`; `fennec format` writes them. A settings file
+ * with no image is an error.
+ */
+function validateImages(
+  documents: ReadonlyMap<string, JsonValue>,
+  parsed: ParsedFiles,
+  validate: <T>(
+    schema: Parameters<typeof validateValue<T>>[0],
+    path: string,
+  ) => Located<T> | undefined,
+  problems: ProblemList,
+  unsettled: Set<string>,
+): ProjectImage[] {
+  const images: ProjectImage[] = [];
+  for (const path of [...parsed.images].sort()) {
+    const settingsPath = imageSettingsPath(path);
+    if (parsed.unreadable.has(settingsPath)) continue;
+    if (!documents.has(settingsPath)) {
+      problems.add(
+        createProblem(
+          "not-canonical",
+          { file: path },
+          `This image has no settings file, ${settingsPath}. Run fennec format to create it: a plain image with the project's filtering`,
+        ),
+      );
+      images.push({ path, settings: DEFAULT_IMAGE_SETTINGS });
+      unsettled.add(path);
+      continue;
+    }
+    const settings = validate(ImageSettingsSchema, settingsPath);
+    if (settings !== undefined) images.push({ path, settings: settings.value });
+  }
+  for (const path of [...documents.keys()].sort()) {
+    const kind = classifyPath(path);
+    if (kind.kind === "image-settings" && !parsed.images.has(kind.image)) {
+      problems.add(
+        createProblem(
+          "missing-file",
+          { file: path },
+          `There is no image ${kind.image} for these settings. Restore the image, or delete this file`,
+        ),
+      );
+    }
+  }
+  return images;
 }
 
 function validateInstances(
@@ -337,6 +421,7 @@ function toProject(located: LocatedProject, documents: ReadonlyMap<string, JsonV
         ...(typeof events === "string" ? { events } : {}),
       };
     }),
+    images: located.images,
   };
 }
 
