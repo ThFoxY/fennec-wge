@@ -30,6 +30,8 @@ ADRs 0036 to 0040 set the details; the reference is
 8. **Validation everywhere.** `fennec check` validates a project in the editor, in a
    pre-commit hook and in CI.
 9. **Binary assets** stay as files. Git LFS is recommended for large ones, never required.
+   Each image has a settings file beside it (`hero.png.json`): plain image or grid, and
+   filtering ([ADR-0048](../../docs/adr/0048-image-settings-files.md)).
 10. **Merge driver** (v0.2) resolves the rare structural conflicts.
 
 ## Rules for code that reads or writes project files
