@@ -48,8 +48,8 @@ startBrowserHost({
 - `destroy()` frees the GPU resources.
 
 `imageUrl` turns an image's project path, such as `assets/sprites/hero.png`, into a URL
-the page can fetch. `createPixiBackend` loads every image of the project before it
-resolves, and fails with the image's path when one cannot be loaded or is smaller than its
+the page can fetch. `createPixiBackend` loads every image of the project and sends it to
+the GPU before it resolves, and fails with the image's path when one cannot be loaded or is smaller than its
 grid. On a failure, it frees everything it made.
 
 ## What is drawn
@@ -91,8 +91,8 @@ computes this, and can be tested on its own.
 
 ## Graphics APIs
 
-The PixiJS backend uses WebGPU when the browser gives it and it starts, and WebGL2
-otherwise ([ADR-0047](../adr/0047-backend-selection.md)). Older APIs (WebGL1, Canvas 2D)
+The PixiJS backend uses WebGPU when the browser gives it and it starts and takes the
+images, and WebGL2 otherwise, on a fresh copy of the canvas that takes the old one's place ([ADR-0047](../adr/0047-backend-selection.md)). Older APIs (WebGL1, Canvas 2D)
 are not used. Pass `preference: "webgpu"` or `"webgl2"` to use only that one: when it is
 missing or does not start, `createPixiBackend` throws a `BackendUnavailableError`. `renderer.backendName` tells which
 API runs.

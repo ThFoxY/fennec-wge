@@ -22,7 +22,10 @@ import { BackendUnavailableError, startRenderer } from "./start-renderer.ts";
 
 /** What the PixiJS backend needs. */
 export interface PixiBackendOptions {
-  /** The canvas to draw on. The backend positions it, so its parent should be positioned. */
+  /**
+   * The canvas to draw on. The backend positions it, so its parent should be positioned.
+   * When WebGPU fails and WebGL2 takes over, a copy of the canvas takes its place.
+   */
   readonly canvas: HTMLCanvasElement;
   /** The game's project: its resolution, its filtering and its images. */
   readonly data: GameData;
@@ -49,25 +52,56 @@ interface StageSprite {
   drawn: number;
 }
 
+/** An image file decoded, with its settings, before any graphics API is chosen. */
+interface DecodedImage {
+  readonly path: string;
+  readonly bitmap: ImageBitmap;
+  readonly settings: ImageSettings;
+}
+
 /**
- * Creates the backend: picks the graphics API, then loads every image of the project.
- * Rejects with `BackendUnavailableError` when the API asked for is missing, and with an
- * `Error` naming the image when one cannot be loaded or is smaller than its grid. On a
- * failure, everything already made is freed.
+ * Creates the backend: loads every image of the project, then starts a graphics API and
+ * sends the images to the GPU. With `auto`, a WebGPU renderer that cannot start or cannot
+ * take the images gives way to WebGL2. Rejects with `BackendUnavailableError` when the API
+ * asked for is missing or does not work, and with an `Error` naming the image when one
+ * cannot be loaded or is smaller than its grid. On a failure, everything already made is
+ * freed.
  */
 export async function createPixiBackend(options: PixiBackendOptions): Promise<RenderBackend> {
-  const { canvas, data } = options;
+  const { data } = options;
   const { settings } = data.manifest;
-  const renderer = await startRenderer(options.preference ?? "auto", {
-    webgpuSupported: () => isWebGPUSupported(),
-    webglSupported: () => isWebGLSupported(),
-    create: (api) => createRenderer(canvas, api, settings),
-  });
-  // Every load runs to its end, so that nothing is left loading after a failure.
+  const decoded = await loadImages(data, options.imageUrl);
+  let canvas = options.canvas;
+  let attempts = 0;
+  try {
+    const started = await startRenderer(options.preference ?? "auto", {
+      webgpuSupported: () => isWebGPUSupported(),
+      webglSupported: () => isWebGLSupported(),
+      create: async (api) => {
+        // A failed attempt may keep the canvas tied to its API: the next one gets a fresh
+        // canvas, in the same place in the page.
+        if (attempts++ > 0) canvas = replaceCanvas(canvas);
+        return startWithImages(canvas, api, settings, decoded);
+      },
+    });
+    return new PixiBackend(started.renderer, canvas, started.images);
+  } catch (error) {
+    for (const image of decoded) image.bitmap.close();
+    throw error;
+  }
+}
+
+/**
+ * Fetches and decodes every image, and checks it is large enough for its grid. Every load
+ * runs to its end, so that nothing is left loading after a failure.
+ */
+async function loadImages(
+  data: GameData,
+  imageUrl: (path: string) => string,
+): Promise<DecodedImage[]> {
   const results = await Promise.allSettled(
-    data.images.map(async (image): Promise<[string, LoadedImage]> => {
-      const filtering = resolveFiltering(image.settings.filtering, settings.textureFiltering);
-      const bitmap = await loadImage(image.path, options.imageUrl(image.path));
+    data.images.map(async (image): Promise<DecodedImage> => {
+      const bitmap = await loadImage(image.path, imageUrl(image.path));
       if (image.settings.grid !== null) {
         const needed = gridSize(image.settings.grid);
         if (bitmap.width < needed.width || bitmap.height < needed.height) {
@@ -77,28 +111,58 @@ export async function createPixiBackend(options: PixiBackendOptions): Promise<Re
           );
         }
       }
+      return { path: image.path, bitmap, settings: image.settings };
+    }),
+  );
+  const decoded: DecodedImage[] = [];
+  let failure: PromiseRejectedResult | undefined;
+  for (const result of results) {
+    if (result.status === "fulfilled") decoded.push(result.value);
+    else failure ??= result;
+  }
+  if (failure !== undefined) {
+    for (const image of decoded) image.bitmap.close();
+    throw failure.reason;
+  }
+  return decoded;
+}
+
+/**
+ * Starts a renderer and sends every image to the GPU at once, so that an API that cannot
+ * take them fails here, where another can be tried, rather than at the first frame.
+ */
+async function startWithImages(
+  canvas: HTMLCanvasElement,
+  api: "webgpu" | "webgl",
+  settings: GameData["manifest"]["settings"],
+  decoded: readonly DecodedImage[],
+): Promise<{ renderer: PixiRenderer; images: Map<string, LoadedImage> }> {
+  const renderer = await createRenderer(canvas, api, settings);
+  const images = new Map<string, LoadedImage>();
+  try {
+    for (const { path, bitmap, settings: imageSettings } of decoded) {
+      const filtering = resolveFiltering(imageSettings.filtering, settings.textureFiltering);
       const source = new ImageSource({
         resource: bitmap,
         scaleMode: filtering === "pixel" ? "nearest" : "linear",
       });
-      return [
-        image.path,
-        { bitmap, source, settings: image.settings, whole: undefined, cells: [] },
-      ];
-    }),
-  );
-  const images = new Map<string, LoadedImage>();
-  let failure: PromiseRejectedResult | undefined;
-  for (const result of results) {
-    if (result.status === "fulfilled") images.set(...result.value);
-    else failure ??= result;
-  }
-  if (failure !== undefined) {
-    for (const image of images.values()) freeImage(image);
+      images.set(path, { bitmap, source, settings: imageSettings, whole: undefined, cells: [] });
+      renderer.texture.initSource(source);
+    }
+  } catch (error) {
+    for (const image of images.values()) freeTextures(image);
     renderer.destroy();
-    throw failure.reason;
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`The images could not be sent to the GPU: ${reason}`, { cause: error });
   }
-  return new PixiBackend(renderer, canvas, images);
+  return { renderer, images };
+}
+
+/** Puts a new canvas, with the same attributes, in place of one. */
+function replaceCanvas(canvas: HTMLCanvasElement): HTMLCanvasElement {
+  const fresh = canvas.cloneNode(false) as HTMLCanvasElement;
+  canvas.replaceWith(fresh);
+  return fresh;
 }
 
 async function createRenderer(
@@ -137,10 +201,15 @@ async function loadImage(path: string, url: string): Promise<ImageBitmap> {
   }
 }
 
-function freeImage(image: LoadedImage): void {
+/** Frees an image's textures and source, but keeps its bitmap for another renderer. */
+function freeTextures(image: LoadedImage): void {
   image.whole?.destroy();
   for (const texture of image.cells) texture?.destroy();
   image.source.destroy();
+}
+
+function freeImage(image: LoadedImage): void {
+  freeTextures(image);
   image.bitmap.close();
 }
 

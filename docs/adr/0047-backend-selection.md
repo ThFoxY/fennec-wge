@@ -15,8 +15,10 @@ Developers need to see which API their game really uses, and to test each one.
 ## Decision
 
 - **Order.** With the `"auto"` preference, the PixiJS backend asks the browser for a
-  WebGPU adapter; if it gets one, it starts WebGPU. When there is no adapter, or the
-  WebGPU renderer fails to start (some drivers lose the device at once), it uses WebGL2.
+  WebGPU adapter; if it gets one, it starts WebGPU and sends every image to the GPU at
+  once. When there is no adapter, or the WebGPU renderer fails to start or to take the
+  images (some drivers lose the device at once; some software GPUs cannot copy images),
+  it uses WebGL2, on a fresh copy of the canvas.
 - **Forcing.** The preference can be `"webgpu"` or `"webgl2"` to use only that API.
   When it is missing or does not start, `createPixiBackend` throws a
   `BackendUnavailableError` that says so, instead of falling back silently.
