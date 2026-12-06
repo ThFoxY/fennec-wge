@@ -7,7 +7,7 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": ["@fennec-wge/docs"],
+  "ignore": ["@fennec-wge/docs", "@fennec-wge/demo"],
   "privatePackages": {
     "version": true,
     "tag": false

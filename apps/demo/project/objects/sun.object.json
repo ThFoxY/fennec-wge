@@ -1,0 +1,9 @@
+{
+  "folder": "Scenery",
+  "id": "k1o83ltmmhv1",
+  "name": "Sun",
+  "properties": {
+    "image": "assets/scenery/sun.png"
+  },
+  "type": "fennec.backdrop"
+}

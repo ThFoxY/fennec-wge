@@ -1,0 +1,22 @@
+{
+  "backgroundColor": "#8fd3f4",
+  "folder": "",
+  "height": 270,
+  "id": "fy8nu40ugzec",
+  "layers": [
+    {
+      "id": "uyzup9e9xo04",
+      "name": "Sky"
+    },
+    {
+      "id": "a2j1huorps8n",
+      "name": "Ground"
+    },
+    {
+      "id": "628vdgrjqwom",
+      "name": "Actors"
+    }
+  ],
+  "name": "Desert",
+  "width": 960
+}

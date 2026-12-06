@@ -1,0 +1,78 @@
+import { expect, type Locator, test } from "@playwright/test";
+
+const BACKENDS = ["webgl2", "webgpu"] as const;
+
+/** Waits for a view to start, and skips the test if its graphics API is missing here. */
+async function started(view: Locator, backend: (typeof BACKENDS)[number]): Promise<void> {
+  await expect(view).not.toHaveAttribute("data-status", "loading", { timeout: 30_000 });
+  const status = await view.getAttribute("data-status");
+  const message = await view.locator(".status").textContent();
+  test.skip(
+    backend === "webgpu" && status === "unavailable",
+    `This browser has no WebGPU: ${message}`,
+  );
+  expect(status, message ?? "").toBe("running");
+  await expect(view).toHaveAttribute("data-backend", backend);
+}
+
+// An error in either view fails the test, even when the view it checks looks right.
+let pageErrors: string[] = [];
+test.beforeEach(({ page }) => {
+  pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+});
+test.afterEach(() => {
+  expect(pageErrors, "errors thrown in the page").toEqual([]);
+});
+
+for (const backend of BACKENDS) {
+  test.describe(`the ${backend} view`, () => {
+    test("shows the animated fennec", async ({ page }) => {
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      const view = page.locator(`[data-view="${backend}"]`);
+      await started(view, backend);
+      // The idle animation shows a new frame every half second.
+      const cell = (await view.getAttribute("data-fennec-cell")) ?? "";
+      await expect(view).not.toHaveAttribute("data-fennec-cell", cell, { timeout: 5_000 });
+      // And the picture changes: polled, since the two idle frames take turns.
+      const screen = view.locator("iframe");
+      const before = await screen.screenshot();
+      await expect
+        .poll(async () => (await screen.screenshot()).equals(before), {
+          message: "the view shows new frames",
+          timeout: 5_000,
+        })
+        .toBe(false);
+    });
+
+    test("walks the fennec with the arrow keys", async ({ page }) => {
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      const view = page.locator(`[data-view="${backend}"]`);
+      await started(view, backend);
+      const start = Number(await view.getAttribute("data-fennec-x"));
+      await page.keyboard.down("ArrowRight");
+      await expect
+        .poll(async () => Number(await view.getAttribute("data-fennec-x")), { timeout: 5_000 })
+        .toBeGreaterThan(start + 20);
+      await page.keyboard.up("ArrowRight");
+    });
+  });
+}
+
+test("the game's keys do not scroll the page around it", async ({ page }) => {
+  // A window too short for the page, so that these keys would scroll it.
+  await page.setViewportSize({ width: 900, height: 300 });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await started(page.locator('[data-view="webgl2"]'), "webgl2");
+  const scrollable = await page.evaluate(
+    () => document.documentElement.scrollHeight > window.innerHeight,
+  );
+  expect(scrollable, "the page is taller than the window").toBe(true);
+  for (const key of ["ArrowDown", "Space", "PageDown", "End"]) {
+    await page.keyboard.press(key);
+    expect(await page.evaluate(() => window.scrollY), `${key} keeps the page still`).toBe(0);
+  }
+  // Other keys keep their meaning: the page still scrolls by other means.
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+});

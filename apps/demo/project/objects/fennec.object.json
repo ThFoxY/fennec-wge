@@ -1,0 +1,47 @@
+{
+  "folder": "Characters",
+  "id": "yqel1haky6dh",
+  "name": "Fennec",
+  "properties": {
+    "animations": {
+      "idle": {
+        "fps": 2,
+        "frames": [
+          {
+            "cell": 4,
+            "image": "assets/sprites/fennec.png"
+          },
+          {
+            "cell": 5,
+            "image": "assets/sprites/fennec.png"
+          }
+        ],
+        "loop": true
+      },
+      "run": {
+        "fps": 10,
+        "frames": [
+          {
+            "cell": 0,
+            "image": "assets/sprites/fennec.png"
+          },
+          {
+            "cell": 1,
+            "image": "assets/sprites/fennec.png"
+          },
+          {
+            "cell": 2,
+            "image": "assets/sprites/fennec.png"
+          },
+          {
+            "cell": 3,
+            "image": "assets/sprites/fennec.png"
+          }
+        ],
+        "loop": true
+      }
+    },
+    "startAnimation": "idle"
+  },
+  "type": "fennec.active"
+}

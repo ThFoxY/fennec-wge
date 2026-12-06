@@ -1,0 +1,29 @@
+{
+  "folder": "Items",
+  "id": "i74uu5m4q91i",
+  "name": "Gem",
+  "properties": {
+    "animations": {
+      "spin": {
+        "fps": 8,
+        "frames": [
+          {
+            "image": "assets/sprites/gem-0.png"
+          },
+          {
+            "image": "assets/sprites/gem-1.png"
+          },
+          {
+            "image": "assets/sprites/gem-2.png"
+          },
+          {
+            "image": "assets/sprites/gem-3.png"
+          }
+        ],
+        "loop": true
+      }
+    },
+    "startAnimation": "spin"
+  },
+  "type": "fennec.active"
+}
