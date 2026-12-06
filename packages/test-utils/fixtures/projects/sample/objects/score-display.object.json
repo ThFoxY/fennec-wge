@@ -5,5 +5,5 @@
   "properties": {
     "text": "Score: 0"
   },
-  "type": "fennec.text"
+  "type": "example.text"
 }

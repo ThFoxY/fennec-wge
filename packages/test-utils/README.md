@@ -13,7 +13,9 @@ may only list it in `devDependencies`.
 
 `fixtures/projects/<name>/` holds real project folders, in canonical form:
 
-- `sample`: a small platformer with 4 objects, 2 scenes, 6 instances and an event sheet.
+- `sample`: a small platformer with 4 objects, 2 scenes, 6 instances, an event sheet, and
+  6 images with their settings files (a sprite sheet, a tileset and single images).
+  `readFolderFiles` lists images with empty text; `withoutImages` drops them.
 
 ```ts
 import { copyFixtureProject, readFixtureProject } from "@fennec-wge/test-utils";

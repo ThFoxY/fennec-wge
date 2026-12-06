@@ -10,9 +10,12 @@ import {
   hasErrors,
   loadProject,
   type Problem,
+  type PropertiesCheck,
   sortProblems,
   toPrintable,
 } from "@fennec-wge/format";
+import { CORE_OBJECT_TYPES } from "@fennec-wge/plugins-core";
+import { checkObjectProperties } from "@fennec-wge/runtime";
 import { applyChanges } from "./apply-changes.ts";
 import { ProjectFolderError } from "./file-system.ts";
 import { readProjectFolder } from "./read-project-folder.ts";
@@ -28,6 +31,29 @@ export const EXIT_CODES = {
   /** A bug in Fennec. */
   internal: 3,
 } as const;
+
+/** Prefix of the built-in object types, which all come with the CLI. */
+const BUILT_IN_PREFIX = "fennec.";
+
+/**
+ * Checks object properties with the built-in plugins; other types are not checked yet. A
+ * type in the built-in namespace that no built-in has is a typo, reported here rather
+ * than when the game starts.
+ */
+const checkProperties: PropertiesCheck = (object, images) => {
+  const known = CORE_OBJECT_TYPES.some((objectType) => objectType.type === object.type);
+  if (!known && object.type.startsWith(BUILT_IN_PREFIX)) {
+    const names = CORE_OBJECT_TYPES.map((objectType) => objectType.type).join(", ");
+    return [
+      {
+        path: [],
+        code: "invalid-value",
+        message: `There is no built-in object type "${object.type}". The built-in types are ${names}`,
+      },
+    ];
+  }
+  return checkObjectProperties(CORE_OBJECT_TYPES, object, images);
+};
 
 /** Where to report a bug. */
 const ISSUES_URL = "https://github.com/ThFoxY/fennec-wge/issues";
@@ -140,7 +166,7 @@ function check(
   printProblem: (problem: Problem) => void,
 ): number {
   const read = readProjectFolder(folder, { name });
-  const loaded = loadProject(read.files);
+  const loaded = loadProject(read.files, { checkProperties });
   const problems = sortProblems([...read.problems, ...loaded.problems]);
   for (const problem of problems) printProblem(problem);
   io.stdout(summarize(problems, read.files.size));
@@ -156,7 +182,7 @@ function format(
   printProblem: (problem: Problem) => void,
 ): number {
   const read = readProjectFolder(folder, { name });
-  const result = formatProject(read.files);
+  const result = formatProject(read.files, { checkProperties });
   const problems = sortProblems([...read.problems, ...result.problems]);
   if (!result.ok || hasErrors(read.problems)) {
     for (const problem of problems) printProblem(problem);

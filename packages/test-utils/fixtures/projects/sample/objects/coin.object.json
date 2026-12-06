@@ -3,7 +3,27 @@
   "id": "c0i5n4k2m8qz",
   "name": "Coin",
   "properties": {
-    "value": 10
+    "animations": {
+      "spin": {
+        "fps": 8,
+        "frames": [
+          {
+            "image": "assets/sprites/gem-0.png"
+          },
+          {
+            "image": "assets/sprites/gem-1.png"
+          },
+          {
+            "image": "assets/sprites/gem-2.png"
+          },
+          {
+            "image": "assets/sprites/gem-3.png"
+          }
+        ],
+        "loop": true
+      }
+    },
+    "startAnimation": "spin"
   },
   "type": "fennec.active"
 }

@@ -1,0 +1,13 @@
+{
+  "filtering": "project",
+  "grid": {
+    "cellHeight": 16,
+    "cellWidth": 16,
+    "columns": 4,
+    "offsetX": 0,
+    "offsetY": 0,
+    "rows": 1,
+    "spacingX": 0,
+    "spacingY": 0
+  }
+}

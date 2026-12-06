@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { copyFixtureProject, readFixtureProject } from "@fennec-wge/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import { ProjectFolderError } from "./file-system.ts";
-import { DEFAULT_READ_LIMITS, readProjectFolder } from "./read-project-folder.ts";
+import { DEFAULT_READ_LIMITS, MAX_ASSET_LEVELS, readProjectFolder } from "./read-project-folder.ts";
 
 const temporaryFolders: string[] = [];
 
@@ -66,6 +66,31 @@ describe("readProjectFolder", () => {
     const read = readProjectFolder(folder);
     expect(read.files.get("objects/notes.txt")).toBe("");
     expect(read.problems).toEqual([]);
+  });
+
+  it("lists images without reading them, reads their settings, and skips other assets", () => {
+    const folder = sampleCopy();
+    mkdirSync(join(folder, "assets", "sounds"), { recursive: true });
+    writeFileSync(join(folder, "assets", "sounds", "jump.ogg"), Buffer.from([0xff]));
+    writeFileSync(join(folder, "assets", "extra.png"), Buffer.from([0x89, 0x50, 0xff]));
+    writeFileSync(join(folder, "assets", "extra.png.json"), "{}");
+    const read = readProjectFolder(folder);
+    expect(read.files.get("assets/extra.png")).toBe("");
+    expect(read.files.get("assets/extra.png.json")).toBe("{}");
+    expect(read.files.has("assets/sounds/jump.ogg")).toBe(false);
+    expect(read.problems).toEqual([]);
+  });
+
+  it("reads 16 folder levels of assets/, counting assets/ itself, no further", () => {
+    const folder = sampleCopy();
+    const levels = Array.from({ length: MAX_ASSET_LEVELS }, (_, index) => `l${index}`);
+    mkdirSync(join(folder, "assets", ...levels, "deeper"), { recursive: true });
+    writeFileSync(join(folder, "assets", ...levels, "too-deep.png"), "");
+    writeFileSync(join(folder, "assets", ...levels.slice(0, -1), "deep.png"), "");
+    const read = readProjectFolder(folder);
+    expect(read.files.has(["assets", ...levels, "too-deep.png"].join("/"))).toBe(false);
+    expect(read.files.has(["assets", ...levels.slice(0, -1), "deep.png"].join("/"))).toBe(true);
+    expect(codes(read.problems)).toEqual([`assets/${levels.join("/")} unknown-file`]);
   });
 
   it("does not go deeper than the format, and reports the folder it skips", () => {
