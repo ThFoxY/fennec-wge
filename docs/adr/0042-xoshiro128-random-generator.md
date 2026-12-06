@@ -1,6 +1,6 @@
 # ADR-0042: Draw random numbers with xoshiro128\*\* from a 32-bit seed
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-06
 - Deciders: @ThFoxY
 

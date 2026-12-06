@@ -1,6 +1,6 @@
 # ADR-0041: Run game logic at a fixed 60 ticks per second
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-06
 - Deciders: @ThFoxY
 

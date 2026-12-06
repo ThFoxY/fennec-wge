@@ -1,6 +1,6 @@
 # ADR-0045: Feed input to each tick as ordered events, with keys by position or character
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-06
 - Deciders: @ThFoxY
 
