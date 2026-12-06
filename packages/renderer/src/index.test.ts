@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { packageName } from "./index.ts";
+import * as renderer from "./index.ts";
 
-describe("@fennec-wge/renderer", () => {
-  it("exposes its package name", () => {
-    expect(packageName).toBe("@fennec-wge/renderer");
+describe("@fennec-wge/renderer public API", () => {
+  it("exports the renderer interface and loads no graphics library", () => {
+    expect(Object.keys(renderer).sort()).toEqual([
+      "Renderer",
+      "cellRegion",
+      "fitScreen",
+      "gridSize",
+      "resolveFiltering",
+      "viewStart",
+    ]);
   });
 });

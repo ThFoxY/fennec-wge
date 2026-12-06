@@ -4,6 +4,16 @@
       "name": "@fennec-wge/runtime",
       "path": "packages/runtime/dist",
       "maxGzipBytes": 30720
+    },
+    {
+      "name": "@fennec-wge/renderer",
+      "path": "packages/renderer/dist",
+      "maxGzipBytes": 10240
+    },
+    {
+      "name": "@fennec-wge/plugins-core",
+      "path": "packages/plugins-core/dist",
+      "maxGzipBytes": 10240
     }
   ]
 }
