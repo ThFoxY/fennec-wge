@@ -48,8 +48,13 @@ Use [the template](template.md), or the `new-adr` agent skill.
 | [0033](0033-layer-boundary-enforcement.md)          | Enforce layer boundaries with a repository script                                                      | Accepted |
 | [0034](0034-cross-platform-repository-scripts.md)   | Write repository scripts and agent hooks in TypeScript, not shell                                      | Accepted |
 | [0035](0035-no-npm-publishing.md)                   | Do not publish packages to npm                                                                         | Accepted |
-| [0036](0036-project-layout-and-file-naming.md)      | Store a project as one file per entity, named after the entity                                         | Proposed |
-| [0037](0037-id-format.md)                           | Use random 12-character base-36 IDs                                                                    | Proposed |
-| [0038](0038-canonical-serialization.md)             | Serialize project files in one canonical form                                                          | Proposed |
-| [0039](0039-format-versioning-and-migrations.md)    | Version the project format with an integer and step-by-step migrations                                 | Proposed |
-| [0040](0040-cli-check-and-format.md)                | Provide fennec check and fennec format, with stable exit codes                                         | Proposed |
+| [0036](0036-project-layout-and-file-naming.md)      | Store a project as one file per entity, named after the entity                                         | Accepted |
+| [0037](0037-id-format.md)                           | Use random 12-character base-36 IDs                                                                    | Accepted |
+| [0038](0038-canonical-serialization.md)             | Serialize project files in one canonical form                                                          | Accepted |
+| [0039](0039-format-versioning-and-migrations.md)    | Version the project format with an integer and step-by-step migrations                                 | Accepted |
+| [0040](0040-cli-check-and-format.md)                | Provide fennec check and fennec format, with stable exit codes                                         | Accepted |
+| [0041](0041-fixed-tick-rate-and-game-loop.md)       | Run game logic at a fixed 60 ticks per second                                                          | Proposed |
+| [0042](0042-xoshiro128-random-generator.md)         | Draw random numbers with xoshiro128\*\* from a 32-bit seed                                             | Proposed |
+| [0043](0043-state-hash.md)                          | Hash game state with SHA-256 over a canonical encoding                                                 | Proposed |
+| [0044](0044-ecs-storage-and-system-order.md)        | Store components as plain objects and run systems in declared order                                    | Proposed |
+| [0045](0045-input-model.md)                         | Feed input to each tick as ordered events, with keys by position or character                          | Proposed |
