@@ -37,6 +37,7 @@ environment.
 | `pnpm build`         | Build every package                                       |
 | `pnpm docs:dev`      | Run the docs site locally                                 |
 | `pnpm fennec`        | Run the `fennec` CLI from source: `pnpm fennec check dir` |
+| `pnpm demo:headless` | Run a sample simulation headless and print its hashes     |
 | `pnpm changeset`     | Record a user-facing change                               |
 | `pnpm sync:skills`   | Copy `.agents/skills/` to `.claude/skills/`               |
 

@@ -85,14 +85,26 @@ flowchart LR
 Game logic runs in fixed ticks with no hidden sources of randomness, so a recorded session
 replays to the identical state ([ADR-0009](docs/adr/0009-deterministic-runtime-with-replay.md)).
 
-- **Fixed timestep.** Logic runs at a fixed tick rate. Rendering interpolates between ticks
-  and never changes game state.
-- **Seeded randomness.** One seeded generator per game.
+- **Fixed timestep.** Logic runs at 60 ticks per second. Rendering interpolates between
+  ticks and never changes game state
+  ([ADR-0041](docs/adr/0041-fixed-tick-rate-and-game-loop.md)).
+- **Seeded randomness.** One seeded generator per game, xoshiro128\*\*
+  ([ADR-0042](docs/adr/0042-xoshiro128-random-generator.md)).
 - **No wall clock in logic.** Game time is the tick count.
 - **Stable order.** Instances are processed in creation order. Events run top to bottom,
   once per tick.
-- **Data and logic apart.** Instance data lives in plain components; systems run in a
-  documented, fixed order.
+- **Data and logic apart.** Instance data lives in plain components; systems run in the
+  order the game declares them
+  ([ADR-0044](docs/adr/0044-ecs-storage-and-system-order.md)).
+- **Recorded input.** Input reaches logic only as ordered events, given to each tick
+  ([ADR-0045](docs/adr/0045-input-model.md)).
+- **State hash.** A SHA-256 hash of the whole state checks that two runs match
+  ([ADR-0043](docs/adr/0043-state-hash.md)).
+
+Each tick, the runtime updates input, runs the systems in order, then counts the tick.
+`runHeadless` runs ticks as fast as possible with no screen (tests, replays); the browser
+host in `packages/runtime/src/host/` turns animation frames into ticks. See the
+[runtime reference](docs/reference/runtime.md).
 
 Logic code lives in `packages/runtime/src` and `packages/plugins-core/src`.
 `pnpm check:determinism` bans `Math.random`, `Date.now`, `performance.now`, timers and

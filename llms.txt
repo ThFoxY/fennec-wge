@@ -17,6 +17,7 @@
 
 - [Project format](https://github.com/ThFoxY/fennec-wge/blob/main/docs/reference/project-format.md): layout, files, IDs, canonical form, versions
 - [Command line](https://github.com/ThFoxY/fennec-wge/blob/main/docs/reference/cli.md): fennec check and fennec format, output, exit codes, problem codes
+- [Runtime](https://github.com/ThFoxY/fennec-wge/blob/main/docs/reference/runtime.md): ticks, entities and components, systems, random numbers, keyboard by position or character, state hash, headless mode
 
 ## Rules
 
