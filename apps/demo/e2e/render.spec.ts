@@ -76,3 +76,21 @@ test("the game's keys do not scroll the page around it", async ({ page }) => {
   await page.mouse.wheel(0, 200);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
 });
+
+test("a WebGPU view that cannot take the images says so, and the other view runs", async ({
+  page,
+}) => {
+  // As some software GPUs do in CI: WebGPU starts, then refuses to copy images.
+  await page.addInitScript(() => {
+    if (typeof GPUQueue === "undefined") return;
+    GPUQueue.prototype.copyExternalImageToTexture = () => {
+      throw new DOMException("Failed to copy content from external image.", "OperationError");
+    };
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await started(page.locator('[data-view="webgl2"]'), "webgl2");
+  const webgpu = page.locator('[data-view="webgpu"]');
+  await expect(webgpu).not.toHaveAttribute("data-status", "loading", { timeout: 30_000 });
+  await expect(webgpu).toHaveAttribute("data-status", "unavailable");
+  await expect(webgpu.locator(".status")).toContainText("could not be sent to the GPU");
+});
