@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { packageName } from "./index.ts";
+import * as compiler from "./index.ts";
 
-describe("@fennec-wge/compiler", () => {
-  it("exposes its package name", () => {
-    expect(packageName).toBe("@fennec-wge/compiler");
+describe("@fennec-wge/compiler public API", () => {
+  it("exports exactly its public API, so every change to it shows in review", () => {
+    expect(Object.keys(compiler).sort()).toEqual([
+      "addEventIds",
+      "checkEventSheet",
+      "compileEventSheet",
+      "createEventsCheck",
+      "formatEventSheet",
+      "parseEventSheet",
+    ]);
   });
 });
