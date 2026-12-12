@@ -332,6 +332,41 @@ describe("the fennec executable", () => {
   });
 });
 
+describe("event sheets", () => {
+  const SHEET = join("scenes", "level-1", "level-1.events");
+
+  it("are checked against the project and the built-in plugins, at their line", () => {
+    const folder = sampleCopy();
+    writeFileSync(
+      join(folder, SHEET),
+      'event k3x9w2a7p1qd "Walk"\n  when Keyboard.keyHeldByPosition("ArrowRight")\n  do Player.moveAtSpeed(90, 0)\n  do Player.fly()\n',
+    );
+    const result = run(["check", folder]);
+    expect(result.code).toBe(EXIT_CODES.problems);
+    expect(result.stdout).toEqual([
+      'scenes/level-1/level-1.events:4:13  error  event-reference  The object "Player" (fennec.active) has no action named "fly". Its actions: setPosition, moveBy, moveAtSpeed, keepInScene, centerCamera, playAnimation, setFlipped',
+      "1 error, 0 warnings.",
+    ]);
+    writeFileSync(join(folder, SHEET), "evnt\n");
+    expect(run(["check", folder]).stdout[0]).toBe(
+      "scenes/level-1/level-1.events:1:1  error  event-syntax  A line starts with event, when, do or #. Check the spelling of the first word",
+    );
+  });
+
+  it("are formatted, and get an ID for each event", () => {
+    const folder = sampleCopy();
+    writeFileSync(join(folder, SHEET), 'event   "Start"\n  when Scene.justStarted( )\n');
+    expect(run(["check", folder]).stdout[0]).toBe(
+      "scenes/level-1/level-1.events:1  error  not-canonical  This file is not in canonical form; first difference at line 1. Run fennec format to fix it",
+    );
+    expect(run(["format", folder]).stdout[0]).toBe("wrote    scenes/level-1/level-1.events");
+    expect(readFileSync(join(folder, SHEET), "utf8")).toMatch(
+      /^event [0-9a-z]{12} "Start"\n {2}when Scene\.justStarted\(\)\n$/,
+    );
+    expect(run(["check", folder]).code).toBe(EXIT_CODES.ok);
+  });
+});
+
 describe("fennec format on real file systems", () => {
   it("renames files and folders whose name changes only by case, without losing them", () => {
     const folder = sampleCopy();
