@@ -64,3 +64,7 @@ Use [the template](template.md), or the `new-adr` agent skill.
 | [0049](0049-active-animations.md)                   | Animate Active objects in logic, with frames per second independent of the tick rate                   | Proposed |
 | [0050](0050-object-type-plugin-api.md)              | Give object types to the runtime as plugins that parse, create and run                                 | Proposed |
 | [0051](0051-game-screen-fit-and-scroll-keys.md)     | Fit the game screen with bars, whole pixel scales, and no page scrolling                               | Proposed |
+| [0052](0052-event-text-syntax.md)                   | Write event sheets as indented lines of calls                                                          | Proposed |
+| [0053](0053-syntax-tree-and-generated-code.md)      | Compile each event sheet to one readable module that exports its system                                | Proposed |
+| [0054](0054-picking-semantics.md)                   | Pick instances per object, per event, with sub-events inheriting the picking                           | Proposed |
+| [0055](0055-event-members-plugin-api.md)            | Declare conditions and actions as data on object types and providers                                   | Proposed |
