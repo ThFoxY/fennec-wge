@@ -20,6 +20,6 @@
   "devDependencies": {
     "@fennec-wge/compiler": "workspace:*",
     "@playwright/test": "1.65.2",
-    "vite": "8.4.1"
+    "vite": "8.4.2"
   }
 }
