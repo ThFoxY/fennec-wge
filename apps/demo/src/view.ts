@@ -20,6 +20,7 @@ import {
   Sprite,
   startBrowserHost,
 } from "@fennec-wge/runtime";
+import { createEventSystem } from "../project/scenes/desert/desert.events";
 import { createDesertGame } from "./desert-walk.ts";
 
 const PROJECT_PREFIX = "../project/";
@@ -93,7 +94,7 @@ async function runView(
     imageUrl: (path) => imageUrls[`${PROJECT_PREFIX}${path}`] ?? path,
   });
 
-  const game = createDesertGame(data);
+  const game = createDesertGame(data, createEventSystem);
   const renderer = new Renderer({ game, data, backend });
   const fennecId = data.objects.find((object) => object.name === "Fennec")?.id;
   const fennec = game.world

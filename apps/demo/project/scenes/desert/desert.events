@@ -1,0 +1,62 @@
+# The fennec walks with the arrow keys, or with W, A, S and D found by their position:
+# Z, Q, S and D on an AZERTY keyboard. Each key has its own event until "or" blocks (M5).
+
+event txksg9lpwo3f "Stand still"
+  when not Keyboard.keyHeldByPosition("ArrowRight")
+  when not Keyboard.keyHeldByPosition("ArrowLeft")
+  when not Keyboard.keyHeldByPosition("ArrowDown")
+  when not Keyboard.keyHeldByPosition("ArrowUp")
+  when not Keyboard.keyHeldByPosition("KeyD")
+  when not Keyboard.keyHeldByPosition("KeyA")
+  when not Keyboard.keyHeldByPosition("KeyS")
+  when not Keyboard.keyHeldByPosition("KeyW")
+  do Fennec.playAnimation("idle")
+
+event y3vvu3lfadhk "Walk right"
+  when Keyboard.keyHeldByPosition("ArrowRight")
+  do Fennec.moveAtSpeed(90, 0)
+  do Fennec.setFlipped(false)
+  do Fennec.playAnimation("run")
+
+event 263i7syfhlr3 "Walk left"
+  when Keyboard.keyHeldByPosition("ArrowLeft")
+  do Fennec.moveAtSpeed(-90, 0)
+  do Fennec.setFlipped(true)
+  do Fennec.playAnimation("run")
+
+event 1lhbsmhz2ru1 "Walk down"
+  when Keyboard.keyHeldByPosition("ArrowDown")
+  do Fennec.moveAtSpeed(0, 90)
+  do Fennec.playAnimation("run")
+
+event 061z450kb1yp "Walk up"
+  when Keyboard.keyHeldByPosition("ArrowUp")
+  do Fennec.moveAtSpeed(0, -90)
+  do Fennec.playAnimation("run")
+
+event lr14coppc342 "Walk right with D"
+  when Keyboard.keyHeldByPosition("KeyD")
+  do Fennec.moveAtSpeed(90, 0)
+  do Fennec.setFlipped(false)
+  do Fennec.playAnimation("run")
+
+event ebpeewv3yahp "Walk left with A"
+  when Keyboard.keyHeldByPosition("KeyA")
+  do Fennec.moveAtSpeed(-90, 0)
+  do Fennec.setFlipped(true)
+  do Fennec.playAnimation("run")
+
+event ejtf8hrqj4f5 "Walk down with S"
+  when Keyboard.keyHeldByPosition("KeyS")
+  do Fennec.moveAtSpeed(0, 90)
+  do Fennec.playAnimation("run")
+
+event bgd4i5k5mbq6 "Walk up with W"
+  when Keyboard.keyHeldByPosition("KeyW")
+  do Fennec.moveAtSpeed(0, -90)
+  do Fennec.playAnimation("run")
+
+# The fennec is 16 pixels square: the camera centers on its middle.
+event khz75h5chbmz "Stay in the desert"
+  do Fennec.keepInScene(16, 16)
+  do Fennec.centerCamera(8, 8)

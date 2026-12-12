@@ -1,45 +1,55 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { stripTypeScriptTypes } from "node:module";
 import { fileURLToPath } from "node:url";
+import { createEventsCheck } from "@fennec-wge/compiler";
 import { hasErrors, loadProject } from "@fennec-wge/format";
-import { Animation, CORE_OBJECT_TYPES } from "@fennec-wge/plugins-core";
+import { Animation, CORE_EVENT_PROVIDERS, CORE_OBJECT_TYPES } from "@fennec-wge/plugins-core";
 import {
   Camera,
   checkObjectProperties,
   type Entity,
+  type EventSystemFactory,
   type Game,
   type GameData,
   type InputEvent,
   Position,
-  runHeadless,
   SceneInstance,
   Sprite,
+  TICK_SECONDS,
 } from "@fennec-wge/runtime";
 import { describe, expect, it } from "vitest";
-import { createDesertGame, WALK_SPEED, walkSystem } from "./desert-walk.ts";
+import { compileProjectSheet, readProjectFiles } from "../event-sheets-plugin.ts";
+import { createDesertGame } from "./desert-walk.ts";
 
 const PROJECT = fileURLToPath(new URL("../project/", import.meta.url));
+const SHEET = "scenes/desert/desert.events";
 
-/** Reads the demo project as `fennec` does: images listed, never read. */
-function readProject(): Map<string, string> {
-  const paths = readdirSync(PROJECT, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => relative(PROJECT, join(entry.parentPath, entry.name)).split(sep).join("/"))
-    .sort();
-  return new Map(
-    paths.map((path) => [
-      path,
-      path.endsWith(".png") ? "" : readFileSync(join(PROJECT, path), "utf8"),
-    ]),
-  );
-}
+/** How fast the fennec walks, in pixels per second, as desert.events says. */
+const WALK_SPEED = 90;
+
+const OPTIONS = {
+  checkProperties: (
+    object: Parameters<typeof checkObjectProperties>[1],
+    images: Parameters<typeof checkObjectProperties>[2],
+  ) => checkObjectProperties(CORE_OBJECT_TYPES, object, images),
+  checkEvents: createEventsCheck({
+    objectTypes: CORE_OBJECT_TYPES,
+    providers: CORE_EVENT_PROVIDERS,
+  }),
+};
 
 const DATA = ((): GameData => {
-  const { project, problems } = loadProject(readProject(), {
-    checkProperties: (object, images) => checkObjectProperties(CORE_OBJECT_TYPES, object, images),
-  });
+  const { project, problems } = loadProject(readProjectFiles(PROJECT), OPTIONS);
   if (project === undefined || hasErrors(problems)) throw new Error("The demo project must load");
   return project;
+})();
+
+/** The compiled event sheet, loaded as the demo's bundle loads it. */
+const EVENTS = await (async (): Promise<EventSystemFactory> => {
+  const javascript = stripTypeScriptTypes(compileProjectSheet(PROJECT, SHEET));
+  const module = (await import(
+    /* @vite-ignore */ `data:text/javascript,${encodeURIComponent(javascript)}`
+  )) as { createEventSystem: EventSystemFactory };
+  return module.createEventSystem;
 })();
 
 /** The fennec's entity in a demo game. */
@@ -66,11 +76,8 @@ const key = (type: "down" | "up", code: string): InputEvent => ({
 });
 
 describe("the demo project", () => {
-  it("is valid, canonical, and passes the plugins' checks", () => {
-    const { problems } = loadProject(readProject(), {
-      checkProperties: (object, images) => checkObjectProperties(CORE_OBJECT_TYPES, object, images),
-    });
-    expect(problems).toEqual([]);
+  it("is valid, canonical, and passes the plugins' and the event sheet's checks", () => {
+    expect(loadProject(readProjectFiles(PROJECT), OPTIONS).problems).toEqual([]);
   });
 
   it("has a scene wider than the screen, and a smooth sun in a pixel project", () => {
@@ -81,11 +88,20 @@ describe("the demo project", () => {
       grid: null,
     });
   });
+
+  it("reports a mistake in the event sheet at its line", () => {
+    expect(() => compileProjectSheet(PROJECT, "scenes/desert/missing.events")).toThrow(
+      "has no file scenes/desert/missing.events",
+    );
+    expect(() => compileProjectSheet(PROJECT, "fennec.json")).toThrow(
+      "The event sheet cannot be compiled:\nfennec.json:1:1 A line starts with event, when, do or #",
+    );
+  });
 });
 
-describe("createDesertGame", () => {
+describe("the desert event sheet", () => {
   it("walks the fennec right, running, with the camera on it, then idles", () => {
-    const game = createDesertGame(DATA);
+    const game = createDesertGame(DATA, EVENTS);
     const fennec = fennecOf(game);
     const start = positionOf(game, fennec);
     expect(game.world.get(fennec, Animation)?.name).toBe("idle");
@@ -102,13 +118,14 @@ describe("createDesertGame", () => {
     expect(game.world.get(fennec, Animation)?.name).toBe("idle");
   });
 
-  it("keeps the fennec inside the scene, at the same speed in every direction", () => {
-    const game = createDesertGame(DATA);
+  it("keeps the fennec inside the scene; a diagonal adds both directions", () => {
+    const game = createDesertGame(DATA, EVENTS);
     const fennec = fennecOf(game);
     const start = positionOf(game, fennec);
     game.step([key("down", "KeyD"), key("down", "KeyS")]);
-    const moved = positionOf(game, fennec);
-    expect(Math.hypot(moved.x - start.x, moved.y - start.y)).toBeCloseTo(WALK_SPEED / 60);
+    // Until the 8-direction behavior (M6), each key adds its own speed.
+    expect(positionOf(game, fennec).x).toBeCloseTo(start.x + WALK_SPEED * TICK_SECONDS);
+    expect(positionOf(game, fennec).y).toBeCloseTo(start.y + WALK_SPEED * TICK_SECONDS);
     game.step([key("up", "KeyD"), key("up", "KeyS"), key("down", "KeyW")]);
     for (let tick = 0; tick < 600; tick++) game.step();
     expect(positionOf(game, fennec).y).toBe(0);
@@ -116,25 +133,11 @@ describe("createDesertGame", () => {
 
   it("gives the same state hash for the same inputs", () => {
     const run = (): string => {
-      const game = createDesertGame(DATA, 5);
+      const game = createDesertGame(DATA, EVENTS, 5);
       game.step([key("down", "ArrowRight"), key("down", "ArrowUp")]);
       for (let tick = 0; tick < 120; tick++) game.step();
       return game.hash();
     };
     expect(run()).toBe(run());
-  });
-
-  it("needs an object named Fennec", () => {
-    const objects = DATA.objects.map((object) =>
-      object.name === "Fennec" ? { ...object, name: "Fox" } : object,
-    );
-    expect(() => createDesertGame({ ...DATA, objects })).toThrow(
-      'The demo project needs an object named "Fennec"',
-    );
-  });
-
-  it("walks nothing in a world with no scene", () => {
-    const { game } = runHeadless({ seed: 1, systems: [walkSystem("none")], ticks: 3 });
-    expect(game.tick).toBe(3);
   });
 });
