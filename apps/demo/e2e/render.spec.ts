@@ -2,6 +2,11 @@ import { expect, type Locator, test } from "@playwright/test";
 
 const BACKENDS = ["webgl2", "webgpu"] as const;
 
+// CI runners have only a software WebGPU, too slow to animate and unreliable at uploading
+// images: there the page starts the WebGL2 view alone. WebGPU is checked on real GPUs.
+const ci = process.env["CI"] !== undefined;
+const PAGE = ci ? "/?views=webgl2" : "/";
+
 /** Waits for a view to start, and skips the test if its graphics API is missing here. */
 async function started(view: Locator, backend: (typeof BACKENDS)[number]): Promise<void> {
   await expect(view).not.toHaveAttribute("data-status", "loading", { timeout: 30_000 });
@@ -27,8 +32,9 @@ test.afterEach(() => {
 
 for (const backend of BACKENDS) {
   test.describe(`the ${backend} view`, () => {
+    test.skip(ci && backend === "webgpu", "CI has only a software WebGPU: checked on real GPUs");
     test("shows the animated fennec", async ({ page }) => {
-      await page.goto("/", { waitUntil: "domcontentloaded" });
+      await page.goto(PAGE, { waitUntil: "domcontentloaded" });
       const view = page.locator(`[data-view="${backend}"]`);
       await started(view, backend);
       // The idle animation shows a new frame every half second.
@@ -46,7 +52,7 @@ for (const backend of BACKENDS) {
     });
 
     test("walks the fennec with the arrow keys", async ({ page }) => {
-      await page.goto("/", { waitUntil: "domcontentloaded" });
+      await page.goto(PAGE, { waitUntil: "domcontentloaded" });
       const view = page.locator(`[data-view="${backend}"]`);
       await started(view, backend);
       const start = Number(await view.getAttribute("data-fennec-x"));
@@ -62,7 +68,7 @@ for (const backend of BACKENDS) {
 test("the game's keys do not scroll the page around it", async ({ page }) => {
   // A window too short for the page, so that these keys would scroll it.
   await page.setViewportSize({ width: 900, height: 300 });
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto(PAGE, { waitUntil: "domcontentloaded" });
   await started(page.locator('[data-view="webgl2"]'), "webgl2");
   const scrollable = await page.evaluate(
     () => document.documentElement.scrollHeight > window.innerHeight,

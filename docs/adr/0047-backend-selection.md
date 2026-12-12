@@ -38,7 +38,9 @@ Rejected alternatives:
 ## Consequences
 
 - The render demo shows both APIs side by side, and the end-to-end test checks each one.
-- End-to-end tests run in Chromium from M3, on Linux in CI. Firefox and WebKit join when
+- End-to-end tests run in Chromium from M3, on Linux in CI. CI runners have only a
+  software WebGPU, too slow to animate and unreliable at uploading images, so CI checks
+  the WebGL2 view alone; WebGPU is checked on machines with a real GPU. Firefox and WebKit join when
   the editor's tests start ([ADR-0025](0025-browser-support.md)).
 - PixiJS keeps some state per module (its default batch shader, sized for the first
   renderer made), so a WebGPU and a WebGL2 renderer cannot share one document. A game has

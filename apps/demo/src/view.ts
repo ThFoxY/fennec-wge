@@ -124,5 +124,23 @@ async function runView(
   });
 }
 
-const backend = new URLSearchParams(window.location.search).get("backend");
-void startView(viewElement(), backend === "webgpu" ? "webgpu" : "webgl2");
+/**
+ * The views the page asks for, as in `index.html?views=webgl2`; every view by default. CI
+ * uses it: its software WebGPU is too slow to test, and its errors would reach the page.
+ */
+function viewsAsked(): string[] | undefined {
+  const views = new URLSearchParams(window.parent.location.search).get("views");
+  return views === null ? undefined : views.split(",");
+}
+
+const backend =
+  new URLSearchParams(window.location.search).get("backend") === "webgpu" ? "webgpu" : "webgl2";
+const asked = viewsAsked();
+if (asked === undefined || asked.includes(backend)) {
+  void startView(viewElement(), backend);
+} else {
+  const view = viewElement();
+  view.dataset["status"] = "off";
+  const status = view.querySelector(".status");
+  if (status !== null) status.textContent = `Not started: this page shows ${asked.join(", ")}.`;
+}

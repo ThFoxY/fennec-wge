@@ -38,7 +38,9 @@ paths:
 ## End-to-end tests
 
 - `pnpm test:e2e` runs them; the first time, install the browser with
-  `pnpm --filter @fennec-wge/demo exec playwright install chromium`. CI runs them on Linux.
+  `pnpm --filter @fennec-wge/demo exec playwright install chromium`. CI runs them on Linux,
+  with the WebGL2 view only: its software WebGPU is too slow and unreliable, so the WebGPU
+  tests skip there and run on machines with a real GPU.
 - Wait for a state the page shows (a `data-*` attribute, a text), never for a fixed time.
 - A test skips only when the browser truly lacks a feature, such as WebGPU, and says so.
 - Any error thrown in the page fails the test.

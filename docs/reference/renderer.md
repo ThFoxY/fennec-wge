@@ -113,4 +113,5 @@ graphics library; it lives in its own entry point, such as `@fennec-wge/renderer
 Run `pnpm demo:render` from the repository root. It opens a page with the demo project,
 a fennec in the desert, drawn twice: with WebGPU on the left and WebGL2 on the right. Each
 view says which API it really uses. Walk with the arrow keys, or W, A, S and D by position
-(Z, Q, S and D on AZERTY). `pnpm test:e2e` checks both views in Chromium.
+(Z, Q, S and D on AZERTY). `pnpm test:e2e` checks both views in Chromium. `index.html?views=webgl2` starts only the
+listed views; CI uses it, as its software WebGPU is too slow to test.

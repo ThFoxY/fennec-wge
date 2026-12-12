@@ -25,6 +25,9 @@ The first time, install Chromium for Playwright:
 Walk with the arrow keys, or W, A, S and D by position (Z, Q, S and D on AZERTY). Both
 fennecs walk together.
 
+`index.html?views=webgl2` starts only the views listed. In CI, the end-to-end tests use it:
+the runners' software WebGPU is too slow and unreliable, so the WebGPU tests skip there.
+
 ## Files
 
 | Path                       | Role                                                                  |
