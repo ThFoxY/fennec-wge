@@ -3,17 +3,18 @@ paths:
   - "**/*.test.ts"
   - "packages/**"
   - "scripts/**"
+  - "apps/*/e2e/**"
 ---
 
 # Testing
 
 ## Levels
 
-| Level                    | Tool                      | Where                        | What                                                             |
-| ------------------------ | ------------------------- | ---------------------------- | ---------------------------------------------------------------- |
-| Unit and integration     | Vitest                    | `*.test.ts` next to the code | Logic of every package and script                                |
-| Golden replays (from M7) | Vitest + headless runtime | `examples/*/replays/`        | Recorded sessions must reach their recorded state hash           |
-| End-to-end (from M8)     | Playwright                | `apps/editor/e2e/`           | Editor flows and exported games, on Chromium, Firefox and WebKit |
+| Level                    | Tool                      | Where                        | What                                                                                              |
+| ------------------------ | ------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------- |
+| Unit and integration     | Vitest                    | `*.test.ts` next to the code | Logic of every package and script                                                                 |
+| Golden replays (from M7) | Vitest + headless runtime | `examples/*/replays/`        | Recorded sessions must reach their recorded state hash                                            |
+| End-to-end (from M3)     | Playwright                | `apps/*/e2e/`                | The render demo on Chromium; from M8, editor flows and exported games, also on Firefox and WebKit |
 
 ## Rules
 
@@ -33,6 +34,16 @@ paths:
 - `pnpm test:coverage` fails below 80 % of lines, functions, branches and statements in
   `packages/*/src`. Never lower the threshold to pass.
 - Coverage is a floor, not a goal. Test edge cases: empty input, limits, invalid data.
+
+## End-to-end tests
+
+- `pnpm test:e2e` runs them; the first time, install the browser with
+  `pnpm --filter @fennec-wge/demo exec playwright install chromium`. CI runs them on Linux,
+  with the WebGL2 view only: its software WebGPU is too slow and unreliable, so the WebGPU
+  tests skip there and run on machines with a real GPU.
+- Wait for a state the page shows (a `data-*` attribute, a text), never for a fixed time.
+- A test skips only when the browser truly lacks a feature, such as WebGPU, and says so.
+- Any error thrown in the page fails the test.
 
 ## Golden replays
 

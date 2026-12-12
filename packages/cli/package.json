@@ -30,7 +30,9 @@
   },
   "dependencies": {
     "@fennec-wge/compiler": "workspace:*",
-    "@fennec-wge/format": "workspace:*"
+    "@fennec-wge/format": "workspace:*",
+    "@fennec-wge/plugins-core": "workspace:*",
+    "@fennec-wge/runtime": "workspace:*"
   },
   "devDependencies": {
     "@fennec-wge/test-utils": "workspace:*"

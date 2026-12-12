@@ -20,8 +20,12 @@ The folder defaults to the current folder. See
 
 ## `fennec check`
 
-Reads `fennec.json`, `.gitignore`, `.gitattributes` and every file in `objects/` and
-`scenes/`, then reports each problem on one line. Names are case-sensitive on every OS:
+Reads `fennec.json`, `.gitignore`, `.gitattributes`, every file in `objects/` and
+`scenes/`, and the image settings files in `assets/`, then reports each problem on one
+line. Images are listed, never read, so their settings files can be matched with them
+(up to 16 folder levels under `assets/`). The properties of built-in objects, such as
+the frames of an Active, are checked too, and their errors point to the line in the
+object's file. Names are case-sensitive on every OS:
 a folder named `Objects/` is reported and ignored. Symbolic links and junctions are
 reported, never followed. Folders deeper than the format allows (such as
 `scenes/level-1/backup/`) are reported and skipped, and files the format does not use
@@ -51,12 +55,15 @@ Loads the project and saves it in canonical form. It:
 - rewrites files that are not in canonical form;
 - renames files and scene folders whose entity was renamed, and removes the old ones;
 - creates a missing `instances.jsonl`;
+- writes a default settings file, a plain image with the project's filtering, for each
+  image that has none;
 - upgrades a project that uses an older format version;
 - adds or updates the Fennec block in `.gitignore` and `.gitattributes`, keeping your lines.
 
 It prints each file it writes or removes. If the project has a problem it cannot fix, it
-prints the problems and changes nothing. It never touches assets or unknown files, and
-never writes through a symbolic link.
+prints the problems and changes nothing. Of the assets, it writes only image settings
+files; it never changes images, other assets or unknown files, and never writes through a
+symbolic link.
 
 Changes are all or nothing. New files are first written into `.fennec/format-XXXX/`, the
 files they replace or remove are moved there too, then the new files are moved into place.
@@ -80,19 +87,19 @@ warning and exits with code 0.
 Codes are stable: new ones may be added, but a code never changes its meaning. "Fixable"
 problems are fixed by `fennec format`.
 
-| Code                  | Severity | Fixable | Meaning                                                                        |
-| --------------------- | -------- | ------- | ------------------------------------------------------------------------------ |
-| `unreadable-file`     | error    | no      | A file is not valid UTF-8 text, or is a symbolic link                          |
-| `json-syntax`         | error    | no      | A file is not valid JSON or JSON Lines                                         |
-| `duplicate-key`       | error    | no      | The same key appears twice in one object, often after a Git merge              |
-| `missing-file`        | error    | no      | A required file is missing, such as `fennec.json` or a scene's `scene.json`    |
-| `unsupported-version` | error    | no      | The format version is invalid or newer than this Fennec                        |
-| `invalid-value`       | error    | no      | A value does not match the format: wrong type, missing or unknown key          |
-| `duplicate-id`        | error    | no      | Two entities share the same ID                                                 |
-| `duplicate-name`      | error    | no      | Two objects, scenes, layers or event sheets of one scene have names that clash |
-| `broken-reference`    | error    | no      | An ID refers to an object, scene or layer that does not exist                  |
-| `file-name-mismatch`  | error    | yes     | A file's name does not match its entity's name                                 |
-| `not-canonical`       | error    | yes     | A valid file is not in canonical form, for example after a hand edit           |
-| `outdated-version`    | warning  | yes     | The project uses an older format version                                       |
-| `generated-file`      | warning  | yes     | The Fennec block in `.gitignore` or `.gitattributes` is missing or old         |
-| `unknown-file`        | warning  | no      | A file is not part of the format, or a name differs only by case               |
+| Code                  | Severity | Fixable | Meaning                                                                                                           |
+| --------------------- | -------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| `unreadable-file`     | error    | no      | A file is not valid UTF-8 text, or is a symbolic link                                                             |
+| `json-syntax`         | error    | no      | A file is not valid JSON or JSON Lines                                                                            |
+| `duplicate-key`       | error    | no      | The same key appears twice in one object, often after a Git merge                                                 |
+| `missing-file`        | error    | no      | A required file is missing, such as `fennec.json`, a scene's `scene.json`, or the image of an image settings file |
+| `unsupported-version` | error    | no      | The format version is invalid or newer than this Fennec                                                           |
+| `invalid-value`       | error    | no      | A value does not match the format: wrong type, missing or unknown key                                             |
+| `duplicate-id`        | error    | no      | Two entities share the same ID                                                                                    |
+| `duplicate-name`      | error    | no      | Two objects, scenes, layers or event sheets of one scene have names that clash                                    |
+| `broken-reference`    | error    | no      | An ID refers to an object, scene or layer that does not exist, or an object uses an image that does not exist     |
+| `file-name-mismatch`  | error    | yes     | A file's name does not match its entity's name                                                                    |
+| `not-canonical`       | error    | yes     | A valid file is not in canonical form, for example after a hand edit, or an image has no settings file            |
+| `outdated-version`    | warning  | yes     | The project uses an older format version                                                                          |
+| `generated-file`      | warning  | yes     | The Fennec block in `.gitignore` or `.gitattributes` is missing or old                                            |
+| `unknown-file`        | warning  | no      | A file is not part of the format, or a name differs only by case                                                  |

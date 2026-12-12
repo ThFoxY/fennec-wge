@@ -4,10 +4,20 @@
 import { toCanonicalJson, toCanonicalJsonLines } from "./canonical-json.ts";
 import { GENERATED_FILES, updateGeneratedBlock } from "./generated-files.ts";
 import { MANIFEST_PATH } from "./migrations.ts";
-import { objectPath, scenePaths } from "./project-paths.ts";
-import type { Instance, ObjectDefinition, ProjectManifest, SceneDefinition } from "./schemas.ts";
+import { imageSettingsPath, objectPath, scenePaths } from "./project-paths.ts";
+import type {
+  ImageSettings,
+  Instance,
+  ObjectDefinition,
+  ProjectManifest,
+  SceneDefinition,
+} from "./schemas.ts";
 
-/** A project's files, by path relative to the project folder (with `/`), as text. */
+/**
+ * A project's files, by path relative to the project folder (with `/`), as text. Images
+ * are listed too, so their settings can be checked, but their content is never read: give
+ * them any text, such as `""`.
+ */
 export type ProjectFiles = ReadonlyMap<string, string>;
 
 /** A scene with its instances and event sheet. */
@@ -18,11 +28,20 @@ export interface ProjectScene {
   readonly events?: string;
 }
 
+/** An image of the project, and its settings (docs/adr/0048). */
+export interface ProjectImage {
+  /** Path of the image file, such as `assets/sprites/hero.png`. */
+  readonly path: string;
+  readonly settings: ImageSettings;
+}
+
 /** A whole game project, in memory. */
 export interface Project {
   readonly manifest: ProjectManifest;
   readonly objects: readonly ObjectDefinition[];
   readonly scenes: readonly ProjectScene[];
+  /** Every image in `assets/`, sorted by path. */
+  readonly images: readonly ProjectImage[];
 }
 
 /** Thrown when a project cannot be saved, because two entities would share a file. */
@@ -35,7 +54,8 @@ export class SaveProjectError extends Error {
 
 /**
  * Returns the files of a project in canonical form. `previous` holds the files on disk, so
- * the user's lines in `.gitignore` and `.gitattributes` are kept.
+ * the user's lines in `.gitignore` and `.gitattributes` are kept. Image files are not
+ * returned: only their settings files.
  */
 export function saveProject(
   project: Project,
@@ -64,6 +84,9 @@ export function saveProject(
     add(paths.scene, toCanonicalJson(scene.definition), owner);
     add(paths.instances, toCanonicalJsonLines(sortById(scene.instances)), owner);
     if (scene.events !== undefined) add(paths.events, scene.events, owner);
+  }
+  for (const image of project.images) {
+    add(imageSettingsPath(image.path), toCanonicalJson(image.settings), `Image ${image.path}`);
   }
   return files;
 }

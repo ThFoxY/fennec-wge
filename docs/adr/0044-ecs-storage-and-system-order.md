@@ -1,6 +1,6 @@
 # ADR-0044: Store components as plain objects and run systems in declared order
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-06
 - Deciders: @ThFoxY
 

@@ -21,6 +21,11 @@ export interface ComponentType<Data extends object> {
   readonly [componentData]?: Data;
 }
 
+/** The data of each component type of a list, in the same order. */
+export type ComponentData<Types extends readonly ComponentType<object>[]> = {
+  [Index in keyof Types]: Types[Index] extends ComponentType<infer Data> ? Data : never;
+};
+
 /**
  * Defines a component type. Define each one once, and give each a different name. Its data
  * is checked only when the game state is hashed: a `Map`, a `Date` or a function in it
@@ -130,6 +135,41 @@ export class World {
       entities.push(entity);
     }
     return ascending ? entities : entities.sort((a, b) => a - b);
+  }
+
+  /**
+   * Calls `visit` for each living entity that has every component type given, in creation
+   * order, with its components in the order of the types. It does the work of `query`
+   * then `get` with fewer lookups, for systems that run over many entities. The entities
+   * are listed before the first call, so changing the world during the visit is safe; an
+   * entity that loses one of the components before its turn is skipped.
+   */
+  each<const Types extends readonly ComponentType<object>[]>(
+    types: Types,
+    visit: (entity: Entity, ...data: ComponentData<Types>) => void,
+  ): void {
+    const entities = this.query(...types);
+    const tables = types.map((type) => this.table(type));
+    const call = visit as unknown as (entity: Entity, ...data: object[]) => void;
+    const data: object[] = [];
+    for (const entity of entities) {
+      let complete = true;
+      for (let index = 0; index < tables.length; index++) {
+        const row = (tables[index] as Map<Entity, object>).get(entity);
+        if (row === undefined) {
+          complete = false;
+          break;
+        }
+        data[index] = row;
+      }
+      if (!complete) continue;
+      // Direct calls for the usual counts: a spread would allocate for every entity.
+      if (tables.length === 1) call(entity, data[0] as object);
+      else if (tables.length === 2) call(entity, data[0] as object, data[1] as object);
+      else if (tables.length === 3) {
+        call(entity, data[0] as object, data[1] as object, data[2] as object);
+      } else call(entity, ...data);
+    }
   }
 
   /**

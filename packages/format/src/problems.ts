@@ -25,7 +25,8 @@ export const PROBLEM_CODES = {
   "missing-file": {
     severity: "error",
     fixable: false,
-    summary: "A required file is missing, such as fennec.json or a scene's scene.json.",
+    summary:
+      "A required file is missing, such as fennec.json, a scene's scene.json, or the image of an image settings file.",
   },
   "unsupported-version": {
     severity: "error",
@@ -51,7 +52,8 @@ export const PROBLEM_CODES = {
   "broken-reference": {
     severity: "error",
     fixable: false,
-    summary: "An ID refers to an object, scene or layer that does not exist.",
+    summary:
+      "An ID refers to an object, scene or layer that does not exist, or an object uses an image that does not exist.",
   },
   "file-name-mismatch": {
     severity: "error",

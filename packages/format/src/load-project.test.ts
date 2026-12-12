@@ -1,4 +1,4 @@
-import { readFixtureProject } from "@fennec-wge/test-utils";
+import { readFixtureProject, withoutImages } from "@fennec-wge/test-utils";
 import { describe, expect, it } from "vitest";
 import type { JsonValue } from "./canonical-json.ts";
 import { firstDifferentLine, loadProject } from "./load-project.ts";
@@ -9,6 +9,7 @@ import { saveProject } from "./save-project.ts";
 const SAMPLE = readFixtureProject("sample");
 const PLAYER = "objects/player.object.json";
 const COIN = "objects/coin.object.json";
+const SCORE = "objects/score-display.object.json";
 const LEVEL = "scenes/level-1/scene.json";
 const LEVEL_INSTANCES = "scenes/level-1/instances.jsonl";
 
@@ -47,14 +48,14 @@ describe("loading the sample project", () => {
     const { project } = loadProject(SAMPLE);
     expect(project).toBeDefined();
     if (project === undefined) return;
-    expect(saveProject(project, SAMPLE)).toEqual(SAMPLE);
+    expect(saveProject(project, SAMPLE)).toEqual(withoutImages(SAMPLE));
   });
 
   it("gives the same bytes when saved twice", () => {
     const { project } = loadProject(SAMPLE);
     if (project === undefined) throw new Error("The sample must load");
     const once = saveProject(project, SAMPLE);
-    const reloaded = loadProject(once).project;
+    const reloaded = loadProject(new Map([...SAMPLE, ...once])).project;
     if (reloaded === undefined) throw new Error("The saved sample must load");
     expect(saveProject(reloaded, once)).toEqual(once);
   });
@@ -76,9 +77,143 @@ describe("loading the sample project", () => {
     expect(gameOver !== undefined && "events" in gameOver).toBe(false);
   });
 
-  it("ignores assets and other files outside objects/ and scenes/", () => {
-    const files = sampleWith({ "assets/sprites/player.png": "\u0000PNG", "README.md": "# Game" });
+  it("ignores files that are neither project files nor images", () => {
+    const files = sampleWith({ "assets/music.ogg": "\u0000OGG", "README.md": "# Game" });
     expect(problemsOf(files)).toEqual([]);
+  });
+});
+
+describe("images", () => {
+  const GRID =
+    '{\n  "filtering": "pixel",\n  "grid": {\n    "cellHeight": 16,\n    "cellWidth": 16,\n    "columns": 4,\n    "offsetX": 0,\n    "offsetY": 0,\n    "rows": 1,\n    "spacingX": 0,\n    "spacingY": 0\n  }\n}\n';
+
+  it("reads each image with its settings, sorted by path, never reading the image", () => {
+    const { project, problems } = loadProject(
+      sampleWith({
+        "assets/b.png": "not read",
+        "assets/b.png.json": GRID,
+        "assets/a.webp": "",
+        "assets/a.webp.json": '{\n  "filtering": "smooth",\n  "grid": null\n}\n',
+      }),
+    );
+    expect(problems).toEqual([]);
+    const images = project?.images.filter(
+      (image) => image.path.startsWith("assets/a") || image.path.startsWith("assets/b"),
+    );
+    expect(images).toEqual([
+      { path: "assets/a.webp", settings: { filtering: "smooth", grid: null } },
+      {
+        path: "assets/b.png",
+        settings: {
+          filtering: "pixel",
+          grid: {
+            cellWidth: 16,
+            cellHeight: 16,
+            columns: 4,
+            rows: 1,
+            offsetX: 0,
+            offsetY: 0,
+            spacingX: 0,
+            spacingY: 0,
+          },
+        },
+      },
+    ]);
+  });
+
+  it("gives an image with no settings file the default settings, for fennec format to write", () => {
+    const { project, problems } = loadProject(sampleWith({ "assets/new.png": "" }));
+    expect(problems.map(formatProblem)).toEqual([
+      "assets/new.png  error  not-canonical  This image has no settings file, assets/new.png.json. Run fennec format to create it: a plain image with the project's filtering",
+    ]);
+    expect(project?.images.find((image) => image.path === "assets/new.png")).toEqual({
+      path: "assets/new.png",
+      settings: { filtering: "project", grid: null },
+    });
+  });
+
+  it("reports settings with no image", () => {
+    expect(problemsOf(sampleWith({ "assets/gone.png.json": GRID }))).toEqual([
+      "assets/gone.png.json  error  missing-file  There is no image assets/gone.png for these settings. Restore the image, or delete this file",
+    ]);
+  });
+
+  it("reports invalid settings at their line", () => {
+    const files = sampleWith({
+      "assets/b.png": "",
+      "assets/b.png.json": GRID.replace('"columns": 4', '"columns": 0').replace(
+        '"pixel"',
+        '"blurry"',
+      ),
+    });
+    expect(problemsOf(files)).toEqual([
+      "assets/b.png.json:2:16  error  invalid-value  filtering: Expected one of: project, smooth, pixel",
+      "assets/b.png.json:6:16  error  invalid-value  grid.columns: Expected at least 1",
+    ]);
+    expect(loadProject(files).project).toBeUndefined();
+  });
+
+  it("reports unreadable settings once", () => {
+    expect(codesOf(sampleWith({ "assets/b.png": "", "assets/b.png.json": "{" }))).toEqual([
+      "json-syntax",
+    ]);
+  });
+
+  it("reports settings that are not canonical", () => {
+    const files = sampleWith({
+      "assets/b.png": "",
+      "assets/b.png.json": GRID.replaceAll("\n", "\r\n"),
+    });
+    expect(codesOf(files)).toEqual(["not-canonical"]);
+  });
+});
+
+describe("checking object properties", () => {
+  it("reports what the check finds, at the property's line", () => {
+    const { problems } = loadProject(SAMPLE, {
+      checkProperties: (object) =>
+        object.name === "ScoreDisplay"
+          ? [
+              { path: ["text"], message: "Expected a number", code: "invalid-value" },
+              { path: ["missing", 0], message: "Nothing here", code: "broken-reference" },
+            ]
+          : [],
+    });
+    expect(problems.map(formatProblem)).toEqual([
+      "objects/score-display.object.json:5:17  error  broken-reference  properties.missing[0]: Nothing here",
+      "objects/score-display.object.json:6:13  error  invalid-value  properties.text: Expected a number",
+    ]);
+  });
+
+  it("waits for fennec format before checking objects that use an image with no settings", () => {
+    const { problems } = loadProject(
+      sampleWith({
+        "assets/new.png": "",
+        ...edit(SCORE, '"text": "Score: 0"', '"text": "assets/new.png"'),
+      }),
+      { checkProperties: () => [{ path: [], message: "Wrong", code: "invalid-value" }] },
+    );
+    const files = problems.map((problem) => problem.file);
+    expect(files).toContain("assets/new.png");
+    expect(files).toContain(PLAYER);
+    expect(files).not.toContain(SCORE);
+  });
+
+  it("gives the check the settings of every image", () => {
+    const seen: string[] = [];
+    loadProject(
+      sampleWith({
+        "assets/b.png": "",
+        "assets/b.png.json": '{\n  "filtering": "project",\n  "grid": null\n}\n',
+      }),
+      {
+        checkProperties: (_object, images) => {
+          seen.push(...images.keys());
+          return [];
+        },
+      },
+    );
+    expect(seen).toContain("assets/b.png");
   });
 });
 
@@ -94,14 +229,14 @@ describe("missing and unreadable files", () => {
   it("reports a JSON syntax error at its line and keeps checking other files", () => {
     const result = loadProject(
       sampleWith({
-        ...edit(COIN, '"value": 10', '"value": 10,'),
+        ...edit(SCORE, '"text": "Score: 0"', '"text": "Score: 0",'),
         ...edit(PLAYER, '"Player"', "42"),
       }),
     );
     expect(result.project).toBeUndefined();
     expect(result.problems.map(formatProblem)).toEqual([
-      'objects/coin.object.json:7:3  error  json-syntax  Expected a key in double quotes, found character "}"',
       "objects/player.object.json:4:11  error  invalid-value  name: Invalid type: Expected string but received 42",
+      'objects/score-display.object.json:7:3  error  json-syntax  Expected a key in double quotes, found character "}"',
     ]);
   });
 
@@ -298,15 +433,15 @@ describe("data kept exactly", () => {
   it("keeps property keys such as constructor and __proto__ through load and save", () => {
     const files = sampleWith(
       edit(
-        PLAYER,
-        '"speed": 120',
-        '"speed": 120,\n    "constructor": 1,\n    "__proto__": {\n      "prototype": true\n    }',
+        SCORE,
+        '"text": "Score: 0"',
+        '"text": "Score: 0",\n    "constructor": 1,\n    "__proto__": {\n      "prototype": true\n    }',
       ),
     );
     const result = loadProject(files);
     expect(result.problems.map((problem) => problem.code)).toEqual(["not-canonical"]);
     if (result.project === undefined) throw new Error("The project must load");
-    const saved = saveProject(result.project, files).get(PLAYER) ?? "";
+    const saved = saveProject(result.project, files).get(SCORE) ?? "";
     expect(saved).toContain('"__proto__": {\n      "prototype": true\n    }');
     expect(saved).toContain('"constructor": 1');
   });
@@ -422,7 +557,7 @@ describe("large and hostile projects", () => {
           : scene,
       ),
     };
-    expect(loadProject(saveProject(big, SAMPLE)).problems).toEqual([]);
+    expect(loadProject(new Map([...SAMPLE, ...saveProject(big, SAMPLE)])).problems).toEqual([]);
   });
 
   it("keeps at most 100 problems per file, and says how many more there are", () => {

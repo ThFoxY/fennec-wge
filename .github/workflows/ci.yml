@@ -52,7 +52,7 @@ jobs:
       - name: Unit and integration tests, with coverage threshold
         run: pnpm test:coverage
 
-      # Golden replay tests are added in M7, end-to-end tests (Playwright) in M8.
+      # Golden replay tests are added in M7. End-to-end tests run in the e2e job.
 
       - name: Build all packages and the docs site
         run: pnpm build
@@ -60,13 +60,49 @@ jobs:
       - name: Runtime size budget
         run: pnpm check:size
 
+  # The render demo in a real browser (docs/adr/0046): WebGL2 always, WebGPU where the
+  # runner's Chromium offers it. Linux only: the browser is the same on every system.
+  e2e:
+    name: e2e (chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium and its system libraries
+        run: pnpm --filter @fennec-wge/demo exec playwright install --with-deps chromium
+
+      - name: End-to-end tests
+        run: pnpm test:e2e
+
+      - name: Keep the traces and screenshots of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: playwright-test-results
+          path: apps/demo/test-results/
+          retention-days: 7
+
   # Single required status check for branch protection.
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [verify]
+    needs: [verify, e2e]
     runs-on: ubuntu-latest
     steps:
-      - name: All verify jobs passed
-        if: needs.verify.result != 'success'
+      - name: All verify and e2e jobs passed
+        if: needs.verify.result != 'success' || needs.e2e.result != 'success'
         run: exit 1

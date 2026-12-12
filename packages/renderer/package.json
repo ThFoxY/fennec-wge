@@ -16,6 +16,11 @@
       "@fennec-wge/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./pixi": {
+      "@fennec-wge/source": "./src/pixi/index.ts",
+      "types": "./dist/pixi/index.d.ts",
+      "default": "./dist/pixi/index.js"
     }
   },
   "files": [
@@ -24,5 +29,9 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fennec-wge/runtime": "workspace:*",
+    "pixi.js": "8.23.0"
   }
 }

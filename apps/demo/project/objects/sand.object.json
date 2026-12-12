@@ -1,0 +1,10 @@
+{
+  "folder": "Scenery",
+  "id": "rq722olzhwf2",
+  "name": "Sand",
+  "properties": {
+    "cell": 0,
+    "image": "assets/tiles/desert.png"
+  },
+  "type": "fennec.backdrop"
+}

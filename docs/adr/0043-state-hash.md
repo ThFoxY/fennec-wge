@@ -1,6 +1,6 @@
 # ADR-0043: Hash game state with SHA-256 over a canonical encoding
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-06
 - Deciders: @ThFoxY
 

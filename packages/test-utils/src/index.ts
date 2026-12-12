@@ -16,5 +16,6 @@ export {
   fixtureProjectPath,
   readFixtureProject,
   readFolderFiles,
+  withoutImages,
 } from "./fixtures.ts";
 export { runHeadlessDemo } from "./headless-demo.ts";

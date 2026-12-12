@@ -1,0 +1,5 @@
+---
+"@fennec-wge/runtime": minor
+---
+
+Start games from a project: `createGame` checks every object with its object type plugin (`ObjectType`: `parse`, `create`, `systems`), then creates the scene, with its `Scene` and `Camera`, and each instance with `Position` and `SceneInstance`. `checkObjectProperties` runs the same check for tools. The `Sprite` component (image, grid cell, horizontal flip) is game state, set by object types and read by renderers. `World.each` visits entities with their components, in creation order, with fewer lookups than `query` then `get`. The browser host gains an `onTick` callback for the renderer, called after the ticks a frame may draw (the last two of a catch-up); a callback that throws stops the game, as a system does, and stops the arrow keys, Space, Page Up, Page Down, Home and End from scrolling the page while no other element has focus (`SCROLL_KEYS`): text fields, buttons, links and other focused elements keep their keys. Breaking: `HostKeyEvent` gains the required `target` and `preventDefault` members, so a custom `HostWindow` must pass them.

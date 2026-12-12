@@ -1,9 +1,18 @@
 /**
- * @fennec-wge/renderer: Fennec renderer interface and its PixiJS v8 backend (WebGPU, WebGL2 fallback).
- *
- * Placeholder entry point created in M0. The real implementation starts in M3.
- * See ROADMAP.md.
+ * @fennec-wge/renderer: the Fennec renderer interface (docs/adr/0046). It reads the game
+ * state and draws it through a backend; it never changes the game. The PixiJS backend,
+ * with WebGPU and a WebGL2 fallback, is in `@fennec-wge/renderer/pixi` (docs/adr/0047), so
+ * that this entry loads no graphics library and runs in Node.js.
  */
-
-/** The npm name of this package. */
-export const packageName = "@fennec-wge/renderer" as const;
+export { cellRegion, gridSize, type ImageRegion, resolveFiltering } from "./images.ts";
+export {
+  type BackendName,
+  type BackendPreference,
+  type DrawnSprite,
+  type Frame,
+  type RenderBackend,
+  Renderer,
+  type RendererOptions,
+  viewStart,
+} from "./renderer.ts";
+export { fitScreen, type ScreenFit, type ScreenSpace } from "./screen.ts";

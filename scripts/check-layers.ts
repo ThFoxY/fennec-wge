@@ -27,6 +27,7 @@ export const PACKAGE_LAYERS: Readonly<Record<string, Layer>> = {
   "@fennec-wge/player": "output",
   "@fennec-wge/test-utils": "support",
   "@fennec-wge/docs": "tooling",
+  "@fennec-wge/demo": "tooling",
 };
 
 /** Which layers each layer may depend on (same layer included). */

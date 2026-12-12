@@ -2,6 +2,9 @@
   "folder": "",
   "id": "g7r0u6n1d4wv",
   "name": "Ground",
-  "properties": {},
+  "properties": {
+    "cell": 0,
+    "image": "assets/tiles/desert.png"
+  },
   "type": "fennec.backdrop"
 }

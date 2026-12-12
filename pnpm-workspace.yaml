@@ -15,3 +15,9 @@ publicHoistPattern:
 
 # Exact versions only; Dependabot proposes updates.
 saveExact: true
+
+# Packages may ship AI agent skills. Fennec keeps its own skills in .agents/skills, so none
+# from a dependency is installed.
+permissions:
+  pixi.js:
+    skills: false

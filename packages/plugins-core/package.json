@@ -26,7 +26,6 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@fennec-wge/runtime": "workspace:*",
-    "@fennec-wge/renderer": "workspace:*"
+    "@fennec-wge/runtime": "workspace:*"
   }
 }

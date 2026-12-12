@@ -1,0 +1,67 @@
+/**
+ * The plugin API for object types (docs/adr/0050). Built-in objects such as Active and
+ * Backdrop use it, like any plugin will (docs/adr/0018).
+ */
+import type { System } from "./game.ts";
+import type { GameObject, ImageSettings, JsonValue } from "./game-data.ts";
+import type { Entity, World } from "./world.ts";
+
+/** A problem in an object's properties. */
+export interface PropertyIssue {
+  /** Keys from `properties` down to the value, such as `["animations", "run", "fps"]`. */
+  readonly path: readonly (string | number)[];
+  /** What is wrong and how to fix it, as one sentence with no final period. */
+  readonly message: string;
+  /** `broken-reference` for a reference to something missing, such as an image. */
+  readonly code: "invalid-value" | "broken-reference";
+}
+
+/** The result of reading an object's properties. */
+export type ParseResult<Properties> =
+  | { readonly ok: true; readonly properties: Properties }
+  | { readonly ok: false; readonly issues: readonly PropertyIssue[] };
+
+/** What an object type may look at while reading properties. */
+export interface ObjectTypeContext {
+  /** Settings of every image of the project, by path. */
+  readonly images: ReadonlyMap<string, ImageSettings>;
+}
+
+/**
+ * A type of object, given by a plugin. `Properties` is what `parse` makes of an object's
+ * properties.
+ */
+export interface ObjectType<Properties = unknown> {
+  /** The type's name in project files: lower-case words separated by dots. */
+  readonly type: string;
+  /**
+   * Reads and checks an object's properties. Pure: the same input gives the same result.
+   * Reports every problem it finds, never throws for bad data.
+   */
+  parse(
+    properties: Readonly<Record<string, JsonValue>>,
+    context: ObjectTypeContext,
+  ): ParseResult<Properties>;
+  /** Gives a new instance of an object of this type its components. */
+  create(world: World, entity: Entity, properties: Properties): void;
+  /**
+   * The systems of this type, given the properties of every object of this type, by
+   * object ID. They run each tick after the game's own systems.
+   */
+  systems?(objects: ReadonlyMap<string, Properties>): readonly System[];
+}
+
+/**
+ * Checks an object's properties with the type that matches it. An object whose type is not
+ * among `objectTypes` gets no issue: its plugin may simply not be loaded here.
+ */
+export function checkObjectProperties(
+  objectTypes: readonly ObjectType[],
+  object: GameObject,
+  images: ReadonlyMap<string, ImageSettings>,
+): readonly PropertyIssue[] {
+  const objectType = objectTypes.find((candidate) => candidate.type === object.type);
+  if (objectType === undefined) return [];
+  const result = objectType.parse(object.properties, { images });
+  return result.ok ? [] : result.issues;
+}

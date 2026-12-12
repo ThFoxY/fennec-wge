@@ -53,8 +53,14 @@ Use [the template](template.md), or the `new-adr` agent skill.
 | [0038](0038-canonical-serialization.md)             | Serialize project files in one canonical form                                                          | Accepted |
 | [0039](0039-format-versioning-and-migrations.md)    | Version the project format with an integer and step-by-step migrations                                 | Accepted |
 | [0040](0040-cli-check-and-format.md)                | Provide fennec check and fennec format, with stable exit codes                                         | Accepted |
-| [0041](0041-fixed-tick-rate-and-game-loop.md)       | Run game logic at a fixed 60 ticks per second                                                          | Proposed |
-| [0042](0042-xoshiro128-random-generator.md)         | Draw random numbers with xoshiro128\*\* from a 32-bit seed                                             | Proposed |
-| [0043](0043-state-hash.md)                          | Hash game state with SHA-256 over a canonical encoding                                                 | Proposed |
-| [0044](0044-ecs-storage-and-system-order.md)        | Store components as plain objects and run systems in declared order                                    | Proposed |
-| [0045](0045-input-model.md)                         | Feed input to each tick as ordered events, with keys by position or character                          | Proposed |
+| [0041](0041-fixed-tick-rate-and-game-loop.md)       | Run game logic at a fixed 60 ticks per second                                                          | Accepted |
+| [0042](0042-xoshiro128-random-generator.md)         | Draw random numbers with xoshiro128\*\* from a 32-bit seed                                             | Accepted |
+| [0043](0043-state-hash.md)                          | Hash game state with SHA-256 over a canonical encoding                                                 | Accepted |
+| [0044](0044-ecs-storage-and-system-order.md)        | Store components as plain objects and run systems in declared order                                    | Accepted |
+| [0045](0045-input-model.md)                         | Feed input to each tick as ordered events, with keys by position or character                          | Accepted |
+| [0046](0046-renderer-interface.md)                  | Draw the game state through a backend-neutral renderer, between the last two ticks                     | Proposed |
+| [0047](0047-backend-selection.md)                   | Choose WebGPU when it works, WebGL2 otherwise, and nothing older                                       | Proposed |
+| [0048](0048-image-settings-files.md)                | Keep each image's settings in a file beside it                                                         | Proposed |
+| [0049](0049-active-animations.md)                   | Animate Active objects in logic, with frames per second independent of the tick rate                   | Proposed |
+| [0050](0050-object-type-plugin-api.md)              | Give object types to the runtime as plugins that parse, create and run                                 | Proposed |
+| [0051](0051-game-screen-fit-and-scroll-keys.md)     | Fit the game screen with bars, whole pixel scales, and no page scrolling                               | Proposed |

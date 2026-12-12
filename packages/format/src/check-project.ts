@@ -6,7 +6,15 @@ import type { SourcePositions } from "./json-parser.ts";
 import { toSlug } from "./names.ts";
 import { createProblem, type Problem, type ProblemCode, type ProblemList } from "./problems.ts";
 import { objectPath, scenePaths } from "./project-paths.ts";
-import type { Instance, ObjectDefinition, ProjectManifest, SceneDefinition } from "./schemas.ts";
+import type { ProjectImage } from "./save-project.ts";
+import type {
+  ImageSettings,
+  Instance,
+  ObjectDefinition,
+  ProjectManifest,
+  SceneDefinition,
+} from "./schemas.ts";
+import { describePath, findPosition } from "./validate.ts";
 
 /** A validated value, with the file it comes from and where its values start. */
 export interface Located<T> {
@@ -28,7 +36,28 @@ export interface LocatedProject {
   readonly manifest: Located<ProjectManifest>;
   readonly objects: readonly Located<ObjectDefinition>[];
   readonly scenes: readonly LocatedScene[];
+  readonly images: readonly ProjectImage[];
+  /** Images with no settings file yet: they have the default settings until formatted. */
+  readonly unsettledImages: ReadonlySet<string>;
 }
+
+/** A problem in the properties of an object, found by the plugin of its type. */
+export interface PropertyIssue {
+  /** Keys from `properties` down to the value, such as `["animations", "run", "fps"]`. */
+  readonly path: readonly (string | number)[];
+  readonly message: string;
+  /** `broken-reference` for a reference to something missing, such as an image. */
+  readonly code: "invalid-value" | "broken-reference";
+}
+
+/**
+ * Checks the properties of one object, with the settings of every image by path. Given by
+ * the caller, which knows the plugins: the format does not.
+ */
+export type PropertiesCheck = (
+  object: ObjectDefinition,
+  images: ReadonlyMap<string, ImageSettings>,
+) => readonly PropertyIssue[];
 
 /** Runs every consistency check, adding problems in a stable order. */
 export function checkConsistency(project: LocatedProject, problems: ProblemList): void {
@@ -167,6 +196,34 @@ function checkReferences(project: LocatedProject, problems: ProblemList): void {
           ),
         );
       }
+    }
+  }
+}
+
+/** Asks the plugin of each object to check its properties. */
+export function checkProperties(
+  project: LocatedProject,
+  check: PropertiesCheck,
+  problems: ProblemList,
+): void {
+  const images = new Map(project.images.map((image) => [image.path, image.settings]));
+  const unsettled = [...project.unsettledImages].map((path) => JSON.stringify(path));
+  for (const object of project.objects) {
+    // Until `fennec format` writes an image's settings, its grid is unknown: checking a
+    // cell against the default plain image would report a wrong problem, and block the
+    // formatting that fixes it. The missing settings file is reported already.
+    const properties = JSON.stringify(object.value.properties);
+    if (unsettled.some((path) => properties.includes(path))) continue;
+    for (const issue of check(object.value, images)) {
+      const keys = ["properties", ...issue.path];
+      const position = findPosition(object.positions, keys);
+      problems.add(
+        createProblem(
+          issue.code,
+          { file: object.file, line: position?.line, column: position?.column },
+          `${describePath(keys)}: ${issue.message}`,
+        ),
+      );
     }
   }
 }

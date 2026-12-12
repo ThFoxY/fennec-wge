@@ -36,14 +36,14 @@ flowchart TB
 The **game project** is the shared contract: the editor and the CLI write it, the compiler
 and the runtime read it.
 
-| Layer                | Packages                                                         | May depend on                                |
-| -------------------- | ---------------------------------------------------------------- | -------------------------------------------- |
-| Authoring            | `apps/editor`, `apps/desktop`, `packages/cli`                    | Authoring, Project, Runtime                  |
-| Project              | `packages/format`, `packages/compiler`                           | Project, Runtime                             |
-| Runtime              | `packages/runtime`, `packages/renderer`, `packages/plugins-core` | Runtime                                      |
-| Output               | `apps/player`                                                    | Runtime                                      |
-| Support (tests only) | `packages/test-utils`                                            | Project, Runtime; only ever a dev dependency |
-| Tooling              | `apps/docs`                                                      | Anything; nothing depends on it              |
+| Layer                | Packages                                                         | May depend on                                      |
+| -------------------- | ---------------------------------------------------------------- | -------------------------------------------------- |
+| Authoring            | `apps/editor`, `apps/desktop`, `packages/cli`                    | Authoring, Project, Runtime                        |
+| Project              | `packages/format`, `packages/compiler`                           | Project, Runtime                                   |
+| Runtime              | `packages/runtime`, `packages/renderer`, `packages/plugins-core` | Runtime                                            |
+| Output               | `apps/player`                                                    | Runtime                                            |
+| Support (tests only) | `packages/test-utils`                                            | Project, Runtime; only ever a dev dependency       |
+| Tooling              | `apps/docs`, `apps/demo`                                         | Authoring, Project, Runtime; nothing depends on it |
 
 Packages in the same layer may depend on each other, without cycles. The layer of every
 package is declared in `scripts/check-layers.ts`.
@@ -63,6 +63,7 @@ package is declared in `scripts/check-layers.ts`.
 | `apps/desktop`             | Tauri 2 shell around the editor                                                             | M8        |
 | `apps/player`              | Prebuilt desktop player for exported games                                                  | M12       |
 | `apps/docs`                | VitePress site; content in `docs/`                                                          | M0        |
+| `apps/demo`                | Render demo and its end-to-end tests (Playwright): one game, drawn with WebGPU and WebGL2   | M3        |
 
 ## Data flow
 
@@ -111,6 +112,25 @@ Logic code lives in `packages/runtime/src` and `packages/plugins-core/src`.
 similar APIs there. Only `packages/runtime/src/host/`, which drives frames from the real
 clock, may use them. See [.claude/rules/determinism.md](.claude/rules/determinism.md).
 
+## Rendering
+
+`@fennec-wge/renderer` reads the game state and never writes it
+([ADR-0046](docs/adr/0046-renderer-interface.md)). After each tick, the browser host calls
+`capture()`; each frame, `draw(alpha)` builds a plain frame between the last two states
+(background, then sprites by layer and creation order) and gives it to a backend. The
+PixiJS backend, in the separate `@fennec-wge/renderer/pixi` entry, uses WebGPU or WebGL2
+([ADR-0047](docs/adr/0047-backend-selection.md)). The screen keeps the game's resolution,
+fitted with bars, at whole pixel scales for pixel art
+([ADR-0051](docs/adr/0051-game-screen-fit-and-scroll-keys.md)).
+
+Built-in objects are object types in `@fennec-wge/plugins-core`, given to `createGame`
+([ADR-0050](docs/adr/0050-object-type-plugin-api.md)). Each type parses its properties
+(also for `fennec check`), creates the components of its instances, and may add systems:
+the Active's animation runs in logic, so it replays
+([ADR-0049](docs/adr/0049-active-animations.md)). Images and their settings files
+([ADR-0048](docs/adr/0048-image-settings-files.md)) are part of the project. See the
+[renderer reference](docs/reference/renderer.md).
+
 ## Game project format
 
 A game project is a folder of plain text files, designed so that two people editing
@@ -131,7 +151,8 @@ my-game/
       instances.jsonl      one instance per line, sorted by ID
       level-1.events       event sheet in Fennec event syntax
   assets/
-    sprites/  sounds/  tilesets/
+    sprites/hero.png       an image
+    sprites/hero.png.json  its settings: plain image or grid, filtering
   .gitattributes           generated by Fennec
   .gitignore               generated by Fennec
   .fennec/                 local cache and editor state, never committed
@@ -153,7 +174,8 @@ See [.claude/rules/file-format.md](.claude/rules/file-format.md) for the merge-s
   ([ADR-0032](docs/adr/0032-workspace-package-conventions.md)).
 - Repository scripts are TypeScript run directly by Node.js, with no dependencies
   ([ADR-0034](docs/adr/0034-cross-platform-repository-scripts.md)).
-- The runtime has a gzip size budget, checked by `pnpm check:size` (`size-budget.json`).
+- The runtime, the renderer and the core plugins have gzip size budgets, checked by
+  `pnpm check:size` (`size-budget.json`). PixiJS is not counted: it is a dependency.
 
 ## Repository layout
 
@@ -164,6 +186,7 @@ fennec-wge/
     desktop/           Tauri shell around the editor, from M8
     player/            Desktop player for exported games, from M12
     docs/              VitePress configuration; content in docs/
+    demo/              Render demo and end-to-end tests, from M3
   packages/
     format/  compiler/  runtime/  renderer/  plugins-core/  cli/  test-utils/
   examples/

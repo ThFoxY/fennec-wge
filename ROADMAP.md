@@ -36,8 +36,8 @@ to the three desktop OSes.
 | ---------------------------------- | ------------------------ | ------------------------------------------------------------ | ----------- |
 | [M0](#m0-foundations)              | Foundations              | CI is green on Windows, macOS and Linux                      | Done        |
 | [M1](#m1-project-format-v1)        | Project format v1        | Load then save a sample project: byte-identical files        | Done        |
-| [M2](#m2-game-loop)                | Game loop                | A headless simulation gives the same state hash twice        | In review   |
-| [M3](#m3-2d-rendering)             | 2D rendering             | An animated sprite shows under both WebGPU and WebGL2        | Not started |
+| [M2](#m2-game-loop)                | Game loop                | A headless simulation gives the same state hash twice        | Done        |
+| [M3](#m3-2d-rendering)             | 2D rendering             | An animated sprite shows under both WebGPU and WebGL2        | In review   |
 | [M4](#m4-events-and-compiler)      | Events and compiler      | A text event sheet compiles and runs                         | Not started |
 | [M5](#m5-counter-text-variables)   | Counter, Text, variables | A score goes up on screen when a coin is collected           | Not started |
 | [M6](#m6-behaviors-and-collisions) | Behaviors and collisions | A character runs and jumps across platforms                  | Not started |
@@ -69,7 +69,7 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
   commit messages); CI on Windows, macOS and Linux; docs site skeleton (VitePress) deployed
   to GitHub Pages; agent files (AGENTS.md, CLAUDE.md, Copilot instructions, rules, subagents,
   skills, hooks, MCP servers); open-source files; ADRs for D01 to D29.
-- **Out of scope:** any engine feature; Tauri apps (M8, M12); Playwright (M8); golden
+- **Out of scope:** any engine feature; Tauri apps (M8, M12); Playwright (M3); golden
   replays (M7); release automation (M12).
 - **ADRs:** 0001 to 0029 (from the project brief), 0030 Node.js policy, 0031 agent skills
   location, 0032 workspace package conventions, 0033 layer enforcement, 0034 cross-platform
@@ -113,11 +113,21 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
 - **Goal:** draw the game state on screen with modern GPU APIs.
 - **Scope:** Fennec renderer interface; PixiJS v8 backend with WebGPU and WebGL2 fallback;
   interpolation between ticks; Active (animated sprite) and Backdrop objects as plugins;
-  smooth or pixel-perfect filtering, per project and per asset.
-- **Out of scope:** particles, transitions, 3D.
-- **ADRs:** renderer interface; asset loading and texture filtering; backend selection
-  and fallback.
-- **Acceptance test:** an animated sprite shows under both WebGPU and WebGL2.
+  smooth or pixel-perfect filtering, per project and per asset; images as plain pictures
+  or grids (sprite sheets, tilesets), with a settings file beside each; scenes with a
+  camera; the screen fitted to the page; a render demo with Playwright end-to-end tests
+  in CI (Chromium, Linux).
+- **Out of scope:** particles, transitions, 3D; the image import dialog (M8).
+- **ADRs:** renderer interface
+  ([ADR-0046](docs/adr/0046-renderer-interface.md)); backend selection and fallback
+  ([ADR-0047](docs/adr/0047-backend-selection.md)); image settings and texture filtering
+  ([ADR-0048](docs/adr/0048-image-settings-files.md)); Active animations
+  ([ADR-0049](docs/adr/0049-active-animations.md)); object type plugin API
+  ([ADR-0050](docs/adr/0050-object-type-plugin-api.md)); screen fit and scroll keys
+  ([ADR-0051](docs/adr/0051-game-screen-fit-and-scroll-keys.md)).
+- **Acceptance test:** an animated sprite shows under both WebGPU and WebGL2:
+  `pnpm demo:render` shows the demo twice, each view naming the API it uses, with the
+  fennec animated and walking with the arrow keys; `pnpm test:e2e` passes.
 - **Depends on:** M2.
 
 ### M4 Events and compiler
@@ -164,8 +174,9 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
 
 - **Goal:** the editor opens and saves projects in the browser and on the desktop.
 - **Scope:** SolidJS app; project open and save (File System Access API on Chromium, zip
-  elsewhere, native files in Tauri); asset import; Tauri 2 wrapper; Playwright end-to-end
-  tests in CI.
+  elsewhere, native files in Tauri); asset import, with a preview of the image grid
+  ([ADR-0048](docs/adr/0048-image-settings-files.md)); Tauri 2 wrapper; editor end-to-end
+  tests (Playwright runs in CI from M3).
 - **ADRs:** editor state management; file access strategy per platform.
 - **Acceptance test:** the same project opens in the browser and in the desktop app.
 - **Depends on:** M1.
@@ -210,11 +221,15 @@ New questions found while building go here, then become ADRs once answered.
 
 - [x] **Q8. npm publishing.** Answered: packages are not published to npm and stay
       `private` ([ADR-0035](docs/adr/0035-no-npm-publishing.md)).
-- [ ] **Q9. Keys that scroll the page.** The arrow keys and Space also scroll the web page
-      around a game, for example on a game jam site that embeds it. Should the browser host
-      stop that (`preventDefault`) while the game has focus, and for which keys? To decide
-      in M3 or M8.
+- [x] **Q9. Keys that scroll the page.** Answered in M3: while no other element of the
+      page has focus, the browser host stops the arrow keys, Space, Page Up, Page Down,
+      Home and End from scrolling the page. Other keys, and focused fields, buttons and
+      links, keep their effect in the browser.
 - [ ] **Q10. Tick rate as a project option.** The tick rate is 60 per second, fixed
       ([ADR-0041](docs/adr/0041-fixed-tick-rate-and-game-loop.md)). The maintainer wants it
       to become a project option later: it needs a format change and an ADR that
       supersedes ADR-0041.
+- [ ] **Q11. Desktop window size.** On the web, the game's screen fits the page
+      ([ADR-0051](docs/adr/0051-game-screen-fit-and-scroll-keys.md)). The desktop player
+      (M12) needs a window size at start: the resolution times a whole number, a
+      project setting, or full screen.

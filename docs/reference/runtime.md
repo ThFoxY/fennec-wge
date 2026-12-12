@@ -50,6 +50,16 @@ Destroying an entity removes it and its components at once. Changing the world w
 going through a query's array is safe: an entity destroyed earlier in the loop is still in
 the array, but `get` finds none of its components. Destroying it twice does nothing.
 
+For a system that goes through many entities, `each` gives the components with the
+entities, in the same order, with fewer lookups. An entity that loses one of the
+components during the visit is skipped:
+
+```ts
+game.world.each([Position, Velocity], (entity, position, velocity) => {
+  position.x += velocity.x * TICK_SECONDS;
+});
+```
+
 ## Systems and order
 
 A **system** is a named step of logic. A game gets its systems once, in order. Each tick:
@@ -68,8 +78,18 @@ const game = new Game({
     /* create the first entities */
   },
   systems: [
-    { name: "move", run: (game) => { /* … */ } },
-    { name: "collide", run: (game) => { /* … */ } },
+    {
+      name: "move",
+      run: (game) => {
+        /* … */
+      },
+    },
+    {
+      name: "collide",
+      run: (game) => {
+        /* … */
+      },
+    },
   ],
 });
 game.step(events);
@@ -147,7 +167,9 @@ const { game, hash } = runHeadless({
   seed: 42,
   systems,
   ticks: 600,
-  inputs: new Map([[30, [{ device: "keyboard", type: "down", code: "Space", key: " " }]]]),
+  inputs: new Map([
+    [30, [{ device: "keyboard", type: "down", code: "Space", key: " " }]],
+  ]),
 });
 ```
 
@@ -155,10 +177,61 @@ To see it work, run `pnpm demo:headless` from the repository root. It runs a sam
 simulation of bouncing squares twice with the same seed and inputs, then once with
 another seed, and prints the three hashes: the first two match, the third differs.
 
+## Scenes and object types
+
+`createGame` starts a game from a loaded project
+([ADR-0050](../adr/0050-object-type-plugin-api.md)):
+
+```ts
+import { CORE_OBJECT_TYPES } from "@fennec-wge/plugins-core";
+
+const game = createGame({
+  data: project,
+  objectTypes: CORE_OBJECT_TYPES,
+  seed: 1,
+});
+```
+
+It checks every object's properties with its type, and throws a `GameDataError` listing
+all the errors at once. Then it creates one entity for the scene (the start scene, or
+`sceneId`), and one entity per instance, in the scene file's order. Each instance has:
+
+| Component       | Holds                                                     |
+| --------------- | --------------------------------------------------------- |
+| `Position`      | `x`, `y`: the top-left corner, in game pixels             |
+| `SceneInstance` | the instance's `id`, its `objectId` and its `layer` index |
+| (its type's)    | whatever the object type adds, such as a `Sprite` to draw |
+
+A `Sprite` is the image an entity shows: its `image` path, the `cell` of the image's grid
+(`null` for a plain image) and `flipX`. It is game state, set by object types and read by
+the [renderer](./renderer.md).
+
+The scene entity has a `Scene` (its `id`, `width`, `height` and `backgroundColor`) and a
+`Camera`: the point at the center of the screen, which starts at the center of the
+project's resolution. Move the camera to scroll; `sceneEntity(world)` finds it. Systems
+given in `systems` run each tick before the systems of the object types.
+
+An **object type** is a plugin: `{ type, parse, create, systems? }`. `parse` checks an
+object's properties and returns them typed, or a list of issues; `create` adds the
+components of a new instance; `systems` gives the systems that run each tick for every
+object of the type. `checkObjectProperties` runs `parse` for `fennec check`, so property
+errors show at their file and line. The built-in types are in `@fennec-wge/plugins-core`;
+see the [project format](./project-format.md#object-types) for their properties.
+
 ## Browser host
 
-`startBrowserHost({ game, onFrame })` runs a game in a browser: it turns animation frames
-into ticks and keyboard events into input events. `onFrame` receives, after each frame,
-how far the game is toward its next tick, from 0 to 1, for the renderer (M3) to draw
-between the last two states. It is the only runtime code that reads real time, in
-`packages/runtime/src/host/`.
+`startBrowserHost({ game, onTick, onFrame })` runs a game in a browser: it turns animation
+frames into ticks and keyboard events into input events. `onTick` is called after each
+tick a frame may draw, so the renderer can keep the last two states: when a frame runs
+several ticks to catch up, only after its last two. `onFrame` receives, after each frame,
+how far the game is toward its next tick, from 0 to 1, for the
+[renderer](./renderer.md) to draw between those states. The `window` option gives
+another window to listen to, such as the page around a frame. The host is the only
+runtime code that reads real time, in `packages/runtime/src/host/`.
+
+While no other element of the page has focus, the host stops the arrow keys, Space, Page
+Up, Page Down, Home and End from scrolling the page
+([ADR-0051](../adr/0051-game-screen-fit-and-scroll-keys.md)). `SCROLL_KEYS` lists them.
+Keys sent to the page itself or to a canvas go to the game; a focused text field,
+button, link or other element keeps them. Other keys keep their effect, so browser
+shortcuts still work. The game reads every key either way.

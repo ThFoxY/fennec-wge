@@ -2,8 +2,7 @@
  * Plans `fennec format`: load a project, then save it in canonical form (docs/adr/0040).
  * Pure: it returns the changes to make; the caller writes them.
  */
-import { loadProject } from "./load-project.ts";
-import type { MigrateOptions } from "./migrations.ts";
+import { type LoadOptions, loadProject } from "./load-project.ts";
 import type { Problem } from "./problems.ts";
 import { classifyPath } from "./project-paths.ts";
 import { type ProjectFiles, saveProject } from "./save-project.ts";
@@ -21,10 +20,10 @@ export interface FormatResult {
 }
 
 /**
- * Plans the canonical form of a project. Files outside the project format (assets, unknown
- * files) are never written or removed.
+ * Plans the canonical form of a project. Images and files outside the project format are
+ * never written or removed; image settings files are written, never removed.
  */
-export function formatProject(files: ProjectFiles, options: MigrateOptions = {}): FormatResult {
+export function formatProject(files: ProjectFiles, options: LoadOptions = {}): FormatResult {
   const { project, problems } = loadProject(files, options);
   const blocked = problems.some((problem) => problem.severity === "error" && !problem.fixable);
   if (project === undefined || blocked) {

@@ -35,6 +35,25 @@ const PROJECT: Project = {
       ],
     },
   ],
+  images: [
+    { path: "assets/hero.png", settings: { filtering: "project", grid: null } },
+    {
+      path: "assets/tiles/ground.PNG",
+      settings: {
+        filtering: "pixel",
+        grid: {
+          cellWidth: 16,
+          cellHeight: 16,
+          columns: 4,
+          rows: 2,
+          offsetX: 0,
+          offsetY: 0,
+          spacingX: 1,
+          spacingY: 1,
+        },
+      },
+    },
+  ],
 };
 
 describe("saveProject", () => {
@@ -42,6 +61,8 @@ describe("saveProject", () => {
     expect([...saveProject(PROJECT).keys()].sort()).toEqual([
       ".gitattributes",
       ".gitignore",
+      "assets/hero.png.json",
+      "assets/tiles/ground.PNG.json",
       "fennec.json",
       "objects/hero.object.json",
       "objects/wall.object.json",
@@ -59,6 +80,15 @@ describe("saveProject", () => {
       '{"id":"i00000000001","layerId":"l00000000001","objectId":"o00000000002","x":0,"y":0}\n' +
         '{"id":"i00000000002","layerId":"l00000000001","objectId":"o00000000001","x":1.5,"y":0}\n',
     );
+  });
+
+  it("writes the settings of each image next to it, never the image", () => {
+    const files = saveProject(PROJECT);
+    expect(files.get("assets/hero.png.json")).toBe(
+      '{\n  "filtering": "project",\n  "grid": null\n}\n',
+    );
+    expect(files.get("assets/tiles/ground.PNG.json")).toContain('"spacingX": 1,');
+    expect(files.has("assets/hero.png")).toBe(false);
   });
 
   it("writes the event sheet only when the scene has one", () => {

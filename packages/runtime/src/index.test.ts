@@ -26,19 +26,29 @@ describe("@fennec-wge/runtime public API", () => {
 
   it("exports exactly its public API, so every change to it shows in review", () => {
     expect(Object.keys(runtime).sort()).toEqual([
+      "Camera",
       "FixedTimestep",
       "Game",
+      "GameDataError",
       "Keyboard",
       "MAX_TICKS_PER_FRAME",
+      "Position",
       "Random",
+      "SCROLL_KEYS",
+      "Scene",
+      "SceneInstance",
+      "Sprite",
       "TICK_RATE",
       "TICK_SECONDS",
       "World",
       "checkInputEvent",
+      "checkObjectProperties",
+      "createGame",
       "defineComponent",
       "hashValue",
       "normalizeCharacter",
       "runHeadless",
+      "sceneEntity",
       "startBrowserHost",
     ]);
   });

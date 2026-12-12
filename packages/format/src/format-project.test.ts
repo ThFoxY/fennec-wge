@@ -69,13 +69,30 @@ describe("formatProject", () => {
     expect(result.write.get("scenes/game-over/instances.jsonl")).toBe("");
   });
 
-  it("never touches unknown files or assets", () => {
-    const files = sampleWith({ "objects/notes.txt": "x", "assets/a.png": "x" });
+  it("never touches unknown files, images or other assets", () => {
+    const files = sampleWith({ "objects/notes.txt": "x", "assets/music.ogg": "x" });
     const result = formatProject(files);
     expect(result.ok).toBe(true);
     expect(result.write.size).toBe(0);
     expect(result.remove).toEqual([]);
     expect(result.problems.map((problem) => problem.code)).toEqual(["unknown-file"]);
+  });
+
+  it("writes the default settings of an image that has none", () => {
+    const result = formatProject(sampleWith({ "assets/a.png": "x" }));
+    expect(result.ok).toBe(true);
+    expect([...result.write]).toEqual([
+      ["assets/a.png.json", '{\n  "filtering": "project",\n  "grid": null\n}\n'],
+    ]);
+    expect(result.remove).toEqual([]);
+  });
+
+  it("passes the property check on", () => {
+    const result = formatProject(SAMPLE, {
+      checkProperties: () => [{ path: [], message: "Wrong", code: "invalid-value" }],
+    });
+    expect(result.ok).toBe(false);
+    expect(result.write.size).toBe(0);
   });
 
   it("changes nothing when a problem cannot be fixed", () => {

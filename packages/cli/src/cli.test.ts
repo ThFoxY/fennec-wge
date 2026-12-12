@@ -107,7 +107,36 @@ describe("fennec check", () => {
   it("finds no problem in the sample project", () => {
     expect(run(["check", sampleCopy()])).toEqual({
       code: EXIT_CODES.ok,
-      stdout: ["No problems found in 12 files."],
+      stdout: ["No problems found in 24 files."],
+      stderr: [],
+    });
+  });
+
+  it("checks the properties of built-in objects, at their line", () => {
+    const folder = sampleCopy();
+    editFile(folder, "objects/ground.object.json", '"cell": 0', '"cell": 9');
+    editFile(folder, "objects/coin.object.json", '"assets/sprites/gem-3.png"', '"assets/gem.png"');
+    expect(run(["check", folder])).toEqual({
+      code: EXIT_CODES.problems,
+      stdout: [
+        "objects/coin.object.json:20:22  error  broken-reference  properties.animations.spin.frames[3].image: There is no image assets/gem.png in the project. Images go in assets/",
+        'objects/ground.object.json:6:13  error  invalid-value  properties.cell: assets/tiles/desert.png is a grid of 4 cells: give "cell", a whole number from 0 to 3',
+        "2 errors, 0 warnings.",
+      ],
+      stderr: [],
+    });
+  });
+
+  it("reports a misspelled built-in object type, and leaves other types to their plugins", () => {
+    const folder = sampleCopy();
+    editFile(folder, "objects/ground.object.json", '"fennec.backdrop"', '"fennec.backdrops"');
+    editFile(folder, "objects/coin.object.json", '"fennec.active"', '"community.spinner"');
+    expect(run(["check", folder])).toEqual({
+      code: EXIT_CODES.problems,
+      stdout: [
+        'objects/ground.object.json:5:17  error  invalid-value  properties: There is no built-in object type "fennec.backdrops". The built-in types are fennec.backdrop, fennec.active',
+        "1 error, 0 warnings.",
+      ],
       stderr: [],
     });
   });
@@ -123,11 +152,11 @@ describe("fennec check", () => {
 
   it("reports errors with file, line and column, and exits with 1", () => {
     const folder = sampleCopy();
-    editFile(folder, "objects/coin.object.json", '"value": 10', '"value": 10,');
+    editFile(folder, "objects/score-display.object.json", '"Score: 0"', '"Score: 0",');
     expect(run(["check", folder])).toEqual({
       code: EXIT_CODES.problems,
       stdout: [
-        'objects/coin.object.json:7:3  error  json-syntax  Expected a key in double quotes, found character "}"',
+        'objects/score-display.object.json:7:3  error  json-syntax  Expected a key in double quotes, found character "}"',
         "1 error, 0 warnings.",
       ],
       stderr: [],
@@ -164,10 +193,15 @@ describe("fennec check", () => {
     ]);
   });
 
-  it("does not read assets or other files outside the project folders", () => {
+  it("never reads images or other assets, only the settings of images", () => {
     const folder = sampleCopy();
-    mkdirSync(join(folder, "assets"));
-    writeFileSync(join(folder, "assets", "player.png"), Buffer.from([0xff, 0xd8]));
+    mkdirSync(join(folder, "assets", "sounds"), { recursive: true });
+    writeFileSync(join(folder, "assets", "sounds", "jump.ogg"), Buffer.from([0xff, 0xd8]));
+    writeFileSync(join(folder, "assets", "extra.png"), Buffer.from([0xff, 0xd8]));
+    expect(run(["check", folder]).stdout).toContain(
+      "assets/extra.png  error  not-canonical  This image has no settings file, assets/extra.png.json. Run fennec format to create it: a plain image with the project's filtering",
+    );
+    expect(run(["format", folder]).code).toBe(EXIT_CODES.ok);
     expect(run(["check", folder]).code).toBe(EXIT_CODES.ok);
   });
 });
@@ -185,13 +219,13 @@ describe("fennec format", () => {
 
   it("rewrites files and moves a renamed scene, then the project checks clean", () => {
     const folder = sampleCopy();
-    editFile(folder, "objects/player.object.json", '"speed": 120', '"speed": 1.2e2');
+    editFile(folder, "objects/ground.object.json", '"cell": 0', '"cell": 0e0');
     editFile(folder, "scenes/level-1/scene.json", '"Level 1"', '"Forest"');
     const result = run(["format", folder]);
     expect(result).toEqual({
       code: EXIT_CODES.ok,
       stdout: [
-        "wrote    objects/player.object.json",
+        "wrote    objects/ground.object.json",
         "wrote    scenes/forest/forest.events",
         "wrote    scenes/forest/instances.jsonl",
         "wrote    scenes/forest/scene.json",
@@ -203,8 +237,8 @@ describe("fennec format", () => {
       stderr: [],
     });
     expect(existsSync(join(folder, "scenes", "level-1"))).toBe(false);
-    expect(readFileSync(join(folder, "objects", "player.object.json"), "utf8")).toContain(
-      '"speed": 120\n',
+    expect(readFileSync(join(folder, "objects", "ground.object.json"), "utf8")).toContain(
+      '"cell": 0,\n',
     );
     expect(run(["check", folder]).code).toBe(EXIT_CODES.ok);
   });
@@ -224,7 +258,7 @@ describe("fennec format", () => {
   it("changes nothing when an error cannot be fixed", () => {
     const folder = sampleCopy();
     editFile(folder, "fennec.json", '"4hx2k9q7wm3a"', '"000000000000"');
-    editFile(folder, "objects/player.object.json", '"speed": 120', '"speed": 120.0');
+    editFile(folder, "objects/ground.object.json", '"cell": 0', '"cell": 0.0');
     const before = readFolderFiles(folder);
     expect(run(["format", folder])).toEqual({
       code: EXIT_CODES.problems,
@@ -282,11 +316,13 @@ describe("the fennec executable", () => {
       encoding: "utf8",
     });
 
-  it("prints to stdout and sets the exit code", () => {
+  // Three Node.js processes, each loading the sources: slow on Windows while the pre-push
+  // hook runs lint and typecheck beside the tests.
+  it("prints to stdout and sets the exit code", { timeout: 30_000 }, () => {
     const folder = sampleCopy();
     expect(fennec("check", folder)).toMatchObject({
       status: 0,
-      stdout: "No problems found in 12 files.\n",
+      stdout: "No problems found in 24 files.\n",
     });
     editFile(folder, "fennec.json", '"formatVersion": 1', '"formatVersion": 99');
     const broken = fennec("check", folder);
@@ -337,11 +373,11 @@ describe("fennec format on real file systems", () => {
   it("formats a project that has only warnings from reading it", () => {
     const folder = sampleCopy();
     mkdirSync(join(folder, "scenes", "level-1", "backup"));
-    editFile(folder, "objects/player.object.json", '"speed": 120', '"speed": 120.0');
+    editFile(folder, "objects/ground.object.json", '"cell": 0', '"cell": 0.0');
     const result = run(["format", folder]);
     expect(result.code).toBe(EXIT_CODES.ok);
     expect(result.stdout).toEqual([
-      "wrote    objects/player.object.json",
+      "wrote    objects/ground.object.json",
       "scenes/level-1/backup  warning  unknown-file  This is not part of the Fennec project format; Fennec ignores it and what it holds",
       "Formatted the project: 1 file changed.",
     ]);

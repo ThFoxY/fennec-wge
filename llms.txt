@@ -15,9 +15,10 @@
 
 ## Reference
 
-- [Project format](https://github.com/ThFoxY/fennec-wge/blob/main/docs/reference/project-format.md): layout, files, IDs, canonical form, versions
+- [Project format](https://github.com/ThFoxY/fennec-wge/blob/main/docs/reference/project-format.md): layout, files, IDs, image settings, built-in object properties, canonical form, versions
 - [Command line](https://github.com/ThFoxY/fennec-wge/blob/main/docs/reference/cli.md): fennec check and fennec format, output, exit codes, problem codes
-- [Runtime](https://github.com/ThFoxY/fennec-wge/blob/main/docs/reference/runtime.md): ticks, entities and components, systems, random numbers, keyboard by position or character, state hash, headless mode
+- [Runtime](https://github.com/ThFoxY/fennec-wge/blob/main/docs/reference/runtime.md): ticks, entities and components, systems, random numbers, keyboard by position or character, state hash, headless mode, scenes and object types, browser host
+- [Renderer](https://github.com/ThFoxY/fennec-wge/blob/main/docs/reference/renderer.md): drawing a game, interpolation, draw order, camera, filtering, screen fit, WebGPU and WebGL2, the render demo
 
 ## Rules
 

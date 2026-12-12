@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fennec render demo</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: system-ui, sans-serif;
+        background: #16181d;
+        color: #e8e6e3;
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 1.4rem;
+      }
+      p {
+        margin: 0 0 16px;
+        color: #b5b2ad;
+      }
+      kbd {
+        border: 1px solid #555;
+        border-radius: 4px;
+        padding: 0 4px;
+        font-size: 0.9em;
+      }
+      main {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 24px;
+      }
+      section {
+        flex: 1 1 420px;
+        min-width: 0;
+      }
+      h2 {
+        margin: 0 0 8px;
+        font-size: 1.1rem;
+      }
+      .screen {
+        display: block;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        border: 0;
+        background: #000;
+        /* Clicks stay on this page, which keeps the keyboard for both views. */
+        pointer-events: none;
+      }
+      .status {
+        margin: 8px 0 0;
+        font-size: 0.95rem;
+      }
+      [data-status="unavailable"] .status,
+      [data-status="failed"] .status {
+        color: #ffb4a8;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Fennec render demo</h1>
+    <p>
+      One game, drawn twice: with WebGPU on the left and WebGL2 on the right. Walk with the
+      arrow keys, or <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> by position
+      (<kbd>Z</kbd> <kbd>Q</kbd> <kbd>S</kbd> <kbd>D</kbd> on an AZERTY keyboard).
+    </p>
+    <main>
+      <section data-view="webgpu" data-status="loading">
+        <h2>WebGPU</h2>
+        <iframe class="screen" src="view.html?backend=webgpu" title="WebGPU view" tabindex="-1"></iframe>
+        <p class="status">Starting…</p>
+      </section>
+      <section data-view="webgl2" data-status="loading">
+        <h2>WebGL2</h2>
+        <iframe class="screen" src="view.html?backend=webgl2" title="WebGL2 view" tabindex="-1"></iframe>
+        <p class="status">Starting…</p>
+      </section>
+    </main>
+  </body>
+</html>

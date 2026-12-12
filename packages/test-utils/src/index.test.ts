@@ -34,6 +34,18 @@ describe("readFixtureProject", () => {
     expect([...files.keys()]).toEqual([
       ".gitattributes",
       ".gitignore",
+      "assets/sprites/fennec.png",
+      "assets/sprites/fennec.png.json",
+      "assets/sprites/gem-0.png",
+      "assets/sprites/gem-0.png.json",
+      "assets/sprites/gem-1.png",
+      "assets/sprites/gem-1.png.json",
+      "assets/sprites/gem-2.png",
+      "assets/sprites/gem-2.png.json",
+      "assets/sprites/gem-3.png",
+      "assets/sprites/gem-3.png.json",
+      "assets/tiles/desert.png",
+      "assets/tiles/desert.png.json",
       "fennec.json",
       "objects/coin.object.json",
       "objects/ground.object.json",
@@ -46,6 +58,7 @@ describe("readFixtureProject", () => {
       "scenes/level-1/scene.json",
     ]);
     expect(files.get("scenes/game-over/instances.jsonl")).toBe("");
+    expect(files.get("assets/sprites/fennec.png")).toBe("");
   });
 
   it("gives LF line endings whatever the OS", () => {

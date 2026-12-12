@@ -5,7 +5,7 @@
  * Safety rules: the walk goes only as deep as the format allows and never follows a symbolic
  * link or junction, so a project cannot make Fennec read files outside it or loop forever;
  * the number of entries and the size of files are capped; files the format does not use are
- * listed but never read.
+ * listed but never read. Images are listed but never read either: only their settings.
  */
 import {
   closeSync,
@@ -19,6 +19,7 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import {
+  ASSETS_FOLDER,
   classifyPath,
   createProblem,
   GENERATED_FILES,
@@ -32,8 +33,9 @@ import { fileSystem, ProjectFolderError } from "./file-system.ts";
 /** The files read from a project folder, and problems found while reading them. */
 export interface ReadResult {
   /**
-   * Text of each file, by project path. A file in `objects/` or `scenes/` that the format
-   * does not use is listed with empty text: its content is never read.
+   * Text of each file, by project path. An image, or a file in `objects/` or `scenes/` that
+   * the format does not use, is listed with empty text: its content is never read. Other
+   * files in `assets/`, such as sounds, are left out.
    */
   readonly files: Map<string, string>;
   readonly problems: readonly Problem[];
@@ -56,10 +58,14 @@ export const DEFAULT_READ_LIMITS: ReadLimits = {
   maxTotalSize: 256 * 1024 * 1024,
 };
 
+/** How many folder levels `assets/` may have, counting `assets/` itself. */
+export const MAX_ASSET_LEVELS = 16;
+
 /** Folders that hold project files, and how many folder levels each may have. */
 const PROJECT_FOLDERS: ReadonlyMap<string, number> = new Map([
   ["objects", 1],
   ["scenes", 2],
+  [ASSETS_FOLDER, MAX_ASSET_LEVELS],
 ]);
 
 /** Every name the CLI reads at the top of a project folder. */
@@ -81,8 +87,9 @@ export interface ReadOptions {
 }
 
 /**
- * Reads the project files of a folder: `fennec.json`, the generated Git files and the files
- * in `objects/` and `scenes/`. Names must match exactly, with the same case on every OS.
+ * Reads the project files of a folder: `fennec.json`, the generated Git files, the files
+ * in `objects/` and `scenes/`, and the image settings files in `assets/`. Images are only
+ * listed. Names must match exactly, with the same case on every OS.
  * Symbolic links are reported, never followed. Files that are not valid UTF-8 are reported
  * and loaded with replacement characters, so the other checks stay accurate.
  */
@@ -147,7 +154,9 @@ export function readProjectFolder(folder: string, options: ReadOptions = {}): Re
   const lenient = new TextDecoder("utf-8", { ignoreBOM: true });
   let budget = limits.maxTotalSize;
   for (const path of paths.sort()) {
-    if (classifyPath(path).kind === "unknown") {
+    const { kind } = classifyPath(path);
+    if (kind === "other") continue;
+    if (kind === "unknown" || kind === "image") {
       files.set(path, "");
       continue;
     }

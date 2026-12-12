@@ -2,20 +2,24 @@
 
 The deterministic core of a Fennec game: a fixed 60-tick loop, entities and components,
 systems in a declared order, a seeded random generator, keyboard input, a state hash, a
-headless mode and a browser host. The same seed and inputs always give the same game. It
+headless mode, a browser host, and games started from a project with object type plugins. The same seed and inputs always give the same game. It
 runs in the browser, in the desktop player and headless in Node.js.
 
-|                       |                                                                  |
-| --------------------- | ---------------------------------------------------------------- |
-| Layer                 | Runtime (see [ARCHITECTURE.md](../../ARCHITECTURE.md))           |
-| Status                | Game loop (M2); record and replay come in M7                     |
-| Internal dependencies | none                                                             |
-| Reference             | [Runtime](../../docs/reference/runtime.md), ADR-0041 to ADR-0045 |
+|                       |                                                                            |
+| --------------------- | -------------------------------------------------------------------------- |
+| Layer                 | Runtime (see [ARCHITECTURE.md](../../ARCHITECTURE.md))                     |
+| Status                | Game loop (M2); scenes and object types (M3); replay comes in M7           |
+| Internal dependencies | none                                                                       |
+| Reference             | [Runtime](../../docs/reference/runtime.md), ADR-0041 to ADR-0045, ADR-0050 |
 
 ## Usage
 
 ```ts
-import { defineComponent, runHeadless, TICK_SECONDS } from "@fennec-wge/runtime";
+import {
+  defineComponent,
+  runHeadless,
+  TICK_SECONDS,
+} from "@fennec-wge/runtime";
 
 const Position = defineComponent<{ x: number }>("position");
 
@@ -42,17 +46,20 @@ seed and inputs and prints the same state hash twice.
 
 ## Source files
 
-| File                    | Role                                                                     |
-| ----------------------- | ------------------------------------------------------------------------ |
-| `game.ts`               | `Game`: world, random generator, keyboard and tick count; `step`, `hash` |
-| `world.ts`              | Entities, component tables and queries in creation order                 |
-| `random.ts`             | Seeded random generator: xoshiro128\*\* seeded by SplitMix32             |
-| `input.ts`              | Input event types, and their check                                       |
-| `keyboard.ts`           | Keys held, pressed and released, by position or by character             |
-| `canonical-encoding.ts` | Canonical binary encoding of plain data, and `hashValue`                 |
-| `sha256.ts`             | SHA-256, synchronous, with no dependency                                 |
-| `fixed-timestep.ts`     | Turns real elapsed time into ticks to run, at most 5 per frame           |
-| `headless.ts`           | `runHeadless`: runs a game with no screen or clock                       |
-| `host/browser-host.ts`  | `startBrowserHost`: animation frames and keyboard events to ticks        |
+| File                    | Role                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------ |
+| `game.ts`               | `Game`: world, random generator, keyboard and tick count; `step`, `hash`             |
+| `world.ts`              | Entities, component tables, `query` and `each` in creation order                     |
+| `random.ts`             | Seeded random generator: xoshiro128\*\* seeded by SplitMix32                         |
+| `input.ts`              | Input event types, and their check                                                   |
+| `keyboard.ts`           | Keys held, pressed and released, by position or by character                         |
+| `canonical-encoding.ts` | Canonical binary encoding of plain data, and `hashValue`                             |
+| `sha256.ts`             | SHA-256, synchronous, with no dependency                                             |
+| `fixed-timestep.ts`     | Turns real elapsed time into ticks to run, at most 5 per frame                       |
+| `headless.ts`           | `runHeadless`: runs a game with no screen or clock                                   |
+| `game-data.ts`          | The shape of a loaded project, as the runtime reads it                               |
+| `object-type.ts`        | `ObjectType`, the plugin API of object types, and `checkObjectProperties`            |
+| `scene.ts`              | `createGame`: a game from a project; scene, camera, instance, sprite components   |
+| `host/browser-host.ts`  | `startBrowserHost`: animation frames and keyboard events to ticks; stops scroll keys |
 
 Only `host/` may read the real clock or use frame APIs: `pnpm check:determinism` checks it.

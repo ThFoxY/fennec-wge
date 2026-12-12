@@ -1,0 +1,24 @@
+{
+  "name": "@fennec-wge/demo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fennec render demo: one game drawn with WebGPU and with WebGL2, side by side (M3 acceptance test).",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "node node_modules/vite/bin/vite.js --open",
+    "build": "node node_modules/vite/bin/vite.js build",
+    "typecheck": "tsc -p tsconfig.json",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@fennec-wge/format": "workspace:*",
+    "@fennec-wge/plugins-core": "workspace:*",
+    "@fennec-wge/renderer": "workspace:*",
+    "@fennec-wge/runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "vite": "8.4.1"
+  }
+}

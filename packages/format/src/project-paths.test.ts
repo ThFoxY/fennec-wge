@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { classifyPath, eventsPathIn, objectPath, scenePaths } from "./project-paths.ts";
+import {
+  classifyPath,
+  eventsPathIn,
+  imageSettingsPath,
+  objectPath,
+  scenePaths,
+} from "./project-paths.ts";
 
 describe("objectPath and scenePaths", () => {
   it("name files after the slug of the entity", () => {
@@ -14,6 +20,10 @@ describe("objectPath and scenePaths", () => {
 
   it("finds the event sheet of a scene folder", () => {
     expect(eventsPathIn("scenes/boss")).toBe("scenes/boss/boss.events");
+  });
+
+  it("puts an image's settings next to it", () => {
+    expect(imageSettingsPath("assets/hero.png")).toBe("assets/hero.png.json");
   });
 });
 
@@ -34,7 +44,21 @@ describe("classifyPath", () => {
     ["scenes/level-1/notes.txt", { kind: "unknown" }],
     ["scenes/scene.json", { kind: "unknown" }],
     ["scenes/a/b/scene.json", { kind: "unknown" }],
-    ["assets/sprites/player.png", { kind: "other" }],
+    ["assets/sprites/player.png", { kind: "image" }],
+    ["assets/player.PNG", { kind: "image" }],
+    ["assets/a/b/c/photo.jpeg", { kind: "image" }],
+    ["assets/tiles.jpg", { kind: "image" }],
+    ["assets/tiles.webp", { kind: "image" }],
+    ["assets/.png", { kind: "other" }],
+    [
+      "assets/sprites/player.png.json",
+      { kind: "image-settings", image: "assets/sprites/player.png" },
+    ],
+    ["assets/player.PNG.json", { kind: "image-settings", image: "assets/player.PNG" }],
+    ["assets/sprites/player.json", { kind: "other" }],
+    ["assets/music.ogg", { kind: "other" }],
+    ["assets", { kind: "other" }],
+    ["sprites/player.png", { kind: "other" }],
     ["README.md", { kind: "other" }],
     ["sub/fennec.json", { kind: "other" }],
   ])("%s", (path, kind) => {

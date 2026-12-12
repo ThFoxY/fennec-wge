@@ -16,7 +16,12 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["packages/*/src/**/*.test.ts", "scripts/**/*.test.ts", ".claude/hooks/**/*.test.ts"],
+    include: [
+      "packages/*/src/**/*.test.ts",
+      "apps/demo/src/**/*.test.ts",
+      "scripts/**/*.test.ts",
+      ".claude/hooks/**/*.test.ts",
+    ],
     coverage: {
       provider: "v8",
       // Coverage gates product code only. Repository scripts are tested but not gated.
