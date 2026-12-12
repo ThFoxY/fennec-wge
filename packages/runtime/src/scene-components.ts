@@ -1,0 +1,46 @@
+/**
+ * The components of a running scene: its entity, its camera, and where and how each
+ * instance is drawn (docs/adr/0046). Game state: renderers only read them.
+ */
+import { defineComponent } from "./world.ts";
+
+/** Where an instance is, in scene pixels: the top-left corner of its sprite. */
+export const Position = defineComponent<{ x: number; y: number }>("fennec.position");
+
+/**
+ * An image drawn at the entity's `Position`, on the layer of its `SceneInstance`. Object
+ * types set it as game state; renderers only read it (docs/adr/0046).
+ */
+export const Sprite = defineComponent<{
+  /** Path of the image, such as `assets/sprites/hero.png`. */
+  image: string;
+  /** Cell of the image's grid, from 0; null for a plain image, drawn whole. */
+  cell: number | null;
+  /** Mirrors the image left to right, in place. */
+  flipX: boolean;
+}>("fennec.sprite");
+
+/** What an entity was placed in the scene as: its instance, object and layer. */
+export const SceneInstance = defineComponent<{
+  /** ID of the instance in the scene file. */
+  id: string;
+  /** ID of its object. */
+  objectId: string;
+  /** Index of its layer, from 0 at the back. */
+  layer: number;
+}>("fennec.scene-instance");
+
+/** The running scene, on its own entity, created first. */
+export const Scene = defineComponent<{
+  id: string;
+  width: number;
+  height: number;
+  /** `#rrggbb`. */
+  backgroundColor: string;
+}>("fennec.scene");
+
+/**
+ * The camera, on the scene's entity: the scene point at the center of the screen. The
+ * renderer keeps the screen inside the scene.
+ */
+export const Camera = defineComponent<{ x: number; y: number }>("fennec.camera");

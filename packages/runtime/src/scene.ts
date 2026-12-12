@@ -1,52 +1,17 @@
 /**
  * Starts a game from its project data: checks every object with its plugin, then creates
- * the start scene and its instances (docs/adr/0046, docs/adr/0050).
+ * the start scene and its instances, and runs its event sheet (docs/adr/0046, docs/adr/0050,
+ * docs/adr/0054).
  */
+
+import { EventLibrary, type EventProvider, type EventSystemFactory } from "./events.ts";
 import { Game, type System } from "./game.ts";
 import type { GameData, GameObject, GameScene, ImageSettings } from "./game-data.ts";
 import type { ObjectType, PropertyIssue } from "./object-type.ts";
-import { defineComponent, type Entity, type World } from "./world.ts";
+import { Camera, Position, Scene, SceneInstance } from "./scene-components.ts";
+import type { Entity, World } from "./world.ts";
 
-/** Where an instance is, in scene pixels: the top-left corner of its sprite. */
-export const Position = defineComponent<{ x: number; y: number }>("fennec.position");
-
-/**
- * An image drawn at the entity's `Position`, on the layer of its `SceneInstance`. Object
- * types set it as game state; renderers only read it (docs/adr/0046).
- */
-export const Sprite = defineComponent<{
-  /** Path of the image, such as `assets/sprites/hero.png`. */
-  image: string;
-  /** Cell of the image's grid, from 0; null for a plain image, drawn whole. */
-  cell: number | null;
-  /** Mirrors the image left to right, in place. */
-  flipX: boolean;
-}>("fennec.sprite");
-
-/** What an entity was placed in the scene as: its instance, object and layer. */
-export const SceneInstance = defineComponent<{
-  /** ID of the instance in the scene file. */
-  id: string;
-  /** ID of its object. */
-  objectId: string;
-  /** Index of its layer, from 0 at the back. */
-  layer: number;
-}>("fennec.scene-instance");
-
-/** The running scene, on its own entity, created first. */
-export const Scene = defineComponent<{
-  id: string;
-  width: number;
-  height: number;
-  /** `#rrggbb`. */
-  backgroundColor: string;
-}>("fennec.scene");
-
-/**
- * The camera, on the scene's entity: the scene point at the center of the screen. The
- * renderer keeps the screen inside the scene.
- */
-export const Camera = defineComponent<{ x: number; y: number }>("fennec.camera");
+export { Camera, Position, Scene, SceneInstance, Sprite } from "./scene-components.ts";
 
 /** Thrown when project data cannot start a game; the message says what to fix. */
 export class GameDataError extends Error {
@@ -66,14 +31,19 @@ export interface CreateGameOptions {
   readonly seed: number;
   /** ID of the scene to start; the project's start scene by default. */
   readonly sceneId?: string;
-  /** The game's own systems. They run each tick before the object types' systems. */
+  /** The game's own systems. They run each tick after the event sheet. */
   readonly systems?: readonly System[];
+  /** The global conditions and actions event sheets may use, such as `Keyboard`. */
+  readonly providers?: readonly EventProvider[];
+  /** The compiled event sheet of the scene: it runs first in each tick. */
+  readonly events?: EventSystemFactory;
 }
 
 /**
  * Creates a game that starts in a scene of a project. Every object of the project must have
- * a type among `objectTypes`, with valid properties. Each tick runs the game's own systems,
- * then the systems of each object type, in the order of `objectTypes`.
+ * a type among `objectTypes`, with valid properties. Each tick runs the event sheet, then
+ * the game's own systems, then the systems of each object type, in the order of
+ * `objectTypes`.
  */
 export function createGame(options: CreateGameOptions): Game {
   const { data } = options;
@@ -114,16 +84,35 @@ export function createGame(options: CreateGameOptions): Game {
   const typeSystems = options.objectTypes.flatMap(
     (objectType) => objectType.systems?.(byType.get(objectType.type) ?? new Map()) ?? [],
   );
+  const events =
+    options.events === undefined
+      ? []
+      : [
+          options.events(
+            new EventLibrary(data.objects, options.objectTypes, options.providers ?? []),
+          ),
+        ];
   return new Game({
     seed: options.seed,
-    systems: [...(options.systems ?? []), ...typeSystems],
+    systems: [...events, ...(options.systems ?? []), ...typeSystems],
     setup: (game) => startScene(game.world, data, scene, types, parsed),
   });
 }
 
-/** The entity of the running scene, which holds `Scene` and `Camera`. */
+/** The scene entity last found in each world, checked again on each call. */
+const sceneEntities = new WeakMap<World, Entity>();
+
+/**
+ * The entity of the running scene, which holds `Scene` and `Camera`. Fast enough to call
+ * for every instance in a tick: the entity found is kept while it still has its `Scene`.
+ */
 export function sceneEntity(world: World): Entity | undefined {
-  return world.query(Scene)[0];
+  const known = sceneEntities.get(world);
+  if (known !== undefined && world.isAlive(known) && world.has(known, Scene)) return known;
+  const found = world.query(Scene)[0];
+  if (found === undefined) sceneEntities.delete(world);
+  else sceneEntities.set(world, found);
+  return found;
 }
 
 function typesByName(objectTypes: readonly ObjectType[]): Map<string, ObjectType> {
