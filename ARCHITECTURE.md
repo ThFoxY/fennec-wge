@@ -53,7 +53,7 @@ package is declared in `scripts/check-layers.ts`.
 | Package                    | Purpose                                                                                     | Starts in |
 | -------------------------- | ------------------------------------------------------------------------------------------- | --------- |
 | `@fennec-wge/format`       | Schemas (Valibot), deterministic serializer, versioned migrations                           | M1        |
-| `@fennec-wge/compiler`     | Event file → parser → validated syntax tree → TypeScript module                             | M4        |
+| `@fennec-wge/compiler`     | Event sheet → parser → checked syntax tree → TypeScript module; formatting of event sheets  | M4        |
 | `@fennec-wge/runtime`      | Fixed-timestep loop, seeded random, ECS-style data, input, record and replay, headless mode | M2        |
 | `@fennec-wge/renderer`     | Fennec renderer interface; PixiJS v8 backend (WebGPU, WebGL2 fallback)                      | M3        |
 | `@fennec-wge/plugins-core` | Built-in objects and behaviors, on the public plugin API                                    | M3        |
