@@ -224,6 +224,20 @@ describe("sceneEntity", () => {
     game.world.destroy(1);
     expect(sceneEntity(game.world)).toBeUndefined();
   });
+
+  it("finds the scene again after its entity loses its Scene or is destroyed", () => {
+    const game = createGame({ data: DATA, objectTypes: [BOX], seed: 1 });
+    const { world } = game;
+    expect(sceneEntity(world)).toBe(1);
+    world.remove(1, Scene);
+    const other = world.create();
+    world.add(other, Scene, { id: "s", width: 1, height: 1, backgroundColor: "#000000" });
+    expect(sceneEntity(world)).toBe(other);
+    world.destroy(other);
+    expect(sceneEntity(world)).toBeUndefined();
+    world.add(1, Scene, { id: "s", width: 1, height: 1, backgroundColor: "#000000" });
+    expect(sceneEntity(world)).toBe(1);
+  });
 });
 
 describe("checkObjectProperties", () => {

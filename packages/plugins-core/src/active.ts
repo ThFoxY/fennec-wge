@@ -6,6 +6,8 @@ import {
   defineComponent,
   type Entity,
   type ImageSettings,
+  type InstanceAction,
+  type InstanceCondition,
   type JsonValue,
   type ObjectType,
   SceneInstance,
@@ -13,6 +15,8 @@ import {
   TICK_RATE,
   type World,
 } from "@fennec-wge/runtime";
+import { booleanParameter, stringParameter } from "./parameters.ts";
+import { POSITION_ACTIONS, POSITION_CONDITIONS } from "./position-events.ts";
 import {
   IssueList,
   type Picture,
@@ -107,6 +111,40 @@ export const ActiveObject: ObjectType<ActiveProperties> = {
       run: (game) => animate(game.world, objects),
     },
   ],
+  conditions: {
+    ...POSITION_CONDITIONS,
+    isFlipped: {
+      description: "Is the instance mirrored left to right?",
+      parameters: [],
+      test: (game, entity) => game.world.get(entity, Sprite)?.flipX === true,
+    },
+    animationIs: {
+      description: "Is this animation playing?",
+      parameters: [stringParameter("name", "The animation's name.")],
+      test: (game, entity, [name]) => game.world.get(entity, Animation)?.name === name,
+    },
+    animationFinished: {
+      description: "Has an animation that does not loop shown its last frame for its time?",
+      parameters: [],
+      test: (game, entity) => game.world.get(entity, Animation)?.finished === true,
+    },
+  } satisfies Record<string, InstanceCondition>,
+  actions: {
+    ...POSITION_ACTIONS,
+    playAnimation: {
+      description: "Plays an animation from its first frame, unless it is already playing.",
+      parameters: [stringParameter("name", "The animation's name.")],
+      run: (game, entity, [name]) => playAnimation(game.world, entity, name as string),
+    },
+    setFlipped: {
+      description: "Mirrors the instance left to right, or shows it the right way round.",
+      parameters: [booleanParameter("flipped", "true to mirror it, false to undo that.")],
+      run: (game, entity, [flipped]) => {
+        const sprite = game.world.get(entity, Sprite);
+        if (sprite !== undefined) sprite.flipX = flipped as boolean;
+      },
+    },
+  } satisfies Record<string, InstanceAction>,
 };
 
 /**

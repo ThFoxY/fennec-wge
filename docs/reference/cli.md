@@ -94,10 +94,12 @@ problems are fixed by `fennec format`.
 | `duplicate-key`       | error    | no      | The same key appears twice in one object, often after a Git merge                                                 |
 | `missing-file`        | error    | no      | A required file is missing, such as `fennec.json`, a scene's `scene.json`, or the image of an image settings file |
 | `unsupported-version` | error    | no      | The format version is invalid or newer than this Fennec                                                           |
-| `invalid-value`       | error    | no      | A value does not match the format: wrong type, missing or unknown key                                             |
-| `duplicate-id`        | error    | no      | Two entities share the same ID                                                                                    |
+| `invalid-value`       | error    | no      | A value does not match the format: wrong type, missing or unknown key; or an event argument has the wrong type    |
+| `duplicate-id`        | error    | no      | Two entities, or two events of one sheet, share the same ID                                                       |
 | `duplicate-name`      | error    | no      | Two objects, scenes, layers or event sheets of one scene have names that clash                                    |
 | `broken-reference`    | error    | no      | An ID refers to an object, scene or layer that does not exist, or an object uses an image that does not exist     |
+| `event-syntax`        | error    | no      | A line of an event sheet does not follow the [event syntax](events.md)                                            |
+| `event-reference`     | error    | no      | An event sheet uses an object, condition or action that does not exist, or a built-in name an object also has     |
 | `file-name-mismatch`  | error    | yes     | A file's name does not match its entity's name                                                                    |
 | `not-canonical`       | error    | yes     | A valid file is not in canonical form, for example after a hand edit, or an image has no settings file            |
 | `outdated-version`    | warning  | yes     | The project uses an older format version                                                                          |

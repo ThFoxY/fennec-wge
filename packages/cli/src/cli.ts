@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { createEventsCheck } from "@fennec-wge/compiler";
 import {
   formatProblem,
   formatProject,
@@ -14,7 +15,7 @@ import {
   sortProblems,
   toPrintable,
 } from "@fennec-wge/format";
-import { CORE_OBJECT_TYPES } from "@fennec-wge/plugins-core";
+import { CORE_EVENT_PROVIDERS, CORE_OBJECT_TYPES } from "@fennec-wge/plugins-core";
 import { checkObjectProperties } from "@fennec-wge/runtime";
 import { applyChanges } from "./apply-changes.ts";
 import { ProjectFolderError } from "./file-system.ts";
@@ -54,6 +55,12 @@ const checkProperties: PropertiesCheck = (object, images) => {
   }
   return checkObjectProperties(CORE_OBJECT_TYPES, object, images);
 };
+
+/** Checks event sheets with the built-in objects and providers (docs/adr/0055). */
+const checkEvents = createEventsCheck({
+  objectTypes: CORE_OBJECT_TYPES,
+  providers: CORE_EVENT_PROVIDERS,
+});
 
 /** Where to report a bug. */
 const ISSUES_URL = "https://github.com/ThFoxY/fennec-wge/issues";
@@ -166,7 +173,7 @@ function check(
   printProblem: (problem: Problem) => void,
 ): number {
   const read = readProjectFolder(folder, { name });
-  const loaded = loadProject(read.files, { checkProperties });
+  const loaded = loadProject(read.files, { checkProperties, checkEvents });
   const problems = sortProblems([...read.problems, ...loaded.problems]);
   for (const problem of problems) printProblem(problem);
   io.stdout(summarize(problems, read.files.size));
@@ -182,7 +189,7 @@ function format(
   printProblem: (problem: Problem) => void,
 ): number {
   const read = readProjectFolder(folder, { name });
-  const result = formatProject(read.files, { checkProperties });
+  const result = formatProject(read.files, { checkProperties, checkEvents });
   const problems = sortProblems([...read.problems, ...result.problems]);
   if (!result.ok || hasErrors(read.problems)) {
     for (const problem of problems) printProblem(problem);

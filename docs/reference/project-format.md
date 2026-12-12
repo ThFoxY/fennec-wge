@@ -21,7 +21,7 @@ my-game/
     level-1/
       scene.json                 scene settings and layers
       instances.jsonl            one instance per line, sorted by ID
-      level-1.events             event sheet (syntax defined in M4)
+      level-1.events             event sheet (see Events)
   assets/                        images, sounds, fonts: kept as files
     sprites/
       hero.png                     an image
@@ -164,8 +164,9 @@ two different instances changes two different lines, which Git merges on its own
 
 ### `scenes/<name>/<name>.events`
 
-The scene's event sheet. Its syntax comes with milestone M4; until then Fennec keeps the
-file as it is.
+The scene's event sheet, in the [event syntax](events.md). It is optional: a scene without
+one has no logic. `fennec check` checks it against the project's objects and the built-in
+plugins, and `fennec format` writes its canonical form, with an ID for each event.
 
 ### `assets/<path>.json`: image settings
 

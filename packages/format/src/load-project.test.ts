@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { JsonValue } from "./canonical-json.ts";
 import { firstDifferentLine, loadProject } from "./load-project.ts";
 import { MANIFEST_PATH, type Migration } from "./migrations.ts";
-import { formatProblem, type ProblemCode } from "./problems.ts";
+import { createProblem, formatProblem, type ProblemCode } from "./problems.ts";
 import { saveProject } from "./save-project.ts";
 
 const SAMPLE = readFixtureProject("sample");
@@ -462,6 +462,51 @@ describe("data kept exactly", () => {
     expect(result.problems.map(formatProblem)).toEqual([
       "scenes/level-1/level-1.events  error  duplicate-name  The scene folder scenes/level-1/ has two event sheets, Level-1.events and level-1.events. Keep only one",
     ]);
+  });
+});
+
+describe("the checkEvents option", () => {
+  const SHEET = "scenes/level-1/level-1.events";
+
+  it("checks each event sheet with the project, and reports its problems", () => {
+    const seen: string[] = [];
+    const result = loadProject(SAMPLE, {
+      checkEvents: (file, text, project) => {
+        seen.push(`${file} ${project.objects.length} ${JSON.stringify(text)}`);
+        return {
+          problems: [createProblem("event-syntax", { file, line: 1, column: 2 }, "Bad line")],
+        };
+      },
+    });
+    expect(seen).toEqual([`${SHEET} 4 ${JSON.stringify(SAMPLE.get(SHEET))}`]);
+    expect(result.problems.map(formatProblem)).toEqual([
+      `${SHEET}:1:2  error  event-syntax  Bad line`,
+    ]);
+    expect(result.project?.scenes[0]?.events).toBe(SAMPLE.get(SHEET));
+  });
+
+  it("keeps the canonical text it gives, so a sheet that differs is not canonical", () => {
+    const result = loadProject(SAMPLE, {
+      checkEvents: () => ({ problems: [], formatted: "# formatted\n" }),
+    });
+    expect(result.project?.scenes[0]?.events).toBe("# formatted\n");
+    expect(result.problems.map(formatProblem)).toEqual([
+      `${SHEET}:1  error  not-canonical  This file is not in canonical form; first difference at line 1. Run fennec format to fix it`,
+    ]);
+  });
+
+  it("names the sheet's real file when its name differs by case", () => {
+    const files = new Map(
+      [...SAMPLE].map(([path, text]) => [path.replace("level-1.events", "Level-1.events"), text]),
+    );
+    const seen: string[] = [];
+    loadProject(files, {
+      checkEvents: (file) => {
+        seen.push(file);
+        return { problems: [] };
+      },
+    });
+    expect(seen).toEqual(["scenes/level-1/Level-1.events"]);
   });
 });
 

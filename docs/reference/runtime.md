@@ -179,15 +179,18 @@ another seed, and prints the three hashes: the first two match, the third differ
 
 ## Scenes and object types
 
-`createGame` starts a game from a loaded project
-([ADR-0050](../adr/0050-object-type-plugin-api.md)):
+`createGame` starts a game from a loaded project, and runs the scene's compiled
+[event sheet](./events.md) ([ADR-0050](../adr/0050-object-type-plugin-api.md),
+[ADR-0054](../adr/0054-picking-semantics.md)):
 
 ```ts
-import { CORE_OBJECT_TYPES } from "@fennec-wge/plugins-core";
+import { CORE_EVENT_PROVIDERS, CORE_OBJECT_TYPES } from "@fennec-wge/plugins-core";
 
 const game = createGame({
   data: project,
   objectTypes: CORE_OBJECT_TYPES,
+  providers: CORE_EVENT_PROVIDERS, // Keyboard, Scene
+  events: createEventSystem, // exported by the compiled event sheet; optional
   seed: 1,
 });
 ```
@@ -208,15 +211,36 @@ the [renderer](./renderer.md).
 
 The scene entity has a `Scene` (its `id`, `width`, `height` and `backgroundColor`) and a
 `Camera`: the point at the center of the screen, which starts at the center of the
-project's resolution. Move the camera to scroll; `sceneEntity(world)` finds it. Systems
-given in `systems` run each tick before the systems of the object types.
+project's resolution. Move the camera to scroll; `sceneEntity(world)` finds it. Each tick
+runs the event sheet first, then the systems given in `systems`, then the systems of the
+object types.
 
-An **object type** is a plugin: `{ type, parse, create, systems? }`. `parse` checks an
-object's properties and returns them typed, or a list of issues; `create` adds the
-components of a new instance; `systems` gives the systems that run each tick for every
-object of the type. `checkObjectProperties` runs `parse` for `fennec check`, so property
+An **object type** is a plugin: `{ type, parse, create, systems?, conditions?, actions? }`.
+`parse` checks an object's properties and returns them typed, or a list of issues; `create`
+adds the components of a new instance; `systems` gives the systems that run each tick for
+every object of the type; `conditions` and `actions` are what event sheets may use on its
+instances. `checkObjectProperties` runs `parse` for `fennec check`, so property
 errors show at their file and line. The built-in types are in `@fennec-wge/plugins-core`;
 see the [project format](./project-format.md#object-types) for their properties.
+
+## Conditions and actions
+
+Plugins declare conditions and actions as data
+([ADR-0055](../adr/0055-event-members-plugin-api.md)): a `description`, `parameters`
+(each with a camelCase `name`, a `type` of `number`, `string` or `boolean`, a description
+and, for strings, optional `choices`), and the logic:
+
+| Kind                | Declared in                       | Logic                                |
+| ------------------- | --------------------------------- | ------------------------------------ |
+| `InstanceCondition` | an object type's `conditions`     | `test(game, entity, args) → boolean` |
+| `InstanceAction`    | an object type's `actions`        | `run(game, entity, args)`            |
+| `GlobalCondition`   | an `EventProvider`'s `conditions` | `test(game, args) → boolean`         |
+| `GlobalAction`      | an `EventProvider`'s `actions`    | `run(game, args)`                    |
+
+An `EventProvider` has a PascalCase `name`, such as `Keyboard`. A compiled event sheet
+looks its members up once, through `EventLibrary`, and runs them each tick with `Picking`,
+which holds the instances each event has picked. A module compiled for other plugins
+throws an `EventSheetError` when the game starts.
 
 ## Browser host
 

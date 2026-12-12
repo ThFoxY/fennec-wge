@@ -7,8 +7,14 @@ describe("@fennec-wge/plugins-core public API", () => {
       "ActiveObject",
       "Animation",
       "BackdropObject",
+      "COMPARISONS",
+      "CORE_EVENT_PROVIDERS",
       "CORE_OBJECT_TYPES",
+      "KEYBOARD_EVENTS",
       "MAX_ANIMATION_FPS",
+      "POSITION_ACTIONS",
+      "POSITION_CONDITIONS",
+      "SCENE_EVENTS",
       "playAnimation",
     ]);
     expect(plugins.CORE_OBJECT_TYPES.map((objectType) => objectType.type)).toEqual([

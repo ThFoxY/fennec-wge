@@ -1,0 +1,86 @@
+/**
+ * A Vite plugin that compiles event sheets when they are imported (docs/adr/0053):
+ * `import { createEventSystem } from "../project/scenes/desert/desert.events"`. It loads
+ * the project around the sheet, so the sheet's object names resolve, and reports mistakes
+ * at their line. The export milestone (M12) replaces it with the real build.
+ */
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
+import { compileEventSheet } from "@fennec-wge/compiler";
+import { hasErrors, loadProject, MANIFEST_PATH } from "@fennec-wge/format";
+import { CORE_EVENT_PROVIDERS, CORE_OBJECT_TYPES } from "@fennec-wge/plugins-core";
+import { checkObjectProperties } from "@fennec-wge/runtime";
+import { type Plugin, transformWithOxc } from "vite";
+
+/** Reads a project folder as `fennec` does: images are listed, never read. */
+export function readProjectFiles(folder: string): Map<string, string> {
+  const paths = readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(folder, join(entry.parentPath, entry.name)).split(sep).join("/"))
+    .sort();
+  return new Map(
+    paths.map((path) => [
+      path,
+      path.endsWith(".png") ? "" : readFileSync(join(folder, path), "utf8"),
+    ]),
+  );
+}
+
+/** The folder of the project a file belongs to: the nearest one with a fennec.json. */
+function projectFolderOf(file: string): string {
+  let folder = dirname(file);
+  for (;;) {
+    if (readdirSync(folder).includes(MANIFEST_PATH)) return folder;
+    const parent = dirname(folder);
+    if (parent === folder) throw new Error(`${file} is not inside a Fennec project`);
+    folder = parent;
+  }
+}
+
+/**
+ * Compiles an event sheet of a project folder to TypeScript, with the built-in plugins.
+ * Throws an error that lists every mistake, at its line and column.
+ */
+export function compileProjectSheet(folder: string, path: string): string {
+  const files = readProjectFiles(folder);
+  const loaded = loadProject(files, {
+    checkProperties: (object, images) => checkObjectProperties(CORE_OBJECT_TYPES, object, images),
+  });
+  if (loaded.project === undefined || hasErrors(loaded.problems)) {
+    throw new Error(`The project ${folder} has errors: run fennec check on it`);
+  }
+  const text = files.get(path);
+  if (text === undefined) throw new Error(`The project ${folder} has no file ${path}`);
+  const result = compileEventSheet(text, {
+    path,
+    objects: loaded.project.objects,
+    objectTypes: CORE_OBJECT_TYPES,
+    providers: CORE_EVENT_PROVIDERS,
+  });
+  if (result.code === undefined) {
+    const lines = result.issues.map(
+      (issue) => `${path}:${issue.line}:${issue.column} ${issue.message}`,
+    );
+    throw new Error(`The event sheet cannot be compiled:\n${lines.join("\n")}`);
+  }
+  return result.code;
+}
+
+/** The plugin: `.events` files import as compiled modules. */
+export function eventSheets(): Plugin {
+  return {
+    name: "fennec-event-sheets",
+    async load(id) {
+      if (!id.endsWith(".events")) return null;
+      const folder = projectFolderOf(id);
+      // Object names and types come from the object files: a change there recompiles.
+      for (const path of readProjectFiles(folder).keys()) {
+        if (path.endsWith(".object.json")) this.addWatchFile(join(folder, path));
+      }
+      const path = relative(folder, id).split(sep).join("/");
+      const code = compileProjectSheet(folder, path);
+      const javascript = await transformWithOxc(code, `${id}.ts`, { lang: "ts" });
+      return { code: javascript.code, map: null };
+    },
+  };
+}

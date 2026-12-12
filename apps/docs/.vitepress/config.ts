@@ -40,6 +40,7 @@ export default defineConfig({
           items: [
             { text: "Project format", link: "/reference/project-format" },
             { text: "Command line", link: "/reference/cli" },
+            { text: "Events", link: "/reference/events" },
             { text: "Runtime", link: "/reference/runtime" },
             { text: "Renderer", link: "/reference/renderer" },
           ],

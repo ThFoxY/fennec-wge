@@ -37,8 +37,8 @@ to the three desktop OSes.
 | [M0](#m0-foundations)              | Foundations              | CI is green on Windows, macOS and Linux                      | Done        |
 | [M1](#m1-project-format-v1)        | Project format v1        | Load then save a sample project: byte-identical files        | Done        |
 | [M2](#m2-game-loop)                | Game loop                | A headless simulation gives the same state hash twice        | Done        |
-| [M3](#m3-2d-rendering)             | 2D rendering             | An animated sprite shows under both WebGPU and WebGL2        | In review   |
-| [M4](#m4-events-and-compiler)      | Events and compiler      | A text event sheet compiles and runs                         | Not started |
+| [M3](#m3-2d-rendering)             | 2D rendering             | An animated sprite shows under both WebGPU and WebGL2        | Done        |
+| [M4](#m4-events-and-compiler)      | Events and compiler      | A text event sheet compiles and runs                         | In review   |
 | [M5](#m5-counter-text-variables)   | Counter, Text, variables | A score goes up on screen when a coin is collected           | Not started |
 | [M6](#m6-behaviors-and-collisions) | Behaviors and collisions | A character runs and jumps across platforms                  | Not started |
 | [M7](#m7-record-and-replay)        | Record and replay        | A replay reaches the same final state hash                   | Not started |
@@ -135,10 +135,14 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
 - **Goal:** game logic written as an event sheet runs in the runtime.
 - **Scope:** event model (conditions, actions, implicit picking); text syntax and its
   grammar; parser to a validated syntax tree; compiler to a TypeScript module; top-to-bottom
-  execution once per tick.
-- **Out of scope:** visual event editor (M10); scripting language.
-- **ADRs:** event text syntax grammar; syntax tree and generated code shape; picking
-  semantics.
+  execution once per tick. Sub-events, `not`, comments and disabled events; literal values.
+- **Out of scope:** visual event editor (M10); scripting language; `or` blocks, for-each
+  loops and event functions (moved to M5, with expressions).
+- **ADRs:** event text syntax grammar
+  ([ADR-0052](docs/adr/0052-event-text-syntax.md)); syntax tree and generated code shape
+  ([ADR-0053](docs/adr/0053-syntax-tree-and-generated-code.md)); picking semantics
+  ([ADR-0054](docs/adr/0054-picking-semantics.md)); conditions and actions in the plugin
+  API ([ADR-0055](docs/adr/0055-event-members-plugin-api.md)).
 - **Acceptance test:** a text event sheet compiles and runs.
 - **Depends on:** M1, M2.
 
@@ -146,7 +150,8 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
 
 - **Goal:** games can keep and show values.
 - **Scope:** Counter and Text built-in objects; named, typed variables (number, string,
-  boolean) in global, scene and object scopes; expressions in events.
+  boolean) in global, scene and object scopes; expressions in events; `or` blocks, for-each
+  loops and event functions (from M4).
 - **ADRs:** variable types, scopes and expressions.
 - **Acceptance test:** a score goes up on screen when a coin is collected.
 - **Depends on:** M3, M4.
@@ -233,3 +238,9 @@ New questions found while building go here, then become ADRs once answered.
       ([ADR-0051](docs/adr/0051-game-screen-fit-and-scroll-keys.md)). The desktop player
       (M12) needs a window size at start: the resolution times a whole number, a
       project setting, or full screen.
+- [ ] **Q12. Checking string values of events.** `fennec check` checks that a value is a
+      string, but not that `playAnimation("rnu")` names one of the object's animations,
+      nor that `keyHeldByPosition("ArowUp")` is a real key code: the first stops the game
+      when it runs, the second is never true. A plugin API for values that depend on the
+      object's properties, or on a fixed list such as key codes, would let the check and
+      the editor offer them. Found in M4.

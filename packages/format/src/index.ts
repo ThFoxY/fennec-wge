@@ -28,7 +28,13 @@ export {
   type SourcePosition,
   type SourcePositions,
 } from "./json-parser.ts";
-export { type LoadOptions, type LoadResult, loadProject } from "./load-project.ts";
+export {
+  type EventsCheck,
+  type EventsCheckResult,
+  type LoadOptions,
+  type LoadResult,
+  loadProject,
+} from "./load-project.ts";
 export {
   MANIFEST_PATH,
   MIGRATIONS,

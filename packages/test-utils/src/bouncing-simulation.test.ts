@@ -57,7 +57,8 @@ describe("the headless demo", () => {
     expect(lines[4]).toMatch(/^Runs 1 and 2 give the same hash/);
   });
 
-  it("runs as a command and exits with code 0", () => {
+  // Spawning node can take more than 5 s when the pre-push hook runs every check at once.
+  it("runs as a command and exits with code 0", { timeout: 30_000 }, () => {
     const bin = fileURLToPath(new URL("./headless-demo-bin.ts", import.meta.url));
     const result = spawnSync(process.execPath, ["--conditions=@fennec-wge/source", bin], {
       encoding: "utf8",

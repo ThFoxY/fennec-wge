@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { DEMO_HOST, DEMO_PORT } from "./vite.config.ts";
+import { DEMO_HOST, DEMO_PORT } from "./server-address.ts";
 
 const ci = process.env["CI"] !== undefined;
 
@@ -7,6 +7,9 @@ const ci = process.env["CI"] !== undefined;
 // offers it; WebGL2 always. The "chromium" channel runs the full browser in its new
 // headless mode: the separate headless shell loses its WebGPU device as soon as PixiJS
 // has probed for WebGPU support.
+/** Vite, run by Node with the workspace's source condition. */
+const VITE = "node --conditions=@fennec-wge/source node_modules/vite/bin/vite.js";
+
 export default defineConfig({
   testDir: "e2e",
   forbidOnly: ci,
@@ -32,9 +35,11 @@ export default defineConfig({
   webServer: {
     // The production build, as players get it; the dev server, which serves hundreds of
     // separate modules to each view, is too slow to load reliably. Through Node, not the
-    // vite shim, which pnpm does not create on Windows.
-    command:
-      "node node_modules/vite/bin/vite.js build && node node_modules/vite/bin/vite.js preview",
+    // vite shim, which pnpm does not create on Windows. The config loads the event sheet
+    // compiler from its sources, as the rest of the workspace does (docs/adr/0032).
+    command: [`${VITE} build --configLoader native`, `${VITE} preview --configLoader native`].join(
+      " && ",
+    ),
     url: `http://${DEMO_HOST}:${DEMO_PORT}`,
     reuseExistingServer: !ci,
   },
