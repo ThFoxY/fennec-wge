@@ -26,7 +26,13 @@ import {
   UnsupportedVersionError,
 } from "./migrations.ts";
 import { createProblem, type Problem, ProblemList } from "./problems.ts";
-import { classifyPath, INSTANCES_FILE, imageSettingsPath, SCENE_FILE } from "./project-paths.ts";
+import {
+  classifyPath,
+  eventsPathIn,
+  INSTANCES_FILE,
+  imageSettingsPath,
+  SCENE_FILE,
+} from "./project-paths.ts";
 import {
   type Project,
   type ProjectFiles,
@@ -46,6 +52,20 @@ import {
 } from "./schemas.ts";
 import { validateValue } from "./validate.ts";
 
+/** What checking an event sheet gives. */
+export interface EventsCheckResult {
+  /** Problems in the sheet, with its file, line and column. */
+  readonly problems: readonly Problem[];
+  /** Its canonical text, when it can be formatted: what `fennec format` writes. */
+  readonly formatted?: string;
+}
+
+/**
+ * Checks one event sheet: its file, its text, and the project it belongs to. Given by the
+ * caller, which knows the compiler and the plugins: the format does not.
+ */
+export type EventsCheck = (file: string, text: string, project: Project) => EventsCheckResult;
+
 /** Options of `loadProject`. */
 export interface LoadOptions extends MigrateOptions {
   /**
@@ -53,6 +73,12 @@ export interface LoadOptions extends MigrateOptions {
    * properties only have to be plain JSON.
    */
   readonly checkProperties?: PropertiesCheck;
+  /**
+   * Checks each event sheet. The project returned holds their canonical text, so a sheet
+   * that differs from it is reported as not canonical, and `fennec format` rewrites it.
+   * Without it, event sheets are kept as they are.
+   */
+  readonly checkEvents?: EventsCheck;
 }
 
 /** Result of loading a project. */
@@ -160,10 +186,13 @@ export function loadProject(files: ProjectFiles, options: LoadOptions = {}): Loa
   const located = validateDocuments(documents, positions, parsed, problems);
   if (located === undefined || problems.hasBlockingErrors()) return done();
 
-  const project = toProject(located, documents);
+  let project = toProject(located, documents);
   checkConsistency(located, problems);
   if (options.checkProperties !== undefined) {
     checkProperties(located, options.checkProperties, problems);
+  }
+  if (options.checkEvents !== undefined) {
+    project = checkEventSheets(project, located, documents, options.checkEvents, problems);
   }
   if (!migrated && !problems.hasBlockingErrors()) {
     problems.addAll(checkCanonicalForm(project, files));
@@ -423,6 +452,30 @@ function toProject(located: LocatedProject, documents: ReadonlyMap<string, JsonV
     }),
     images: located.images,
   };
+}
+
+/** Runs the event sheet check on each scene, and keeps the canonical text it gives. */
+function checkEventSheets(
+  project: Project,
+  located: LocatedProject,
+  documents: ReadonlyMap<string, JsonValue>,
+  check: EventsCheck,
+  problems: ProblemList,
+): Project {
+  const folders = new Map(located.scenes.map((scene) => [scene.definition.value.id, scene.folder]));
+  const scenes = project.scenes.map((scene) => {
+    const folder = folders.get(scene.definition.id);
+    if (scene.events === undefined || folder === undefined) return scene;
+    const file =
+      [...documents.keys()].find((path) => {
+        const kind = classifyPath(path);
+        return kind.kind === "events" && kind.folder === folder;
+      }) ?? eventsPathIn(folder);
+    const result = check(file, scene.events, project);
+    problems.addAll(result.problems);
+    return result.formatted === undefined ? scene : { ...scene, events: result.formatted };
+  });
+  return { ...project, scenes };
 }
 
 /** The event sheet of a scene folder, matched without case like `classifyPath` does. */

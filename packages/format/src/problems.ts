@@ -55,6 +55,18 @@ export const PROBLEM_CODES = {
     summary:
       "An ID refers to an object, scene or layer that does not exist, or an object uses an image that does not exist.",
   },
+  "event-syntax": {
+    severity: "error",
+    fixable: false,
+    summary:
+      "A line of an event sheet does not follow the event syntax, such as a misplaced or misspelled word.",
+  },
+  "event-reference": {
+    severity: "error",
+    fixable: false,
+    summary:
+      "An event sheet uses an object, condition or action that does not exist, or a built-in name that an object also has.",
+  },
   "file-name-mismatch": {
     severity: "error",
     fixable: true,

@@ -24,7 +24,10 @@ export type ProjectFiles = ReadonlyMap<string, string>;
 export interface ProjectScene {
   readonly definition: SceneDefinition;
   readonly instances: readonly Instance[];
-  /** Event sheet text, kept as is until M4 defines its contents. */
+  /**
+   * Event sheet text (docs/adr/0052). The format keeps it as is; the `checkEvents` option
+   * of `loadProject` checks it and gives its canonical form.
+   */
   readonly events?: string;
 }
 
