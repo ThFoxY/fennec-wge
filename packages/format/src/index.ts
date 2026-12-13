@@ -68,6 +68,7 @@ export {
   imageSettingsPath,
   objectPath,
   type ProjectFileKind,
+  SHARED_FUNCTIONS_PATH,
   scenePaths,
 } from "./project-paths.ts";
 export {

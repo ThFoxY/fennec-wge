@@ -35,6 +35,7 @@ describe("@fennec-wge/runtime public API", () => {
       "GameVariablesHolder",
       "Keyboard",
       "Label",
+      "MAX_CALL_DEPTH",
       "MAX_TICKS_PER_FRAME",
       "Picking",
       "Position",

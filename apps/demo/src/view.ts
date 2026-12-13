@@ -15,6 +15,7 @@ import { BackendUnavailableError, createPixiBackend } from "@fennec-wge/renderer
 import {
   checkObjectProperties,
   type GameData,
+  gameVariablesEntity,
   Position,
   SceneInstance,
   Sprite,
@@ -122,7 +123,8 @@ async function runView(
       frames++;
       view.dataset["frames"] = String(frames);
       if (scene !== undefined) {
-        view.dataset["score"] = String(game.world.get(scene, Variables)?.["score"]);
+        const holder = gameVariablesEntity(game.world);
+        view.dataset["score"] = String(holder && game.world.get(holder, Variables)?.["score"]);
       }
       if (fennec === undefined) return;
       view.dataset["fennecCell"] = String(game.world.get(fennec, Sprite)?.cell);

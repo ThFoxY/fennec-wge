@@ -10,6 +10,7 @@ import {
   type EventSystemFactory,
   type Game,
   type GameData,
+  gameVariablesEntity,
   type InputEvent,
   Label,
   Position,
@@ -97,7 +98,7 @@ describe("the demo project", () => {
       "has no file scenes/desert/missing.events",
     );
     expect(() => compileProjectSheet(PROJECT, "fennec.json")).toThrow(
-      "The event sheet cannot be compiled:\nfennec.json:1:1 A line starts with event, when, do or #",
+      "The event sheet cannot be compiled:\nfennec.json:1:1 A line starts with event, function, when, or, for, do, return or #",
     );
   });
 });
@@ -147,8 +148,22 @@ describe("the desert event sheet", () => {
     game.step([key("down", "ArrowRight")]);
     for (let tick = 1; tick < 60; tick++) game.step();
     expect(gems()).toBe(4);
-    expect(game.world.get(sceneEntity(game.world) as Entity, Variables)).toEqual({ score: 10 });
+    expect(game.world.get(gameVariablesEntity(game.world) as Entity, Variables)).toEqual({
+      score: 10,
+    });
     expect(game.world.get(score, Label)?.text).toBe("Score: 10");
+  });
+
+  it("numbers the gems 1 to 5 in creation order when the scene starts", () => {
+    const game = createDesertGame(DATA, EVENTS);
+    const gemId = DATA.objects.find((object) => object.name === "Gem")?.id;
+    game.step();
+    const ranks = game.world
+      .query(SceneInstance)
+      .filter((entity) => game.world.get(entity, SceneInstance)?.objectId === gemId)
+      .map((entity) => game.world.get(entity, Variables)?.["rank"]);
+    expect(ranks).toEqual([1, 2, 3, 4, 5]);
+    expect(game.world.get(sceneEntity(game.world) as Entity, Variables)).toEqual({ gems: 5 });
   });
 
   it("gives the same state hash for the same inputs", () => {

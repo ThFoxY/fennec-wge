@@ -4,7 +4,12 @@
 import { toCanonicalJson, toCanonicalJsonLines } from "./canonical-json.ts";
 import { GENERATED_FILES, updateGeneratedBlock } from "./generated-files.ts";
 import { MANIFEST_PATH } from "./migrations.ts";
-import { imageSettingsPath, objectPath, scenePaths } from "./project-paths.ts";
+import {
+  imageSettingsPath,
+  objectPath,
+  SHARED_FUNCTIONS_PATH,
+  scenePaths,
+} from "./project-paths.ts";
 import type {
   ImageSettings,
   Instance,
@@ -43,6 +48,8 @@ export interface Project {
   readonly manifest: ProjectManifest;
   readonly objects: readonly ObjectDefinition[];
   readonly scenes: readonly ProjectScene[];
+  /** Text of `functions.events`, the event functions every scene may call (docs/adr/0060). */
+  readonly functions?: string;
   /** Every image in `assets/`, sorted by path. */
   readonly images: readonly ProjectImage[];
 }
@@ -87,6 +94,9 @@ export function saveProject(
     add(paths.scene, toCanonicalJson(scene.definition), owner);
     add(paths.instances, toCanonicalJsonLines(sortById(scene.instances)), owner);
     if (scene.events !== undefined) add(paths.events, scene.events, owner);
+  }
+  if (project.functions !== undefined) {
+    add(SHARED_FUNCTIONS_PATH, project.functions, "The shared functions");
   }
   for (const image of project.images) {
     add(imageSettingsPath(image.path), toCanonicalJson(image.settings), `Image ${image.path}`);

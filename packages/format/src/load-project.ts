@@ -32,6 +32,7 @@ import {
   INSTANCES_FILE,
   imageSettingsPath,
   SCENE_FILE,
+  SHARED_FUNCTIONS_PATH,
 } from "./project-paths.ts";
 import {
   type Project,
@@ -62,14 +63,15 @@ export interface EventsCheckResult {
 }
 
 /**
- * Checks one event sheet: its file, its text, the project it belongs to, and its scene.
- * Given by the caller, which knows the compiler and the plugins: the format does not.
+ * Checks one event sheet: its file, its text, the project it belongs to, and its scene, or
+ * no scene for `functions.events`. Given by the caller, which knows the compiler and the
+ * plugins: the format does not.
  */
 export type EventsCheck = (
   file: string,
   text: string,
   project: Project,
-  scene: ProjectScene,
+  scene: ProjectScene | undefined,
 ) => EventsCheckResult;
 
 /** Options of `loadProject`. */
@@ -227,7 +229,7 @@ function parseFiles(files: ProjectFiles): ParsedFiles {
       );
       continue;
     }
-    if (kind === "events") {
+    if (kind === "events" || kind === "functions") {
       result.documents.set(path, text);
       continue;
     }
@@ -445,6 +447,7 @@ function toProject(located: LocatedProject, documents: ReadonlyMap<string, JsonV
   const scenes = [...located.scenes].sort((a, b) =>
     a.definition.value.id < b.definition.value.id ? -1 : 1,
   );
+  const functions = documents.get(SHARED_FUNCTIONS_PATH);
   return {
     manifest: located.manifest.value,
     objects: sortById(located.objects.map((object) => object.value)),
@@ -456,11 +459,15 @@ function toProject(located: LocatedProject, documents: ReadonlyMap<string, JsonV
         ...(typeof events === "string" ? { events } : {}),
       };
     }),
+    ...(typeof functions === "string" ? { functions } : {}),
     images: located.images,
   };
 }
 
-/** Runs the event sheet check on each scene, and keeps the canonical text it gives. */
+/**
+ * Runs the event sheet check on the shared functions and on each scene, and keeps the
+ * canonical text it gives.
+ */
 function checkEventSheets(
   project: Project,
   located: LocatedProject,
@@ -481,7 +488,10 @@ function checkEventSheets(
     problems.addAll(result.problems);
     return result.formatted === undefined ? scene : { ...scene, events: result.formatted };
   });
-  return { ...project, scenes };
+  if (project.functions === undefined) return { ...project, scenes };
+  const result = check(SHARED_FUNCTIONS_PATH, project.functions, project, undefined);
+  problems.addAll(result.problems);
+  return { ...project, scenes, functions: result.formatted ?? project.functions };
 }
 
 /** The event sheet of a scene folder, matched without case like `classifyPath` does. */

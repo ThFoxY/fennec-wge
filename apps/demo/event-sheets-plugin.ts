@@ -7,7 +7,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { compileEventSheet } from "@fennec-wge/compiler";
-import { hasErrors, loadProject, MANIFEST_PATH } from "@fennec-wge/format";
+import { hasErrors, loadProject, MANIFEST_PATH, SHARED_FUNCTIONS_PATH } from "@fennec-wge/format";
 import { CORE_EVENT_PROVIDERS, CORE_OBJECT_TYPES } from "@fennec-wge/plugins-core";
 import { checkObjectProperties } from "@fennec-wge/runtime";
 import { type Plugin, transformWithOxc } from "vite";
@@ -56,7 +56,11 @@ export function compileProjectSheet(folder: string, path: string): string {
   const sceneFile = `${path.slice(0, path.lastIndexOf("/") + 1)}scene.json`;
   const sceneId = (JSON.parse(files.get(sceneFile) ?? "{}") as { id?: unknown }).id;
   const scene = loaded.project.scenes.find((candidate) => candidate.definition.id === sceneId);
+  const functions = files.get(SHARED_FUNCTIONS_PATH);
   const result = compileEventSheet(text, {
+    ...(functions === undefined
+      ? {}
+      : { functions: { path: SHARED_FUNCTIONS_PATH, text: functions } }),
     path,
     objects: loaded.project.objects,
     gameVariables: loaded.project.manifest.variables,
@@ -66,7 +70,7 @@ export function compileProjectSheet(folder: string, path: string): string {
   });
   if (result.code === undefined) {
     const lines = result.issues.map(
-      (issue) => `${path}:${issue.line}:${issue.column} ${issue.message}`,
+      (issue) => `${issue.path ?? path}:${issue.line}:${issue.column} ${issue.message}`,
     );
     throw new Error(`The event sheet cannot be compiled:\n${lines.join("\n")}`);
   }
@@ -80,9 +84,12 @@ export function eventSheets(): Plugin {
     async load(id) {
       if (!id.endsWith(".events")) return null;
       const folder = projectFolderOf(id);
-      // Names, types and variables come from these files: a change there recompiles.
+      // Names, types, variables and shared functions come from these files: a change there
+      // recompiles.
       for (const path of readProjectFiles(folder).keys()) {
-        if (path.endsWith(".json")) this.addWatchFile(join(folder, path));
+        if (path.endsWith(".json") || path === SHARED_FUNCTIONS_PATH) {
+          this.addWatchFile(join(folder, path));
+        }
       }
       const path = relative(folder, id).split(sep).join("/");
       const code = compileProjectSheet(folder, path);

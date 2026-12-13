@@ -102,6 +102,9 @@ export class EventSheetError extends Error {
   }
 }
 
+/** Most nested calls of event functions before the game stops (docs/adr/0060). */
+export const MAX_CALL_DEPTH = 64;
+
 /** Matches the name of an event provider. */
 const PROVIDER_NAME = /^[A-Z][A-Za-z0-9]*$/;
 
@@ -183,6 +186,18 @@ export class EventLibrary {
   instanceAction(objectId: string, name: string): InstanceAction {
     const { object, type } = this.objectType(objectId);
     return member(type.actions, name, `The object "${object.name}" has no action`);
+  }
+
+  /**
+   * Stops the game with an `EventSheetError` when event functions nest deeper than
+   * `MAX_CALL_DEPTH`. Compiled functions call it first, with their depth from 1.
+   */
+  checkDepth(depth: number, name: string): void {
+    if (depth > MAX_CALL_DEPTH) {
+      throw new EventSheetError(
+        `Event functions are nested more than ${MAX_CALL_DEPTH} calls deep, at ${name}: check that its recursion stops`,
+      );
+    }
   }
 
   /** Starts one tick of the event sheet: every event picks from here. */
@@ -302,6 +317,20 @@ export class InstanceIndex {
     this.checked.set(alive, { count, alive });
     return alive;
   }
+
+  /**
+   * The first living entity of a list built this tick. Without a check of the list since
+   * the last destroy, it looks only up to that entity: a `for each` that destroys, then
+   * reads another object, would otherwise check that object's whole list on every turn.
+   */
+  firstAlive(list: readonly Entity[]): Entity | undefined {
+    const { world } = this.game;
+    const count = world.destroyedCount;
+    if (count === this.builtAt) return list[0];
+    const known = this.checked.get(list);
+    if (known !== undefined && known.count === count) return known.alive[0];
+    return list.find((entity) => world.isAlive(entity));
+  }
 }
 
 /**
@@ -326,6 +355,53 @@ export class Picking {
     return new Picking(this.game, this.index, new Map(this.picked));
   }
 
+  /** A copy with only this instance of an object picked, for a call made for it. */
+  only(objectId: string, entity: Entity): Picking {
+    const picked = new Map(this.picked);
+    picked.set(objectId, [entity]);
+    return new Picking(this.game, this.index, picked);
+  }
+
+  /**
+   * For `for each` (docs/adr/0059): a copy for each picked instance of an object, in
+   * creation order, with only that instance picked. An instance destroyed by an earlier
+   * turn is skipped.
+   */
+  *eachInstance(objectId: string): Generator<Picking, void, undefined> {
+    const { world } = this.game;
+    for (const entity of this.instances(objectId)) {
+      if (world.isAlive(entity)) yield this.only(objectId, entity);
+    }
+  }
+
+  /**
+   * Tests the branches of an `or` group (docs/adr/0059), each on a copy of this picking.
+   * Every branch is tested. Returns false when none holds; otherwise each object keeps the
+   * instances the branches that held picked, together, in creation order.
+   */
+  any(branches: readonly ((pick: Picking) => boolean)[]): boolean {
+    const held: Picking[] = [];
+    for (const branch of branches) {
+      const pick = this.child();
+      if (branch(pick)) held.push(pick);
+    }
+    if (held.length === 0) return false;
+    const objects = new Set<string>();
+    for (const pick of held) for (const objectId of pick.picked.keys()) objects.add(objectId);
+    for (const objectId of objects) {
+      const lists: (readonly Entity[])[] = [];
+      for (const pick of held) {
+        const list = pick.picked.get(objectId);
+        // A branch that picked nothing of the object leaves all its instances.
+        if (list === undefined) break;
+        lists.push(list);
+      }
+      if (lists.length < held.length) continue;
+      this.picked.set(objectId, lists.reduce(mergeSorted));
+    }
+    return true;
+  }
+
   /**
    * The picked instances of an object that are still alive: all of them until a condition
    * picks some.
@@ -336,7 +412,7 @@ export class Picking {
 
   /** The first picked instance of an object, in creation order, if any. */
   first(objectId: string): Entity | undefined {
-    return this.instances(objectId)[0];
+    return this.index.firstAlive(this.picked.get(objectId) ?? this.index.instancesOf(objectId));
   }
 
   /**
@@ -430,4 +506,24 @@ export class Picking {
       if (world.isAlive(entity)) run(entity);
     }
   }
+}
+
+/**
+ * The union of two lists of entities in creation order, in creation order. Picked lists are
+ * always in that order, and entities are never reused, so a merge gives what a sort would.
+ */
+function mergeSorted(a: readonly Entity[], b: readonly Entity[]): readonly Entity[] {
+  const merged: Entity[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    const x = a[i] as Entity;
+    const y = b[j] as Entity;
+    if (x <= y) i++;
+    if (y <= x) j++;
+    merged.push(Math.min(x, y));
+  }
+  while (i < a.length) merged.push(a[i++] as Entity);
+  while (j < b.length) merged.push(b[j++] as Entity);
+  return merged;
 }

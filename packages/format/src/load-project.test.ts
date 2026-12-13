@@ -4,7 +4,7 @@ import type { JsonValue } from "./canonical-json.ts";
 import { firstDifferentLine, loadProject } from "./load-project.ts";
 import { MANIFEST_PATH, type Migration } from "./migrations.ts";
 import { createProblem, formatProblem, type ProblemCode } from "./problems.ts";
-import { saveProject } from "./save-project.ts";
+import { type Project, saveProject } from "./save-project.ts";
 
 const SAMPLE = readFixtureProject("sample");
 const PLAYER = "objects/player.object.json";
@@ -493,6 +493,25 @@ describe("the checkEvents option", () => {
     expect(result.problems.map(formatProblem)).toEqual([
       `${SHEET}:1  error  not-canonical  This file is not in canonical form; first difference at line 1. Run fennec format to fix it`,
     ]);
+  });
+
+  it("checks functions.events once, with no scene, and saves its canonical text", () => {
+    const seen: string[] = [];
+    const result = loadProject(sampleWith({ "functions.events": "function f( )\n" }), {
+      checkEvents: (file, _text, _project, scene) => {
+        seen.push(`${file} ${scene === undefined ? "no scene" : scene.definition.name}`);
+        return file === "functions.events"
+          ? { problems: [], formatted: "function f()\n" }
+          : { problems: [] };
+      },
+    });
+    expect(seen).toEqual([`${SHEET} Level 1`, "functions.events no scene"]);
+    expect(result.project?.functions).toBe("function f()\n");
+    expect(result.problems.map(formatProblem)).toEqual([
+      "functions.events:1  error  not-canonical  This file is not in canonical form; first difference at line 1. Run fennec format to fix it",
+    ]);
+    const saved = saveProject(result.project as Project);
+    expect(saved.get("functions.events")).toBe("function f()\n");
   });
 
   it("names the sheet's real file when its name differs by case", () => {

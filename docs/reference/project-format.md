@@ -14,6 +14,7 @@ Until Fennec v0.1.0, format version 1 may still change without a migration
 ```
 my-game/
   fennec.json                    project manifest
+  functions.events               functions every scene may call (optional)
   objects/
     player.object.json           one file per object
     coin.object.json
@@ -194,6 +195,12 @@ two different instances changes two different lines, which Git merges on its own
 The scene's event sheet, in the [event syntax](events.md). It is optional: a scene without
 one has no logic. `fennec check` checks it against the project's objects and the built-in
 plugins, and `fennec format` writes its canonical form, with an ID for each event.
+
+### `functions.events`
+
+Functions every scene's event sheet may call, in the [event syntax](events.md#functions).
+It is optional, and holds functions only. `fennec check` checks it once, and `fennec
+format` writes its canonical form.
 
 ### `assets/<path>.json`: image settings
 

@@ -1,10 +1,11 @@
 /**
- * The syntax tree of an event sheet (docs/adr/0053, docs/adr/0057): what the parser gives,
+ * The syntax tree of an event sheet (docs/adr/0053, docs/adr/0057, docs/adr/0059,
+ * docs/adr/0060): what the parser gives,
  * the formatter writes back, and the compiler turns into code. It keeps comments, blank
  * lines and parentheses, so formatting never loses them, and the line and column of
  * everything, for errors.
  */
-import type { VariableValue } from "@fennec-wge/runtime";
+import type { ValueType, VariableValue } from "@fennec-wge/runtime";
 
 /** Where something starts in the file: line and column, from 1. */
 export interface SourcePosition {
@@ -65,7 +66,7 @@ export interface ObjectNameNode {
   readonly at: SourcePosition;
 }
 
-/** `name(arguments)`: a built-in function, such as `str` or `random`. */
+/** `name(arguments)`: a built-in function, such as `str`, or an event function. */
 export interface FunctionNode {
   readonly kind: "function";
   readonly name: string;
@@ -163,10 +164,35 @@ export interface ConditionNode extends LineNode {
   readonly test: ExpressionNode | ComparisonNode;
 }
 
-/** `do …`: an action of a plugin, written as a call, or an assignment. */
+/** `or [not] …`: another branch of the `when` or `or` line above it. */
+export interface OrNode extends LineNode {
+  readonly kind: "or";
+  readonly negated: boolean;
+  readonly test: ExpressionNode | ComparisonNode;
+}
+
+/** `for each Object`, first in an event: the event runs once per picked instance. */
+export interface ForEachNode extends LineNode {
+  readonly kind: "forEach";
+  readonly owner: string;
+  readonly quoted: boolean;
+  readonly at: SourcePosition;
+}
+
+/**
+ * `do …`: an action of a plugin, written as a call, an assignment, or a call of an event
+ * function.
+ */
 export interface ActionNode extends LineNode {
   readonly kind: "action";
-  readonly statement: CallNode | AssignmentNode;
+  readonly statement: CallNode | AssignmentNode | FunctionNode;
+}
+
+/** `return [value]`, inside a function. */
+export interface ReturnNode extends LineNode {
+  readonly kind: "return";
+  readonly value: ExpressionNode | undefined;
+  readonly at: SourcePosition;
 }
 
 /**
@@ -186,10 +212,41 @@ export interface EventNode extends LineNode {
   readonly body: readonly BodyItem[];
 }
 
-/** A line inside an event. */
-export type BodyItem = CommentNode | ConditionNode | ActionNode | EventNode;
+/** A parameter of an event function: `points: number`. */
+export interface ParameterNode {
+  readonly name: string;
+  readonly type: ValueType;
+  readonly at: SourcePosition;
+}
 
-/** A whole event sheet: its events and comments, top to bottom. */
+/**
+ * `function name(parameters)[: type]`, at the top level, then a body like an event's, with
+ * `return` lines.
+ */
+export interface FunctionDeclarationNode extends LineNode {
+  readonly kind: "functionDeclaration";
+  readonly name: string;
+  readonly nameAt: SourcePosition;
+  readonly parameters: readonly ParameterNode[];
+  /** The type it returns, or undefined when it returns nothing. */
+  readonly returns: ValueType | undefined;
+  readonly body: readonly BodyItem[];
+}
+
+/** A line inside an event or a function. */
+export type BodyItem =
+  | CommentNode
+  | ForEachNode
+  | ConditionNode
+  | OrNode
+  | ActionNode
+  | ReturnNode
+  | EventNode;
+
+/** What a sheet holds at its top level. */
+export type SheetItem = EventNode | FunctionDeclarationNode | CommentNode;
+
+/** A whole event sheet: its events, functions and comments, top to bottom. */
 export interface EventSheet {
-  readonly items: readonly (EventNode | CommentNode)[];
+  readonly items: readonly SheetItem[];
 }

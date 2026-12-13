@@ -1,0 +1,6 @@
+# Functions every scene may call.
+
+# Adds points to the game's score, and shows it.
+function addScore(points: number)
+  do game.score += points
+  do Score.setText("Score: " + str(game.score))

@@ -7,5 +7,7 @@
     "width": 320
   },
   "startSceneId": "fy8nu40ugzec",
-  "variables": {}
+  "variables": {
+    "score": 0
+  }
 }

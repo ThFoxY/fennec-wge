@@ -4,8 +4,16 @@
  * goes on. The lines under a broken event line may get follow-up mistakes.
  */
 import { ID_PATTERN } from "@fennec-wge/format";
+import type { ValueType } from "@fennec-wge/runtime";
 import type { EventSheetIssue } from "./issues.ts";
-import { LineError, LineReader, readConditionTest, readStatement } from "./parse-expression.ts";
+import {
+  LineError,
+  LineReader,
+  readConditionTest,
+  readObjectName,
+  readStatement,
+  readValue,
+} from "./parse-expression.ts";
 import type {
   ActionNode,
   BodyItem,
@@ -13,6 +21,12 @@ import type {
   ConditionNode,
   EventNode,
   EventSheet,
+  ForEachNode,
+  FunctionDeclarationNode,
+  OrNode,
+  ParameterNode,
+  ReturnNode,
+  SheetItem,
   SourcePosition,
 } from "./syntax-tree.ts";
 
@@ -23,21 +37,25 @@ export interface ParseResult {
   readonly issues: readonly EventSheetIssue[];
 }
 
-/** An event while it is read: its body grows, and its phase moves on. */
-interface OpenEvent {
-  readonly node: EventNode;
+/** An event or a function while it is read: its body grows, and its phase moves on. */
+interface OpenBlock {
   readonly body: BodyItem[];
   /** 0 while conditions may come, 1 after an action, 2 after a sub-event. */
   phase: 0 | 1 | 2;
 }
 
 const ID_RUN = /[0-9A-Za-z_]+/y;
+const PARAMETER_TYPE = /number|string|boolean/y;
+/** Event function names are camelCase, so they make valid code (docs/adr/0060). */
+const FUNCTION_NAME = /^[a-z][A-Za-z0-9]*$/;
 
 /** Reads an event sheet. Lines may end with LF or CRLF. */
 export function parseEventSheet(text: string): ParseResult {
   const issues: EventSheetIssue[] = [];
-  const items: (EventNode | CommentNode)[] = [];
-  const open: OpenEvent[] = [];
+  const items: SheetItem[] = [];
+  const open: OpenBlock[] = [];
+  /** True while the outermost open block is a function. */
+  let inFunction = false;
   let pending: CommentNode[] = [];
   let blank = false;
 
@@ -70,27 +88,41 @@ export function parseEventSheet(text: string): ParseResult {
         );
       }
       const level = indentation.length / 2;
-      const reader = new LineReader(rest, line, indentation.length + 1);
+      const column = indentation.length + 1;
+      const reader = new LineReader(rest, line, column);
       const keyword = reader.peekWord();
+      if (keyword === "function") {
+        if (level > 0) {
+          throw new LineError(1, "A function is declared at the top level, not inside an event");
+        }
+        const node = readFunctionHeader(reader, line, blankLineBefore);
+        open.length = 0;
+        inFunction = true;
+        items.push(...pending, node);
+        pending = [];
+        open.push({ body: node.body as BodyItem[], phase: 0 });
+        return;
+      }
       if (keyword === "event" || keyword === "disabled") {
         const node = readEventHeader(reader, line, blankLineBefore);
         if (level > open.length) throw tooFar(level, open.length, "A sub-event");
         open.length = level;
         const parent = open.at(-1);
-        const container: BodyItem[] = parent === undefined ? items : parent.body;
+        if (parent === undefined) inFunction = false;
+        const container: (BodyItem | SheetItem)[] = parent === undefined ? items : parent.body;
         if (parent !== undefined) parent.phase = 2;
         container.push(...pending, node);
         pending = [];
-        open.push({ node, body: node.body as BodyItem[], phase: 0 });
+        open.push({ body: node.body as BodyItem[], phase: 0 });
         return;
       }
-      if (keyword !== "when" && keyword !== "do") {
+      const what = LINE_KINDS[keyword ?? ""];
+      if (what === undefined) {
         throw new LineError(
-          indentation.length + 1,
-          "A line starts with event, when, do or #. Check the spelling of the first word",
+          column,
+          "A line starts with event, function, when, or, for, do, return or #. Check the spelling of the first word",
         );
       }
-      const what = keyword === "when" ? "A condition" : "An action";
       if (level === 0) {
         throw new LineError(
           1,
@@ -98,27 +130,10 @@ export function parseEventSheet(text: string): ParseResult {
         );
       }
       if (level > open.length) throw tooFar(level, open.length, what);
-      const node =
-        keyword === "when"
-          ? readCondition(reader, line, blankLineBefore)
-          : readAction(reader, line, blankLineBefore);
       open.length = level;
-      const owner = open[level - 1] as OpenEvent;
-      if (node.kind === "condition" && owner.phase > 0) {
-        throw new LineError(
-          indentation.length + 1,
-          "Put the conditions of an event before its actions and sub-events",
-        );
-      }
-      if (node.kind === "action") {
-        if (owner.phase === 2) {
-          throw new LineError(
-            indentation.length + 1,
-            "Put the actions of an event before its sub-events",
-          );
-        }
-        owner.phase = 1;
-      }
+      const owner = open[level - 1] as OpenBlock;
+      const node = readBodyLine(keyword as string, reader, line, blankLineBefore);
+      place(node, owner, inFunction, column);
       owner.body.push(...pending, node);
       pending = [];
     } catch (error) {
@@ -128,6 +143,65 @@ export function parseEventSheet(text: string): ParseResult {
   });
   items.push(...pending);
   return { sheet: { items }, issues };
+}
+
+/** What each body line is called in errors, by its first word. */
+const LINE_KINDS: Readonly<Record<string, string>> = {
+  when: "A condition",
+  or: "An or line",
+  for: "A for each line",
+  do: "An action",
+  return: "A return line",
+};
+
+function readBodyLine(
+  keyword: string,
+  reader: LineReader,
+  line: number,
+  blankLineBefore: boolean,
+): BodyItem {
+  switch (keyword) {
+    case "when":
+    case "or":
+      return readCondition(keyword, reader, line, blankLineBefore);
+    case "for":
+      return readForEach(reader, line, blankLineBefore);
+    case "return":
+      return readReturn(reader, line, blankLineBefore);
+    default:
+      return readAction(reader, line, blankLineBefore);
+  }
+}
+
+/** Checks that a line comes where it may in its event or function. */
+function place(node: BodyItem, owner: OpenBlock, inFunction: boolean, column: number): void {
+  const last = owner.body.findLast((item) => item.kind !== "comment");
+  switch (node.kind) {
+    case "forEach":
+      if (last !== undefined) {
+        throw new LineError(column, "Put for each first in its event, before its conditions");
+      }
+      return;
+    case "condition":
+    case "or":
+      if (owner.phase > 0) {
+        throw new LineError(
+          column,
+          "Put the conditions of an event before its actions and sub-events",
+        );
+      }
+      if (node.kind === "or" && last?.kind !== "condition" && last?.kind !== "or") {
+        throw new LineError(column, "An or line comes right after a when line, or another or line");
+      }
+      return;
+    case "return":
+      if (!inFunction) throw new LineError(column, "return belongs to a function");
+      break;
+  }
+  if (owner.phase === 2) {
+    throw new LineError(column, "Put the actions of an event before its sub-events");
+  }
+  owner.phase = 1;
 }
 
 function tooFar(level: number, allowed: number, what: string): LineError {
@@ -175,16 +249,116 @@ function readEventHeader(reader: LineReader, line: number, blankLineBefore: bool
   return { kind: "event", id, idAt, name, disabled, body: [], line, blankLineBefore };
 }
 
-function readCondition(reader: LineReader, line: number, blankLineBefore: boolean): ConditionNode {
+function readCondition(
+  keyword: "when" | "or",
+  reader: LineReader,
+  line: number,
+  blankLineBefore: boolean,
+): ConditionNode | OrNode {
   reader.word();
-  if (reader.spaces() === 0) throw reader.error("Put a space after when");
+  if (reader.spaces() === 0) throw reader.error(`Put a space after ${keyword}`);
   let negated = false;
   if (reader.peekWord() === "not" && /^[ \t]$/.test(reader.peekAfterWord())) {
     reader.word();
     reader.spaces();
     negated = true;
   }
-  return { kind: "condition", negated, test: readConditionTest(reader), line, blankLineBefore };
+  const test = readConditionTest(reader);
+  return { kind: keyword === "when" ? "condition" : "or", negated, test, line, blankLineBefore };
+}
+
+function readForEach(reader: LineReader, line: number, blankLineBefore: boolean): ForEachNode {
+  reader.word();
+  reader.spaces();
+  const eachAt = reader.position();
+  if (reader.word() !== "each") {
+    throw new LineError(eachAt.column, "Write for each, then an object's name");
+  }
+  if (reader.spaces() === 0) throw reader.error("Put a space after each");
+  const at = reader.position();
+  const { owner, quoted } = readObjectName(reader);
+  return { kind: "forEach", owner, quoted, at, line, blankLineBefore };
+}
+
+function readReturn(reader: LineReader, line: number, blankLineBefore: boolean): ReturnNode {
+  const at = reader.position();
+  reader.word();
+  if (reader.atEnd()) return { kind: "return", value: undefined, at, line, blankLineBefore };
+  if (reader.spaces() === 0) throw reader.error("Put a space after return");
+  return { kind: "return", value: readValue(reader), at, line, blankLineBefore };
+}
+
+function readFunctionHeader(
+  reader: LineReader,
+  line: number,
+  blankLineBefore: boolean,
+): FunctionDeclarationNode {
+  reader.word();
+  if (reader.spaces() === 0) throw reader.error("Put a space after function");
+  const nameAt = reader.position();
+  const name = reader.word();
+  if (!FUNCTION_NAME.test(name)) {
+    throw new LineError(
+      nameAt.column,
+      "A function has a camelCase name: letters and digits, starting with a lower-case letter",
+    );
+  }
+  reader.spaces();
+  if (reader.peek() !== "(") throw reader.error(`Expected ( after ${name}, then its parameters`);
+  reader.next();
+  const parameters: ParameterNode[] = [];
+  reader.spaces();
+  while (reader.peek() !== ")") {
+    if (parameters.length > 0) {
+      if (reader.peek() !== ",") {
+        throw reader.error("Expected a comma between parameters, or ) after the last one");
+      }
+      reader.next();
+      reader.spaces();
+    }
+    const at = reader.position();
+    const parameter = reader.word();
+    if (!FUNCTION_NAME.test(parameter)) {
+      throw new LineError(
+        at.column,
+        "A parameter has a camelCase name, then its type: points: number",
+      );
+    }
+    parameters.push({ name: parameter, type: readType(reader), at });
+    reader.spaces();
+  }
+  reader.next();
+  reader.spaces();
+  let returns: ValueType | undefined;
+  if (reader.peek() === ":") returns = readType(reader);
+  reader.spaces();
+  if (!reader.atEnd()) {
+    throw reader.error("Nothing comes after a function's parameters but : and the type it returns");
+  }
+  return {
+    kind: "functionDeclaration",
+    name,
+    nameAt,
+    parameters,
+    returns,
+    body: [],
+    line,
+    blankLineBefore,
+  };
+}
+
+/** Reads `: type`, from the colon. */
+function readType(reader: LineReader): ValueType {
+  reader.spaces();
+  if (reader.peek() !== ":") throw reader.error("Expected : and a type: number, string or boolean");
+  reader.next();
+  reader.spaces();
+  const at = reader.position();
+  const type = reader.match(PARAMETER_TYPE);
+  if (type === undefined || /[\p{L}\p{N}_]/u.test(reader.peek())) {
+    throw new LineError(at.column, "Expected a type: number, string or boolean");
+  }
+  return type as ValueType;
 }
 
 function readAction(reader: LineReader, line: number, blankLineBefore: boolean): ActionNode {

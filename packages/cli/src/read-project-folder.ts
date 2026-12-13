@@ -27,6 +27,7 @@ import {
   MAX_JSON_LENGTH,
   type Problem,
   ProblemList,
+  SHARED_FUNCTIONS_PATH,
 } from "@fennec-wge/format";
 import { fileSystem, ProjectFolderError } from "./file-system.ts";
 
@@ -71,6 +72,7 @@ const PROJECT_FOLDERS: ReadonlyMap<string, number> = new Map([
 /** Every name the CLI reads at the top of a project folder. */
 const TOP_LEVEL_NAMES: readonly string[] = [
   MANIFEST_PATH,
+  SHARED_FUNCTIONS_PATH,
   ...GENERATED_FILES,
   ...PROJECT_FOLDERS.keys(),
 ];

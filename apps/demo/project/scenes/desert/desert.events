@@ -1,5 +1,5 @@
 # The fennec walks with the arrow keys, or with W, A, S and D found by their position:
-# Z, Q, S and D on an AZERTY keyboard. Each key has its own event until "or" blocks (M5).
+# Z, Q, S and D on an AZERTY keyboard.
 
 event txksg9lpwo3f "Stand still"
   when not Keyboard.keyHeldByPosition("ArrowRight")
@@ -14,45 +14,27 @@ event txksg9lpwo3f "Stand still"
 
 event y3vvu3lfadhk "Walk right"
   when Keyboard.keyHeldByPosition("ArrowRight")
+  or Keyboard.keyHeldByPosition("KeyD")
   do Fennec.moveAtSpeed(90, 0)
   do Fennec.setFlipped(false)
   do Fennec.playAnimation("run")
 
 event 263i7syfhlr3 "Walk left"
   when Keyboard.keyHeldByPosition("ArrowLeft")
+  or Keyboard.keyHeldByPosition("KeyA")
   do Fennec.moveAtSpeed(-90, 0)
   do Fennec.setFlipped(true)
   do Fennec.playAnimation("run")
 
 event 1lhbsmhz2ru1 "Walk down"
   when Keyboard.keyHeldByPosition("ArrowDown")
+  or Keyboard.keyHeldByPosition("KeyS")
   do Fennec.moveAtSpeed(0, 90)
   do Fennec.playAnimation("run")
 
 event 061z450kb1yp "Walk up"
   when Keyboard.keyHeldByPosition("ArrowUp")
-  do Fennec.moveAtSpeed(0, -90)
-  do Fennec.playAnimation("run")
-
-event lr14coppc342 "Walk right with D"
-  when Keyboard.keyHeldByPosition("KeyD")
-  do Fennec.moveAtSpeed(90, 0)
-  do Fennec.setFlipped(false)
-  do Fennec.playAnimation("run")
-
-event ebpeewv3yahp "Walk left with A"
-  when Keyboard.keyHeldByPosition("KeyA")
-  do Fennec.moveAtSpeed(-90, 0)
-  do Fennec.setFlipped(true)
-  do Fennec.playAnimation("run")
-
-event ejtf8hrqj4f5 "Walk down with S"
-  when Keyboard.keyHeldByPosition("KeyS")
-  do Fennec.moveAtSpeed(0, 90)
-  do Fennec.playAnimation("run")
-
-event bgd4i5k5mbq6 "Walk up with W"
-  when Keyboard.keyHeldByPosition("KeyW")
+  or Keyboard.keyHeldByPosition("KeyW")
   do Fennec.moveAtSpeed(0, -90)
   do Fennec.playAnimation("run")
 
@@ -66,5 +48,11 @@ event khz75h5chbmz "Stay in the desert"
 event uutnzju2kdp2 "Collect a gem"
   when Gem.isNear(Fennec, 12)
   do Gem.destroy()
-  do scene.score += 10
-  do Score.setText("Score: " + str(scene.score))
+  do addScore(10)
+
+# Each gem gets its rank, 1 to 5 in creation order, when the scene starts.
+event 7bzovdnws90r "Number the gems"
+  for each Gem
+  when Scene.justStarted()
+  do scene.gems += 1
+  do Gem.rank = scene.gems
