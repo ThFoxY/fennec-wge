@@ -12,6 +12,8 @@ import type {
   EventNode,
   EventSheet,
   ExpressionNode,
+  FunctionDeclarationNode,
+  SheetItem,
 } from "./syntax-tree.ts";
 
 /** An owner written without quotes: a word of letters, digits and `_`. */
@@ -24,7 +26,7 @@ const VARIABLE = /^\p{L}[\p{L}\p{N}_]*$/u;
 
 /** Matches the ID of an event (docs/adr/0037). */
 const EVENT_ID = /^[0-9a-z]{12}$/;
-/** Matches the name of a condition or an action. */
+/** Matches the name of a condition, an action, a function or a parameter. */
 const MEMBER = /^[a-z][A-Za-z0-9]*$/;
 
 /**
@@ -34,7 +36,7 @@ const MEMBER = /^[a-z][A-Za-z0-9]*$/;
  */
 export function formatEventSheet(sheet: EventSheet): string {
   const lines: string[] = [];
-  const write = (item: BodyItem, depth: number): void => {
+  const write = (item: BodyItem | SheetItem, depth: number): void => {
     if (item.blankLineBefore && lines.length > 0) lines.push("");
     const indentation = "  ".repeat(depth);
     switch (item.kind) {
@@ -45,19 +47,34 @@ export function formatEventSheet(sheet: EventSheet): string {
         lines.push(`${indentation}#${item.text === "" ? "" : ` ${item.text}`}`);
         break;
       case "condition":
-        lines.push(`${indentation}when ${item.negated ? "not " : ""}${formatTest(item.test)}`);
+      case "or":
+        lines.push(
+          `${indentation}${item.kind === "or" ? "or" : "when"} ${item.negated ? "not " : ""}${formatTest(item.test)}`,
+        );
+        break;
+      case "forEach":
+        lines.push(`${indentation}for each ${formatObjectName(item.owner)}`);
         break;
       case "action":
         lines.push(
           `${indentation}do ${
-            item.statement.kind === "call"
-              ? formatCall(item.statement)
-              : `${formatExpression(item.statement.target)} ${item.statement.operator} ${formatExpression(item.statement.value)}`
+            item.statement.kind === "assignment"
+              ? `${formatExpression(item.statement.target)} ${item.statement.operator} ${formatExpression(item.statement.value)}`
+              : formatExpression(item.statement)
           }`,
+        );
+        break;
+      case "return":
+        lines.push(
+          `${indentation}return${item.value === undefined ? "" : ` ${formatExpression(item.value)}`}`,
         );
         break;
       case "event":
         lines.push(indentation + formatHeader(item));
+        for (const child of item.body) write(child, depth + 1);
+        break;
+      case "functionDeclaration":
+        lines.push(indentation + formatFunctionHeader(item));
         for (const child of item.body) write(child, depth + 1);
         break;
     }
@@ -78,6 +95,23 @@ function formatHeader(event: EventNode): string {
     ...(event.id === undefined ? [] : [event.id]),
     ...(event.name === undefined ? [] : [JSON.stringify(event.name)]),
   ].join(" ");
+}
+
+function formatFunctionHeader(declaration: FunctionDeclarationNode): string {
+  const parameters = declaration.parameters
+    .map((parameter) => `${camelCase(parameter.name)}: ${parameter.type}`)
+    .join(", ");
+  const returns = declaration.returns === undefined ? "" : `: ${declaration.returns}`;
+  return `function ${camelCase(declaration.name)}(${parameters})${returns}`;
+}
+
+function camelCase(name: string): string {
+  if (!MEMBER.test(name)) {
+    throw new TypeError(
+      `A function or a parameter has a camelCase name, not ${JSON.stringify(name)}`,
+    );
+  }
+  return name;
 }
 
 function formatTest(test: ExpressionNode | ComparisonNode): string {
@@ -107,11 +141,9 @@ function formatExpression(node: ExpressionNode): string {
     case "objectVariable":
       return `${formatOwner(node.owner)}.${variableName(node.name)}`;
     case "objectName":
-      return BARE_OWNER.test(node.owner) && !RESERVED_NAMES.has(node.owner)
-        ? node.owner
-        : JSON.stringify(node.owner);
+      return formatObjectName(node.owner);
     case "function":
-      return `${node.name}(${formatArguments(node.arguments)})`;
+      return `${camelCase(node.name)}(${formatArguments(node.arguments)})`;
     case "negation":
       return `-${formatExpression(node.operand)}`;
     case "binary":
@@ -123,6 +155,11 @@ function formatExpression(node: ExpressionNode): string {
 
 function formatArguments(args: readonly ExpressionNode[]): string {
   return args.map(formatExpression).join(", ");
+}
+
+/** A bare object name in quotes when it is not a plain word, or would read as a value. */
+function formatObjectName(owner: string): string {
+  return BARE_OWNER.test(owner) && !RESERVED_NAMES.has(owner) ? owner : JSON.stringify(owner);
 }
 
 /** An owner in quotes when it is not a plain word, or when it would read as a scope. */
@@ -143,13 +180,15 @@ function variableName(name: string): string {
  */
 export function addEventIds(sheet: EventSheet, newId: () => string = createId): EventSheet {
   const used = new Set<string>();
-  const collect = (item: BodyItem): void => {
+  const collect = (item: BodyItem | SheetItem): void => {
+    if (item.kind === "functionDeclaration") item.body.forEach(collect);
     if (item.kind !== "event") return;
     if (item.id !== undefined) used.add(item.id);
     item.body.forEach(collect);
   };
   sheet.items.forEach(collect);
-  const fill = <Item extends BodyItem>(item: Item): Item => {
+  const fill = <Item extends BodyItem | SheetItem>(item: Item): Item => {
+    if (item.kind === "functionDeclaration") return { ...item, body: item.body.map(fill) };
     if (item.kind !== "event") return item;
     let id = item.id;
     while (id === undefined || (item.id === undefined && used.has(id))) id = newId();

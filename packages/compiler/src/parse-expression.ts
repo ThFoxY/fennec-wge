@@ -10,6 +10,7 @@ import type {
   ComparisonNode,
   ComparisonOperator,
   ExpressionNode,
+  FunctionNode,
   SourcePosition,
 } from "./syntax-tree.ts";
 
@@ -49,8 +50,33 @@ export function readConditionTest(reader: LineReader): ExpressionNode | Comparis
   return { kind: "comparison", operator, left, right, at: left.at, operatorAt };
 }
 
-/** Reads the action after `do`, to the end of the line: a call or an assignment. */
-export function readStatement(reader: LineReader): CallNode | AssignmentNode {
+/** Reads a value to the end of the line, as after `return`. */
+export function readValue(reader: LineReader): ExpressionNode {
+  const value = readSum(reader);
+  expectEnd(reader, value);
+  return value;
+}
+
+/** Reads an object's name, bare or in quotes, to the end of the line. */
+export function readObjectName(reader: LineReader): { owner: string; quoted: boolean } {
+  const at = reader.position();
+  const value = readPrimary(reader);
+  if (value.kind === "objectName") {
+    expectEnd(reader, value);
+    return { owner: value.owner, quoted: false };
+  }
+  if (value.kind === "literal" && typeof value.value === "string") {
+    expectEnd(reader, value);
+    return { owner: value.value, quoted: true };
+  }
+  throw new LineError(at.column, 'Expected an object\'s name, such as Gem or "Big coin"');
+}
+
+/**
+ * Reads the action after `do`, to the end of the line: a call, an assignment, or a call of
+ * an event function.
+ */
+export function readStatement(reader: LineReader): CallNode | AssignmentNode | FunctionNode {
   const target = readPrimary(reader);
   reader.spaces();
   const operatorAt = reader.position();
@@ -67,6 +93,10 @@ export function readStatement(reader: LineReader): CallNode | AssignmentNode {
     expectEnd(reader, value);
     return { kind: "assignment", target, operator, value, operatorAt };
   }
+  if (target.kind === "function") {
+    expectEnd(reader, target);
+    return target;
+  }
   if (target.kind !== "call") {
     if (target.kind === "objectName") {
       throw new LineError(
@@ -81,7 +111,7 @@ export function readStatement(reader: LineReader): CallNode | AssignmentNode {
     }
     throw new LineError(
       target.at.column,
-      "An action is a call, such as Fennec.moveBy(2, 0), or a change of a variable, such as scene.score += 1",
+      "An action is a call, such as Fennec.moveBy(2, 0) or addScore(10), or a change of a variable, such as scene.score += 1",
     );
   }
   expectEnd(reader, target);

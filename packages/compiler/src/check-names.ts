@@ -1,6 +1,7 @@
 /**
  * Checks an event sheet against the project and the plugins (docs/adr/0055,
- * docs/adr/0057): names, arguments, types, and which object each condition picks.
+ * docs/adr/0057, docs/adr/0059, docs/adr/0060): names, arguments, types, functions, and
+ * which object each condition picks.
  * Disabled events are not checked: disabling an event is how to keep a broken one aside.
  */
 import type { EventProvider } from "@fennec-wge/runtime";
@@ -9,6 +10,7 @@ import {
   type EventSheetObject,
   ExpressionChecker,
   type ExpressionScope,
+  FUNCTION_NAMES,
   type Resolutions,
 } from "./check-expressions.ts";
 import type { EventSheetIssue } from "./issues.ts";
@@ -18,6 +20,10 @@ import type {
   ConditionNode,
   EventNode,
   EventSheet,
+  ForEachNode,
+  FunctionDeclarationNode,
+  OrNode,
+  ReturnNode,
   SourcePosition,
 } from "./syntax-tree.ts";
 
@@ -41,22 +47,112 @@ export type ConditionPlan =
 /** The mistakes found, and what the code generator needs to know. */
 export interface NameCheck extends Resolutions {
   readonly issues: readonly EventSheetIssue[];
-  readonly conditions: ReadonlyMap<ConditionNode, ConditionPlan>;
+  readonly conditions: ReadonlyMap<ConditionNode | OrNode, ConditionPlan>;
+  /** The object each `for each` line loops over. */
+  readonly loops: ReadonlyMap<ForEachNode, EventSheetObject>;
+  /** The functions the module defines: shared ones first, then the sheet's own. */
+  readonly functions: readonly FunctionDeclarationNode[];
 }
 
-/** Checks every enabled event, and that no two events share an ID. */
-export function checkNames(sheet: EventSheet, context: EventSheetContext): NameCheck {
+/** What else `checkNames` needs to know (docs/adr/0060). */
+export interface NameCheckOptions {
+  /** The shared functions every scene may call, from `functions.events`, already parsed. */
+  readonly shared?: { readonly path: string; readonly sheet: EventSheet };
+  /** True when the sheet is `functions.events` itself. */
+  readonly isShared?: boolean;
+}
+
+/** Words a function or a parameter cannot be named. */
+const RESERVED = new Set([
+  ...FUNCTION_NAMES,
+  "event",
+  "disabled",
+  "function",
+  "when",
+  "not",
+  "or",
+  "for",
+  "each",
+  "do",
+  "return",
+  "game",
+  "scene",
+  "true",
+  "false",
+]);
+
+/**
+ * Checks every enabled event and function, and that no two events share an ID. Mistakes in
+ * shared functions carry the shared file's path.
+ */
+export function checkNames(
+  sheet: EventSheet,
+  context: EventSheetContext,
+  options: NameCheckOptions = {},
+): NameCheck {
   checkProviders(context.providers);
   const issues: EventSheetIssue[] = [];
+  let path: string | undefined;
   const report = (at: SourcePosition, code: EventSheetIssue["code"], message: string): void => {
-    issues.push({ code, line: at.line, column: at.column, message });
+    issues.push({
+      code,
+      line: at.line,
+      column: at.column,
+      message,
+      ...(path === undefined ? {} : { path }),
+    });
   };
   const checker = new ExpressionChecker(context, report);
-  const conditions = new Map<ConditionNode, ConditionPlan>();
+  const conditions = new Map<ConditionNode | OrNode, ConditionPlan>();
+  const loops = new Map<ForEachNode, EventSheetObject>();
   const ids = new Set<string>();
+  const objectNames = new Set(context.objects.map((object) => object.name));
+  const providerNames = new Set(context.providers.map((provider) => provider.name));
+  const sharedNames = new Set<string>();
   const scope = (subject?: EventSheetObject): ExpressionScope => ({ subject, reads: new Set() });
 
-  const checkCondition = (condition: ConditionNode): void => {
+  const declare = (declaration: FunctionDeclarationNode, fromShared: boolean): void => {
+    const { name } = declaration;
+    const seen = new Set<string>();
+    for (const parameter of declaration.parameters) {
+      if (seen.has(parameter.name)) {
+        report(parameter.at, "invalid-value", `${name} has two parameters named ${parameter.name}`);
+      } else if (RESERVED.has(parameter.name)) {
+        report(
+          parameter.at,
+          "invalid-value",
+          `${parameter.name} is a reserved word: name the parameter otherwise`,
+        );
+      } else if (objectNames.has(parameter.name) || providerNames.has(parameter.name)) {
+        report(
+          parameter.at,
+          "invalid-value",
+          `${parameter.name} is already an object or a built-in: name the parameter otherwise`,
+        );
+      }
+      seen.add(parameter.name);
+    }
+    if (RESERVED.has(name)) {
+      report(
+        declaration.nameAt,
+        "invalid-value",
+        `${name} is a reserved word or a built-in function: name the function otherwise`,
+      );
+    } else if (checker.functions.has(name)) {
+      report(
+        declaration.nameAt,
+        "duplicate-id",
+        !fromShared && sharedNames.has(name)
+          ? `functions.events already has a function named ${name}: name this one otherwise`
+          : `Another function is already named ${name}`,
+      );
+    } else {
+      checker.functions.set(name, declaration);
+      if (fromShared) sharedNames.add(name);
+    }
+  };
+
+  const checkCondition = (condition: ConditionNode | OrNode): void => {
     const { test } = condition;
     if (test.kind === "call" && !checker.hasMember(test, "value")) {
       if (checker.member(test, "condition", scope()) !== undefined) {
@@ -110,6 +206,10 @@ export function checkNames(sheet: EventSheet, context: EventSheetContext): NameC
       checker.member(statement, "action", scope());
       return;
     }
+    if (statement.kind === "function") {
+      checker.statement(statement, scope());
+      return;
+    }
     const { target, operator, value } = statement;
     let subject: EventSheetObject | undefined;
     if (target.kind === "objectVariable") {
@@ -138,12 +238,68 @@ export function checkNames(sheet: EventSheet, context: EventSheetContext): NameC
     }
   };
 
-  const visit = (item: BodyItem, enabled: boolean): void => {
-    if (item.kind === "event") visitEvent(item, enabled);
-    else if (enabled && item.kind === "condition") checkCondition(item);
-    else if (enabled && item.kind === "action") checkAction(item);
+  const checkReturn = (item: ReturnNode, owner: FunctionDeclarationNode): void => {
+    if (item.value === undefined) {
+      if (owner.returns !== undefined) {
+        report(
+          item.at,
+          "invalid-value",
+          `${owner.name} returns a ${owner.returns}: write return and a value`,
+        );
+      }
+      return;
+    }
+    if (owner.returns === undefined) {
+      report(
+        item.value.at,
+        "invalid-value",
+        `${owner.name} returns nothing: write return alone, or give its type, as in function ${owner.name}(…): number`,
+      );
+      return;
+    }
+    const type = checker.typeOf(item.value, scope());
+    if (type !== undefined && type !== owner.returns) {
+      report(
+        item.value.at,
+        "invalid-value",
+        `${owner.name} returns a ${owner.returns}, not a ${type}`,
+      );
+    }
   };
-  const visitEvent = (event: EventNode, enabled: boolean): void => {
+
+  const visit = (
+    item: BodyItem,
+    enabled: boolean,
+    owner: FunctionDeclarationNode | undefined,
+  ): void => {
+    if (item.kind === "event") {
+      visitEvent(item, enabled, owner);
+      return;
+    }
+    if (!enabled) return;
+    switch (item.kind) {
+      case "condition":
+      case "or":
+        checkCondition(item);
+        break;
+      case "action":
+        checkAction(item);
+        break;
+      case "forEach": {
+        const object = checker.object(item.owner, item.at);
+        if (object !== undefined) loops.set(item, object);
+        break;
+      }
+      case "return":
+        if (owner !== undefined) checkReturn(item, owner);
+        break;
+    }
+  };
+  const visitEvent = (
+    event: EventNode,
+    enabled: boolean,
+    owner: FunctionDeclarationNode | undefined,
+  ): void => {
     if (event.id !== undefined) {
       if (ids.has(event.id)) {
         report(
@@ -154,10 +310,54 @@ export function checkNames(sheet: EventSheet, context: EventSheetContext): NameC
       }
       ids.add(event.id);
     }
-    for (const child of event.body) visit(child, enabled && !event.disabled);
+    for (const child of event.body) visit(child, enabled && !event.disabled, owner);
   };
-  for (const item of sheet.items) visit(item, true);
-  return { issues, conditions, ...checker.resolutions };
+  const visitFunction = (declaration: FunctionDeclarationNode): void => {
+    checker.parameters = new Map(
+      declaration.parameters.map((parameter) => [parameter.name, parameter]),
+    );
+    for (const child of declaration.body) visit(child, true, declaration);
+    checker.parameters = undefined;
+  };
+  const visitSheet = (items: EventSheet["items"], shared: boolean): void => {
+    checker.shared = shared;
+    for (const item of items) {
+      if (item.kind === "functionDeclaration") visitFunction(item);
+      else if (item.kind === "event" && shared) {
+        report(
+          { line: item.line, column: 1 },
+          "event-syntax",
+          "functions.events holds functions only: move this event to a scene's event sheet",
+        );
+      } else if (item.kind === "event") visitEvent(item, true, undefined);
+    }
+    checker.shared = false;
+  };
+
+  const { shared } = options;
+  path = shared?.path;
+  for (const item of shared?.sheet.items ?? []) {
+    if (item.kind === "functionDeclaration") declare(item, true);
+  }
+  path = undefined;
+  for (const item of sheet.items) {
+    if (item.kind === "functionDeclaration") declare(item, options.isShared === true);
+  }
+  if (shared !== undefined) {
+    path = shared.path;
+    visitSheet(shared.sheet.items, true);
+    path = undefined;
+    // Event IDs are unique per file.
+    ids.clear();
+  }
+  visitSheet(sheet.items, options.isShared === true);
+  return {
+    issues,
+    conditions,
+    loops,
+    functions: [...checker.functions.values()],
+    ...checker.resolutions,
+  };
 }
 
 /** The same rules as the runtime's: a plugin mistake, not a mistake of the sheet. */

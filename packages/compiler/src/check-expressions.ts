@@ -1,6 +1,7 @@
 /**
  * Finds the type of each expression of an event sheet, and what its names refer to
- * (docs/adr/0057): variables, plugin values, objects and built-in functions. Mistakes are
+ * (docs/adr/0057, docs/adr/0060): variables, plugin values, objects, parameters, built-in
+ * functions and event functions. Mistakes are
  * reported with their line and column; an expression with a mistake has no type.
  */
 import type {
@@ -15,9 +16,12 @@ import type { EventSheetIssue } from "./issues.ts";
 import type {
   CallNode,
   ExpressionNode,
+  FunctionDeclarationNode,
+  FunctionNode,
   LiteralNode,
   ObjectNameNode,
   ObjectVariableNode,
+  ParameterNode,
   SourcePosition,
 } from "./syntax-tree.ts";
 
@@ -56,6 +60,10 @@ export interface Resolutions {
   readonly objects: Map<ObjectVariableNode | ObjectNameNode | LiteralNode, EventSheetObject>;
   /** The type of each variable and plugin value read, and of each assigned variable. */
   readonly types: Map<ExpressionNode, ValueType>;
+  /** The parameter each bare name inside a function refers to. */
+  readonly parameters: Map<ObjectNameNode, ParameterNode>;
+  /** The event function each call refers to. */
+  readonly functionCalls: Map<FunctionNode, FunctionDeclarationNode>;
 }
 
 /** Where an expression is computed: the instance an action or a condition is on. */
@@ -86,7 +94,19 @@ export const FUNCTION_NAMES: readonly string[] = Object.keys(FUNCTIONS);
 
 /** Checks expressions and calls against the project and the plugins. */
 export class ExpressionChecker {
-  readonly resolutions: Resolutions = { calls: new Map(), objects: new Map(), types: new Map() };
+  readonly resolutions: Resolutions = {
+    calls: new Map(),
+    objects: new Map(),
+    types: new Map(),
+    parameters: new Map(),
+    functionCalls: new Map(),
+  };
+  /** The event functions the sheet may call, by name (docs/adr/0060). */
+  readonly functions = new Map<string, FunctionDeclarationNode>();
+  /** The parameters of the function being checked, by name, if any. */
+  parameters: ReadonlyMap<string, ParameterNode> | undefined;
+  /** True while shared functions are checked: they cannot read scene variables. */
+  shared = false;
   private readonly context: EventSheetContext;
   private readonly types: Map<string, ObjectType>;
   private readonly objects: Map<string, EventSheetObject>;
@@ -151,6 +171,14 @@ export class ExpressionChecker {
       case "group":
         return this.typeOf(node.expression, scope);
       case "scopeVariable": {
+        if (node.scope === "scene" && this.shared) {
+          this.report(
+            node.at,
+            "event-reference",
+            "A function of functions.events cannot read scene variables, which differ from scene to scene: give the value as a parameter",
+          );
+          return undefined;
+        }
         const variables =
           node.scope === "game" ? this.context.gameVariables : this.context.sceneVariables;
         const where = node.scope === "game" ? "The game" : "The scene";
@@ -181,13 +209,20 @@ export class ExpressionChecker {
         }
         return type;
       }
-      case "objectName":
+      case "objectName": {
+        const parameter = node.quoted ? undefined : this.parameters?.get(node.owner);
+        if (parameter !== undefined) {
+          this.resolutions.parameters.set(node, parameter);
+          this.resolutions.types.set(node, parameter.type);
+          return parameter.type;
+        }
         this.report(
           node.at,
           "event-reference",
           `${node.owner} alone is an object: write ${node.owner}.name for one of its variables, or ${node.owner}.name() for a value`,
         );
         return undefined;
+      }
       case "call": {
         const info = this.member(node, "value", scope);
         if (info === undefined) return undefined;
@@ -195,8 +230,18 @@ export class ExpressionChecker {
         this.resolutions.types.set(node, returns);
         return returns;
       }
-      case "function":
-        return this.function(node, scope);
+      case "function": {
+        const type = this.function(node, scope);
+        if (type === "nothing") {
+          this.report(
+            node.at,
+            "invalid-value",
+            `${node.name} returns nothing: call it as an action, do ${node.name}(…)`,
+          );
+          return undefined;
+        }
+        return type;
+      }
       case "negation": {
         const type = this.typeOf(node.operand, scope);
         if (type === undefined) return undefined;
@@ -277,18 +322,34 @@ export class ExpressionChecker {
     return undefined;
   }
 
-  private function(
-    node: Extract<ExpressionNode, { kind: "function" }>,
-    scope: ExpressionScope,
-  ): ValueType | undefined {
-    const definition = Object.hasOwn(FUNCTIONS, node.name) ? FUNCTIONS[node.name] : undefined;
-    if (definition === undefined) {
+  /** Checks the call of an event function written as an action. */
+  statement(node: FunctionNode, scope: ExpressionScope): void {
+    if (Object.hasOwn(FUNCTIONS, node.name)) {
       this.report(
         node.at,
         "event-reference",
-        `There is no function named "${node.name}". Functions: ${FUNCTION_NAMES.join(", ")}`,
+        `${node.name}() gives a value and does nothing on its own: use it in an expression`,
       );
-      return undefined;
+      return;
+    }
+    this.function(node, scope);
+  }
+
+  /** The type a function call gives, `"nothing"` for an event function with no result. */
+  private function(node: FunctionNode, scope: ExpressionScope): ValueType | "nothing" | undefined {
+    const definition = Object.hasOwn(FUNCTIONS, node.name) ? FUNCTIONS[node.name] : undefined;
+    if (definition === undefined) {
+      const declaration = this.functions.get(node.name);
+      if (declaration === undefined) {
+        const own = [...this.functions.keys()];
+        this.report(
+          node.at,
+          "event-reference",
+          `There is no function named "${node.name}". Built-in functions: ${FUNCTION_NAMES.join(", ")}${own.length === 0 ? "" : `; event functions: ${own.join(", ")}`}`,
+        );
+        return undefined;
+      }
+      return this.eventFunction(node, declaration, scope);
     }
     const count = definition.parameters === "any" ? 1 : definition.parameters.length;
     if (node.arguments.length !== count) {
@@ -314,6 +375,40 @@ export class ExpressionChecker {
       }
     });
     return ok ? definition.returns : undefined;
+  }
+
+  private eventFunction(
+    node: FunctionNode,
+    declaration: FunctionDeclarationNode,
+    scope: ExpressionScope,
+  ): ValueType | "nothing" | undefined {
+    const { parameters } = declaration;
+    if (node.arguments.length !== parameters.length) {
+      const names = parameters.map((parameter) => parameter.name).join(", ");
+      this.report(
+        node.at,
+        "invalid-value",
+        `${node.name} takes ${parameters.length === 0 ? "no value" : `${parameters.length} value${parameters.length === 1 ? "" : "s"} (${names})`}, not ${node.arguments.length}`,
+      );
+      return undefined;
+    }
+    let ok = true;
+    node.arguments.forEach((argument, index) => {
+      const parameter = parameters[index] as ParameterNode;
+      const type = this.typeOf(argument, scope);
+      if (type === undefined) ok = false;
+      else if (type !== parameter.type) {
+        this.report(
+          argument.at,
+          "invalid-value",
+          `The value for ${parameter.name} must be a ${parameter.type}, not a ${type}`,
+        );
+        ok = false;
+      }
+    });
+    if (!ok) return undefined;
+    this.resolutions.functionCalls.set(node, declaration);
+    return declaration.returns ?? "nothing";
   }
 
   /** Checks the number and types of a call's arguments; returns false after a mistake. */

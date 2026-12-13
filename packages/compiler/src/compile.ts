@@ -1,24 +1,34 @@
 /**
  * The compiler's entry points: compile an event sheet to a module, and check one for
- * `fennec check` and `fennec format` (docs/adr/0052 to 0057).
+ * `fennec check` and `fennec format` (docs/adr/0052 to 0060).
  */
 import {
   createProblem,
   type EventsCheck,
   type EventsCheckResult,
   type Problem,
+  SHARED_FUNCTIONS_PATH,
 } from "@fennec-wge/format";
 import type { EventProvider, ObjectType } from "@fennec-wge/runtime";
-import { checkNames, type EventSheetContext } from "./check-names.ts";
+import { checkNames, type EventSheetContext, type NameCheckOptions } from "./check-names.ts";
 import { addEventIds, formatEventSheet } from "./format-sheet.ts";
 import { generateModule } from "./generate.ts";
 import type { EventSheetIssue } from "./issues.ts";
 import { parseEventSheet } from "./parse.ts";
 
+/** The text of the project's shared functions (docs/adr/0060). */
+export interface SharedFunctions {
+  /** Its path in the project: `functions.events`. */
+  readonly path: string;
+  readonly text: string;
+}
+
 /** What `compileEventSheet` needs: the context, and the sheet's path in the project. */
 export interface CompileOptions extends EventSheetContext {
   /** Path of the sheet in the project, such as `scenes/desert/desert.events`. */
   readonly path: string;
+  /** The project's shared functions, which the sheet may call. */
+  readonly functions?: SharedFunctions;
 }
 
 /** The module's code, or the mistakes that prevent it. */
@@ -29,11 +39,16 @@ export interface CompileResult {
   readonly issues: readonly EventSheetIssue[];
 }
 
-/** Compiles an event sheet to a TypeScript module that exports `createEventSystem`. */
+/**
+ * Compiles an event sheet to a TypeScript module that exports `createEventSystem`, with the
+ * shared functions it may call. Mistakes in the shared functions carry their path.
+ */
 export function compileEventSheet(text: string, options: CompileOptions): CompileResult {
+  const shared = parseShared(options.functions);
+  if ("issues" in shared) return { code: undefined, issues: shared.issues };
   const parsed = parseEventSheet(text);
   if (parsed.issues.length > 0) return { code: undefined, issues: parsed.issues };
-  const names = checkNames(parsed.sheet, options);
+  const names = checkNames(parsed.sheet, options, shared);
   if (names.issues.length > 0) return { code: undefined, issues: sortIssues(names.issues) };
   return { code: generateModule(parsed.sheet, names, options.path), issues: [] };
 }
@@ -48,15 +63,36 @@ export interface EventSheetCheck {
   readonly formatted: string | undefined;
 }
 
-/** Checks an event sheet. `newId` gives the IDs of events that have none. */
+/** What else `checkEventSheet` needs to know (docs/adr/0060). */
+export interface CheckOptions {
+  /** The project's shared functions, which the sheet may call. */
+  readonly functions?: SharedFunctions;
+  /** True when the text is `functions.events` itself. */
+  readonly isShared?: boolean;
+}
+
+/**
+ * Checks an event sheet. `newId` gives the IDs of events that have none. Mistakes in the
+ * shared functions carry their path.
+ */
 export function checkEventSheet(
   text: string,
   context: EventSheetContext,
   newId?: () => string,
+  options: CheckOptions = {},
 ): EventSheetCheck {
   const parsed = parseEventSheet(text);
   if (parsed.issues.length > 0) return { issues: parsed.issues, formatted: undefined };
-  const names = checkNames(parsed.sheet, context);
+  // Syntax mistakes in the shared functions are reported when they are checked themselves;
+  // the functions read without mistakes still resolve, so calls to them are not mistakes.
+  const { functions } = options;
+  const nameOptions: NameCheckOptions = {
+    ...(functions === undefined
+      ? {}
+      : { shared: { path: functions.path, sheet: parseEventSheet(functions.text).sheet } }),
+    isShared: options.isShared === true,
+  };
+  const names = checkNames(parsed.sheet, context, nameOptions);
   return {
     issues: sortIssues(names.issues),
     formatted: formatEventSheet(addEventIds(parsed.sheet, newId)),
@@ -70,26 +106,47 @@ export interface EventPlugins {
 }
 
 /**
- * The check `loadProject` runs on each event sheet (its `checkEvents` option): the issues
- * become problems of the project, and the canonical text is what `fennec format` writes.
+ * The check `loadProject` runs on each event sheet, and on `functions.events` (its
+ * `checkEvents` option): the issues become problems of the project, and the canonical text
+ * is what `fennec format` writes. Mistakes in shared functions are reported once, with
+ * `functions.events`, not with every scene.
  */
 export function createEventsCheck(plugins: EventPlugins, newId?: () => string): EventsCheck {
   return (file, text, project, scene): EventsCheckResult => {
-    const { issues, formatted } = checkEventSheet(
+    const functions =
+      scene === undefined || project.functions === undefined
+        ? undefined
+        : { path: SHARED_FUNCTIONS_PATH, text: project.functions };
+    const checked = checkEventSheet(
       text,
       {
         ...plugins,
         objects: project.objects,
         gameVariables: project.manifest.variables,
-        sceneVariables: scene.definition.variables,
+        ...(scene === undefined ? {} : { sceneVariables: scene.definition.variables }),
       },
       newId,
+      { ...(functions === undefined ? {} : { functions }), isShared: scene === undefined },
     );
+    const { formatted } = checked;
+    const issues = checked.issues.filter((issue) => issue.path === undefined);
     const problems: Problem[] = issues.map((issue) =>
       createProblem(issue.code, { file, line: issue.line, column: issue.column }, issue.message),
     );
     return formatted === undefined ? { problems } : { problems, formatted };
   };
+}
+
+/** The shared functions, parsed, or the syntax mistakes they have, with their path. */
+function parseShared(
+  functions: SharedFunctions | undefined,
+): NameCheckOptions | { readonly issues: readonly EventSheetIssue[] } {
+  if (functions === undefined) return {};
+  const parsed = parseEventSheet(functions.text);
+  if (parsed.issues.length > 0) {
+    return { issues: parsed.issues.map((issue) => ({ ...issue, path: functions.path })) };
+  }
+  return { shared: { path: functions.path, sheet: parsed.sheet } };
 }
 
 function sortIssues(issues: readonly EventSheetIssue[]): EventSheetIssue[] {

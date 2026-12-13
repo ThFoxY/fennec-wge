@@ -1,19 +1,26 @@
 /**
- * Generates the TypeScript module of an event sheet (docs/adr/0053, docs/adr/0057). The
+ * Generates the TypeScript module of an event sheet (docs/adr/0053, docs/adr/0057,
+ * docs/adr/0059, docs/adr/0060). The
  * code is meant to be read and stepped through in a debugger: one block per event, one
  * `if` for its conditions, one statement per action, and a comment with the event's line
  * in the sheet. It imports types only, so stripping them leaves plain JavaScript with no
  * import.
  */
+import { SHARED_FUNCTIONS_PATH } from "@fennec-wge/format";
 import type { ValueType } from "@fennec-wge/runtime";
 import type { EventSheetObject, NameCheck } from "./check-names.ts";
 import type {
   ActionNode,
+  BodyItem,
   CallNode,
   ConditionNode,
   EventNode,
   EventSheet,
   ExpressionNode,
+  FunctionDeclarationNode,
+  FunctionNode,
+  OrNode,
+  ParameterNode,
 } from "./syntax-tree.ts";
 
 /** Where an expression is written: its picking, and the instance it is on, if any. */
@@ -65,7 +72,18 @@ export function generateModule(sheet: EventSheet, check: NameCheck, source: stri
   const objectConstants = new Map<string, string>();
   const handles = new Map<string, string>();
   const helpers = new Set<keyof typeof HELPERS>();
-  const scopes = new Set<"game" | "scene">();
+  /** The scopes whose variables the code being written reads: per function, or `run`. */
+  let scopes = new Set<"game" | "scene">();
+  /** The depth a call passes: 1 from `run`, one more from inside a function. */
+  let depthArgument = "1";
+  const functionNames = new Map<FunctionDeclarationNode, string>();
+  const parameterNames = new Map<ParameterNode, string>();
+  for (const declaration of check.functions) {
+    functionNames.set(declaration, names.claim(`fn${capitalize(declaration.name)}`));
+    for (const parameter of declaration.parameters) {
+      parameterNames.set(parameter, names.claim(`${parameter.name}Arg`));
+    }
+  }
 
   const objectConstant = (object: EventSheetObject): string => {
     let constant = objectConstants.get(object.id);
@@ -117,8 +135,11 @@ export function generateModule(sheet: EventSheet, check: NameCheck, source: stri
         if (check.objects.has(node))
           return `${place.pick}.instances(${objectConstant(objectOf(node))})`;
         return typeof node.value === "string" ? jsString(node.value) : String(node.value);
-      case "objectName":
+      case "objectName": {
+        const parameter = check.parameters.get(node);
+        if (parameter !== undefined) return parameterNames.get(parameter) as string;
         return `${place.pick}.instances(${objectConstant(objectOf(node))})`;
+      }
       case "group":
         return `(${expression(node.expression, place)})`;
       case "scopeVariable": {
@@ -147,6 +168,8 @@ export function generateModule(sheet: EventSheet, check: NameCheck, source: stri
         return `(${place.pick}.valueOf(${objectConstant(resolved.object)}, ${name}, ${args}, ${fallback(type)}) as ${type})`;
       }
       case "function": {
+        const declaration = check.functionCalls.get(node);
+        if (declaration !== undefined) return functionCall(node, declaration, place);
         const args = node.arguments.map((argument) => expression(argument, place));
         if (node.name === "str") return `String(${args[0]})`;
         if (node.name === "random") {
@@ -169,13 +192,26 @@ export function generateModule(sheet: EventSheet, check: NameCheck, source: stri
       }
     }
   };
+  /** A call of an event function: for one instance when written on one. */
+  const functionCall = (
+    node: FunctionNode,
+    declaration: FunctionDeclarationNode,
+    place: Place,
+  ): string => {
+    const caller =
+      place.subject === undefined
+        ? place.pick
+        : `${place.pick}.only(${objectConstant(place.subject)}, entity)`;
+    const args = node.arguments.map((argument) => expression(argument, place));
+    return `${functionNames.get(declaration)}(${["game", caller, depthArgument, ...args].join(", ")})`;
+  };
   const argumentList = (call: CallNode, place: Place): string =>
     `[${call.arguments.map((argument) => expression(argument, place)).join(", ")}]`;
   /** Literal arguments only: the list is the same for every instance. */
   const isConstant = (call: CallNode): boolean =>
     call.arguments.every((argument) => argument.kind === "literal" && !check.objects.has(argument));
 
-  const condition = (item: ConditionNode, pick: string): string => {
+  const condition = (item: ConditionNode | OrNode, pick: string): string => {
     const not = item.negated ? "!" : "";
     const plan = check.conditions.get(item);
     if (plan === undefined) throw new Error(`The condition at line ${item.line} was not checked`);
@@ -207,6 +243,11 @@ export function generateModule(sheet: EventSheet, check: NameCheck, source: stri
 
   const action = (item: ActionNode, pick: string): string[] => {
     const { statement } = item;
+    if (statement.kind === "function") {
+      const declaration = check.functionCalls.get(statement);
+      if (declaration === undefined) throw new Error("A function call was not checked");
+      return [`${functionCall(statement, declaration, { pick, subject: undefined })};`];
+    }
     if (statement.kind === "call") {
       const resolved = resolve(statement);
       const name = handle(statement, "Action");
@@ -246,8 +287,83 @@ export function generateModule(sheet: EventSheet, check: NameCheck, source: stri
     ];
   };
 
-  const body: string[] = [];
-  const emitEvent = (event: EventNode, depth: number, indentation: string): void => {
+  /**
+   * Writes the body of an event or a function into `out`: its picking, made from `parent`,
+   * its conditions as one `if`, its actions, then its sub-events. A `for each` line makes
+   * a loop with one picking per instance.
+   */
+  const emitBody = (
+    out: string[],
+    items: readonly BodyItem[],
+    depth: number,
+    indentation: string,
+    parent: string,
+    owner: FunctionDeclarationNode | undefined,
+  ): void => {
+    const pick = `pick${depth}`;
+    const inner = `${indentation}  `;
+    const loop = items.find((item) => item.kind === "forEach");
+    if (loop?.kind === "forEach") {
+      const object = check.loops.get(loop);
+      if (object === undefined)
+        throw new Error(`The for each at line ${loop.line} was not checked`);
+      out.push(
+        `${indentation}for (const ${pick} of ${parent}.eachInstance(${objectConstant(object)})) {`,
+      );
+    } else {
+      out.push(`${indentation}{`);
+      out.push(`${inner}const ${pick} = ${parent}.child();`);
+    }
+    const tests: string[] = [];
+    const lines: string[] = [];
+    const children: EventNode[] = [];
+    const tested = items.filter((item) => item.kind === "condition" || item.kind === "or");
+    for (let index = 0; index < tested.length; index++) {
+      const first = tested[index] as ConditionNode;
+      const branches: (ConditionNode | OrNode)[] = [first];
+      while (tested[index + 1]?.kind === "or") branches.push(tested[++index] as OrNode);
+      tests.push(
+        branches.length === 1
+          ? condition(first, pick)
+          : `${pick}.any([\n${branches
+              .map((branch) => `${inner}    (branch) => ${condition(branch, "branch")},`)
+              .join("\n")}\n${inner}  ])`,
+      );
+    }
+    for (const item of items) {
+      if (item.kind === "action") lines.push(...action(item, pick));
+      else if (item.kind === "return") {
+        lines.push(
+          item.value === undefined
+            ? owner?.returns === undefined
+              ? "return;"
+              : `return ${fallback(owner.returns)};`
+            : `return ${expression(item.value, { pick, subject: undefined })};`,
+        );
+      } else if (item.kind === "event") children.push(item);
+    }
+    let actionsIndentation = inner;
+    if (tests.length > 0) {
+      out.push(
+        tests.length === 1
+          ? `${inner}if (${tests[0]}) {`
+          : `${inner}if (\n${tests.map((test) => `${inner}  ${test}`).join(" &&\n")}\n${inner}) {`,
+      );
+      actionsIndentation = `${inner}  `;
+    }
+    for (const line of lines) out.push(actionsIndentation + line);
+    for (const child of children) emitEvent(out, child, depth + 1, actionsIndentation, pick, owner);
+    if (tests.length > 0) out.push(`${inner}}`);
+    out.push(`${indentation}}`);
+  };
+  const emitEvent = (
+    out: string[],
+    event: EventNode,
+    depth: number,
+    indentation: string,
+    parent: string,
+    owner: FunctionDeclarationNode | undefined,
+  ): void => {
     const header = [
       ...(event.disabled ? ["disabled"] : []),
       "event",
@@ -255,59 +371,70 @@ export function generateModule(sheet: EventSheet, check: NameCheck, source: stri
       ...(event.name === undefined ? [] : [jsString(event.name)]),
     ].join(" ");
     if (event.disabled) {
-      body.push(`${indentation}// Line ${event.line}: ${header}: it does not run.`);
+      out.push(`${indentation}// Line ${event.line}: ${header}: it does not run.`);
       return;
     }
-    const pick = `pick${depth}`;
-    const parent = depth === 1 ? "tick" : `pick${depth - 1}`;
-    body.push(`${indentation}// Line ${event.line}: ${header}`);
-    body.push(`${indentation}{`);
-    const inner = `${indentation}  `;
-    body.push(`${inner}const ${pick} = ${parent}.child();`);
-    const tests: string[] = [];
-    const lines: string[] = [];
-    const children: EventNode[] = [];
-    for (const item of event.body) {
-      if (item.kind === "condition") tests.push(condition(item, pick));
-      else if (item.kind === "action") lines.push(...action(item, pick));
-      else if (item.kind === "event") children.push(item);
-    }
-    let actionsIndentation = inner;
-    if (tests.length > 0) {
-      body.push(
-        tests.length === 1
-          ? `${inner}if (${tests[0]}) {`
-          : `${inner}if (\n${tests.map((test) => `${inner}  ${test}`).join(" &&\n")}\n${inner}) {`,
-      );
-      actionsIndentation = `${inner}  `;
-    }
-    for (const line of lines) body.push(actionsIndentation + line);
-    for (const child of children) emitEvent(child, depth + 1, actionsIndentation);
-    if (tests.length > 0) body.push(`${inner}}`);
-    body.push(`${indentation}}`);
+    out.push(`${indentation}// Line ${event.line}: ${header}`);
+    emitBody(out, event.body, depth, indentation, parent, owner);
   };
 
-  const indentation = "      ";
-  for (const item of sheet.items) {
-    if (item.kind === "event") emitEvent(item, 1, indentation);
-  }
-  const runs = body.some((line) => line.trimStart().startsWith("{"));
-  const variables = [
-    ...(scopes.has("game") ? [`      const ${gameVariables} = library.gameVariables(game);`] : []),
+  const variableLines = (indentation: string): string[] => [
+    ...(scopes.has("game")
+      ? [`${indentation}const ${gameVariables} = library.gameVariables(game);`]
+      : []),
     ...(scopes.has("scene")
-      ? [`      const ${sceneVariables} = library.sceneVariables(game);`]
+      ? [`${indentation}const ${sceneVariables} = library.sceneVariables(game);`]
       : []),
   ];
+
+  const functionLines: string[] = [];
+  for (const declaration of check.functions) {
+    scopes = new Set();
+    depthArgument = "depth + 1";
+    const lines: string[] = [];
+    emitBody(lines, declaration.body, 1, "    ", "caller", declaration);
+    if (declaration.returns !== undefined)
+      lines.push(`    return ${fallback(declaration.returns)};`);
+    const parameters = declaration.parameters.map(
+      (parameter) => `${parameterNames.get(parameter)}: ${parameter.type}`,
+    );
+    const signature = declaration.parameters
+      .map((parameter) => `${parameter.name}: ${parameter.type}`)
+      .join(", ");
+    functionLines.push(
+      `// ${sheet.items.includes(declaration) ? "Line" : `${SHARED_FUNCTIONS_PATH}, line`} ${declaration.line}: function ${declaration.name}(${signature})${declaration.returns === undefined ? "" : `: ${declaration.returns}`}`,
+      `const ${functionNames.get(declaration)} = (${["game: Game", "caller: Picking", "depth: number", ...parameters].join(", ")}): ${declaration.returns ?? "void"} => {`,
+      `  library.checkDepth(depth, ${jsString(declaration.name)});`,
+      ...variableLines("  "),
+      ...lines.map((line) => line.slice(2)),
+      "};",
+    );
+  }
+
+  scopes = new Set();
+  depthArgument = "1";
+  const body: string[] = [];
+  const indentation = "      ";
+  for (const item of sheet.items) {
+    if (item.kind === "event") emitEvent(body, item, 1, indentation, "tick", undefined);
+  }
+  const runs = body.some((line) => !line.trimStart().startsWith("//"));
   const run = runs
     ? [
         "    run(game) {",
         "      const tick = library.startTick(game);",
-        ...variables,
+        ...variableLines("      "),
         ...body,
         "    },",
       ]
     : ["    run() {", ...body, "    },"];
-  const types = ["EventLibrary", ...(helpers.has("randomBelow") ? ["Game"] : []), "System"];
+  const hasFunctions = check.functions.length > 0;
+  const types = [
+    "EventLibrary",
+    ...(helpers.has("randomBelow") || hasFunctions ? ["Game"] : []),
+    ...(hasFunctions ? ["Picking"] : []),
+    "System",
+  ];
   const helperLines = (Object.keys(HELPERS) as (keyof typeof HELPERS)[])
     .filter((name) => helpers.has(name))
     .flatMap((name) => [...HELPERS[name], ""]);
@@ -323,6 +450,7 @@ export function generateModule(sheet: EventSheet, check: NameCheck, source: stri
     "/** Creates the system that runs the event sheet once per tick, top to bottom. */",
     "export function createEventSystem(library: EventLibrary): System {",
     ...declarations.map((line) => `  ${line}`),
+    ...functionLines.map((line) => `  ${line}`),
     "  return {",
     '    name: "fennec.events",',
     ...run,

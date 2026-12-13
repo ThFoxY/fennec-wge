@@ -285,7 +285,7 @@ describe("checking expressions", () => {
     ['  do scene.score = -"a"', "2:20 - works on a number, not on a string"],
     [
       "  do scene.score = sqrt(4)",
-      '2:20 There is no function named "sqrt". Functions: str, floor, round, abs, min, max, random',
+      '2:20 There is no function named "sqrt". Built-in functions: str, floor, round, abs, min, max, random',
     ],
     ["  do scene.score = min(4)", "2:20 min takes 2 values, not 1"],
     ['  do scene.score = floor("4")', "2:26 floor takes a number, not a string"],

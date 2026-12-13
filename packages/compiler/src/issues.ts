@@ -17,4 +17,6 @@ export interface EventSheetIssue {
   readonly column: number;
   /** What is wrong and how to fix it, as one sentence with no final period. */
   readonly message: string;
+  /** The file it is in, when not the sheet checked: `functions.events` for shared functions. */
+  readonly path?: string;
 }

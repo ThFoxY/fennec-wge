@@ -119,7 +119,12 @@ describe("parseEventSheet", () => {
   it.each([
     ["event\n\tdo A.b()", ["2:1 Indent with spaces, not tabs: two per level"]],
     ["event\n do A.b()", ["2:1 Indent with two spaces per level: this line has 1"]],
-    ["evnt", ["1:1 A line starts with event, when, do or #. Check the spelling of the first word"]],
+    [
+      "evnt",
+      [
+        "1:1 A line starts with event, function, when, or, for, do, return or #. Check the spelling of the first word",
+      ],
+    ],
     [
       "do A.b()",
       ["1:1 An action belongs to an event: indent it by two spaces under its event line"],
@@ -151,14 +156,16 @@ describe("parseEventSheet", () => {
     ["event\n  when", ["2:7 Put a space after when"]],
     [
       "event\n  whenA.b()",
-      ["2:3 A line starts with event, when, do or #. Check the spelling of the first word"],
+      [
+        "2:3 A line starts with event, function, when, or, for, do, return or #. Check the spelling of the first word",
+      ],
     ],
     ["event\n  do(A.b()", ["2:5 Put a space after do"]],
     ["event\n  when\tA.b(1)", []],
     [
       "event\n  do 3.b()",
       [
-        "2:6 An action is a call, such as Fennec.moveBy(2, 0), or a change of a variable, such as scene.score += 1",
+        "2:6 An action is a call, such as Fennec.moveBy(2, 0) or addScore(10), or a change of a variable, such as scene.score += 1",
       ],
     ],
     ["event\n  do A b()", ["2:7 Expected a dot after A, then an action or a variable: A.name()"]],
