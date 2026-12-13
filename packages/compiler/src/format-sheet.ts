@@ -5,10 +5,22 @@
  * gives the same bytes, and formatting formatted text changes nothing.
  */
 import { createId } from "@fennec-wge/format";
-import type { BodyItem, CallNode, EventNode, EventSheet } from "./syntax-tree.ts";
+import type {
+  BodyItem,
+  CallNode,
+  ComparisonNode,
+  EventNode,
+  EventSheet,
+  ExpressionNode,
+} from "./syntax-tree.ts";
 
 /** An owner written without quotes: a word of letters, digits and `_`. */
 const BARE_OWNER = /^[\p{L}_][\p{L}\p{N}_]*$/u;
+/** Words that mean something else when written bare before a dot or alone. */
+const RESERVED_OWNERS = new Set(["game", "scene"]);
+const RESERVED_NAMES = new Set(["game", "scene", "true", "false"]);
+/** Matches the name of a variable. */
+const VARIABLE = /^\p{L}[\p{L}\p{N}_]*$/u;
 
 /** Matches the ID of an event (docs/adr/0037). */
 const EVENT_ID = /^[0-9a-z]{12}$/;
@@ -33,10 +45,16 @@ export function formatEventSheet(sheet: EventSheet): string {
         lines.push(`${indentation}#${item.text === "" ? "" : ` ${item.text}`}`);
         break;
       case "condition":
-        lines.push(`${indentation}when ${item.negated ? "not " : ""}${formatCall(item.call)}`);
+        lines.push(`${indentation}when ${item.negated ? "not " : ""}${formatTest(item.test)}`);
         break;
       case "action":
-        lines.push(`${indentation}do ${formatCall(item.call)}`);
+        lines.push(
+          `${indentation}do ${
+            item.statement.kind === "call"
+              ? formatCall(item.statement)
+              : `${formatExpression(item.statement.target)} ${item.statement.operator} ${formatExpression(item.statement.value)}`
+          }`,
+        );
         break;
       case "event":
         lines.push(indentation + formatHeader(item));
@@ -62,17 +80,61 @@ function formatHeader(event: EventNode): string {
   ].join(" ");
 }
 
+function formatTest(test: ExpressionNode | ComparisonNode): string {
+  return test.kind === "comparison"
+    ? `${formatExpression(test.left)} ${test.operator} ${formatExpression(test.right)}`
+    : formatExpression(test);
+}
+
 function formatCall(call: CallNode): string {
   if (!MEMBER.test(call.member)) {
     throw new TypeError(
-      `A condition or an action has a camelCase name, not ${JSON.stringify(call.member)}`,
+      `A condition, an action or a value has a camelCase name, not ${JSON.stringify(call.member)}`,
     );
   }
-  const owner = BARE_OWNER.test(call.owner) ? call.owner : JSON.stringify(call.owner);
-  const args = call.arguments.map(({ value }) =>
-    typeof value === "string" ? JSON.stringify(value) : String(value),
-  );
-  return `${owner}.${call.member}(${args.join(", ")})`;
+  return `${formatOwner(call.owner)}.${call.member}(${formatArguments(call.arguments)})`;
+}
+
+/** Writes an expression: one space around binary operators, none inside parentheses. */
+function formatExpression(node: ExpressionNode): string {
+  switch (node.kind) {
+    case "literal":
+      return typeof node.value === "string" ? JSON.stringify(node.value) : String(node.value);
+    case "call":
+      return formatCall(node);
+    case "scopeVariable":
+      return `${node.scope}.${variableName(node.name)}`;
+    case "objectVariable":
+      return `${formatOwner(node.owner)}.${variableName(node.name)}`;
+    case "objectName":
+      return BARE_OWNER.test(node.owner) && !RESERVED_NAMES.has(node.owner)
+        ? node.owner
+        : JSON.stringify(node.owner);
+    case "function":
+      return `${node.name}(${formatArguments(node.arguments)})`;
+    case "negation":
+      return `-${formatExpression(node.operand)}`;
+    case "binary":
+      return `${formatExpression(node.left)} ${node.operator} ${formatExpression(node.right)}`;
+    case "group":
+      return `(${formatExpression(node.expression)})`;
+  }
+}
+
+function formatArguments(args: readonly ExpressionNode[]): string {
+  return args.map(formatExpression).join(", ");
+}
+
+/** An owner in quotes when it is not a plain word, or when it would read as a scope. */
+function formatOwner(owner: string): string {
+  return BARE_OWNER.test(owner) && !RESERVED_OWNERS.has(owner) ? owner : JSON.stringify(owner);
+}
+
+function variableName(name: string): string {
+  if (!VARIABLE.test(name)) {
+    throw new TypeError(`A variable's name starts with a letter, not ${JSON.stringify(name)}`);
+  }
+  return name;
 }
 
 /**

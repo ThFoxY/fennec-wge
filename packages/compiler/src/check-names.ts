@@ -1,114 +1,147 @@
 /**
- * Checks the names and arguments of an event sheet against the project's objects and the
- * plugins' conditions and actions (docs/adr/0055), and finds what each call refers to.
+ * Checks an event sheet against the project and the plugins (docs/adr/0055,
+ * docs/adr/0057): names, arguments, types, and which object each condition picks.
  * Disabled events are not checked: disabling an event is how to keep a broken one aside.
  */
-import type { EventMemberInfo, EventProvider, ObjectType } from "@fennec-wge/runtime";
+import type { EventProvider } from "@fennec-wge/runtime";
+import {
+  type EventSheetContext,
+  type EventSheetObject,
+  ExpressionChecker,
+  type ExpressionScope,
+  type Resolutions,
+} from "./check-expressions.ts";
 import type { EventSheetIssue } from "./issues.ts";
-import type { BodyItem, CallNode, EventNode, EventSheet, SourcePosition } from "./syntax-tree.ts";
+import type {
+  ActionNode,
+  BodyItem,
+  ConditionNode,
+  EventNode,
+  EventSheet,
+  SourcePosition,
+} from "./syntax-tree.ts";
 
-/** An object of the project, as event sheets name it. */
-export interface EventSheetObject {
-  readonly id: string;
-  readonly name: string;
-  readonly type: string;
-}
+export type {
+  EventSheetContext,
+  EventSheetObject,
+  Resolutions,
+  ResolvedCall,
+} from "./check-expressions.ts";
 
-/** What an event sheet may use: the project's objects, and the plugins. */
-export interface EventSheetContext {
-  readonly objects: readonly EventSheetObject[];
-  readonly objectTypes: readonly ObjectType[];
-  readonly providers: readonly EventProvider[];
-}
+/** How a condition runs. */
+export type ConditionPlan =
+  /** A plugin condition, written as a call. */
+  | { readonly kind: "plugin" }
+  /**
+   * A comparison or a boolean value: it filters the instances of `object`, or tests the
+   * game once when it reads no object.
+   */
+  | { readonly kind: "expression"; readonly object: EventSheetObject | undefined };
 
-/** What a call refers to. */
-export type ResolvedCall =
-  | { readonly kind: "global"; readonly provider: string }
-  | { readonly kind: "instance"; readonly object: EventSheetObject };
-
-/** The mistakes found, and what each call of an enabled event refers to. */
-export interface NameCheck {
+/** The mistakes found, and what the code generator needs to know. */
+export interface NameCheck extends Resolutions {
   readonly issues: readonly EventSheetIssue[];
-  readonly calls: ReadonlyMap<CallNode, ResolvedCall>;
+  readonly conditions: ReadonlyMap<ConditionNode, ConditionPlan>;
 }
 
 /** Checks every enabled event, and that no two events share an ID. */
 export function checkNames(sheet: EventSheet, context: EventSheetContext): NameCheck {
   checkProviders(context.providers);
   const issues: EventSheetIssue[] = [];
-  const calls = new Map<CallNode, ResolvedCall>();
-  const types = new Map(context.objectTypes.map((type) => [type.type, type]));
-  const objects = new Map(context.objects.map((object) => [object.name, object]));
-  const providers = new Map(context.providers.map((provider) => [provider.name, provider]));
-  const ids = new Set<string>();
   const report = (at: SourcePosition, code: EventSheetIssue["code"], message: string): void => {
     issues.push({ code, line: at.line, column: at.column, message });
   };
+  const checker = new ExpressionChecker(context, report);
+  const conditions = new Map<ConditionNode, ConditionPlan>();
+  const ids = new Set<string>();
+  const scope = (subject?: EventSheetObject): ExpressionScope => ({ subject, reads: new Set() });
 
-  const checkCall = (call: CallNode, kind: "condition" | "action"): void => {
-    const object = objects.get(call.owner);
-    const provider = providers.get(call.owner);
-    if (object !== undefined && provider !== undefined) {
-      report(
-        call.ownerAt,
-        "event-reference",
-        `"${call.owner}" is both an object and a built-in: rename the object`,
-      );
+  const checkCondition = (condition: ConditionNode): void => {
+    const { test } = condition;
+    if (test.kind === "call" && !checker.hasMember(test, "value")) {
+      if (checker.member(test, "condition", scope()) !== undefined) {
+        conditions.set(condition, { kind: "plugin" });
+      }
       return;
     }
-    let members: Readonly<Record<string, EventMemberInfo>> | undefined;
-    let others: Readonly<Record<string, EventMemberInfo>> | undefined;
-    let owner: string;
-    if (object !== undefined) {
-      const type = types.get(object.type);
-      if (type === undefined) {
+    const reads = scope();
+    if (test.kind === "comparison") {
+      const left = checker.typeOf(test.left, reads);
+      const right = checker.typeOf(test.right, reads);
+      if (left === undefined || right === undefined) return;
+      const ordered = test.operator !== "=" && test.operator !== "!=";
+      if (ordered ? left !== "number" || right !== "number" : left !== right) {
         report(
-          call.ownerAt,
-          "event-reference",
-          `The object "${object.name}" has the type ${object.type}, which no plugin gives here, so its conditions and actions are unknown`,
+          test.operatorAt,
+          "invalid-value",
+          ordered
+            ? `${test.operator} compares two numbers, not a ${left} and a ${right}`
+            : `${test.operator} compares two values of one type, not a ${left} and a ${right}`,
         );
         return;
       }
-      members = kind === "condition" ? type.conditions : type.actions;
-      others = kind === "condition" ? type.actions : type.conditions;
-      owner = `The object "${object.name}" (${object.type})`;
-    } else if (provider !== undefined) {
-      members = kind === "condition" ? provider.conditions : provider.actions;
-      others = kind === "condition" ? provider.actions : provider.conditions;
-      owner = provider.name;
     } else {
-      report(call.ownerAt, "event-reference", unknownOwner(call.owner, context));
-      return;
+      const type = checker.typeOf(test, reads);
+      if (type === undefined) return;
+      if (type !== "boolean") {
+        report(
+          test.at,
+          "invalid-value",
+          `A condition is true or false, not a ${type}: compare it, such as scene.score >= 10`,
+        );
+        return;
+      }
     }
-    if (members === undefined || !Object.hasOwn(members, call.member)) {
-      const plural = `${kind}s`;
-      const isOther = others !== undefined && Object.hasOwn(others, call.member);
-      const known = Object.keys(members ?? {});
-      const hint = isOther
-        ? `: ${call.member} is ${kind === "condition" ? "an action, written after do" : "a condition, written after when"}`
-        : known.length === 0
-          ? `. It has no ${plural}`
-          : `. Its ${plural}: ${known.join(", ")}`;
+    const objects = [...reads.reads];
+    if (objects.length > 1) {
       report(
-        call.memberAt,
-        "event-reference",
-        `${owner} has no ${kind} named "${call.member}"${hint}`,
+        test.at,
+        "invalid-value",
+        `A comparison reads one object at most, not ${objects.map((object) => object.name).join(" and ")}: compare with a scene variable, or use a condition such as isNear`,
       );
       return;
     }
-    if (!checkArguments(call, members[call.member] as EventMemberInfo, report)) return;
-    calls.set(
-      call,
-      object !== undefined ? { kind: "instance", object } : { kind: "global", provider: owner },
-    );
+    conditions.set(condition, { kind: "expression", object: objects[0] });
+  };
+
+  const checkAction = (action: ActionNode): void => {
+    const { statement } = action;
+    if (statement.kind === "call") {
+      checker.member(statement, "action", scope());
+      return;
+    }
+    const { target, operator, value } = statement;
+    let subject: EventSheetObject | undefined;
+    if (target.kind === "objectVariable") {
+      subject = checker.object(target.owner, target.at);
+      if (subject === undefined) return;
+    }
+    const targetType = checker.typeOf(target, scope(subject));
+    const valueType = checker.typeOf(value, scope(subject));
+    if (targetType === undefined || valueType === undefined) return;
+    const allowed =
+      operator === "="
+        ? targetType === valueType
+        : operator === "+="
+          ? targetType === valueType && targetType !== "boolean"
+          : targetType === "number" && valueType === "number";
+    if (!allowed) {
+      report(
+        statement.operatorAt,
+        "invalid-value",
+        operator === "="
+          ? `${target.name} holds a ${targetType}: it cannot take a ${valueType}`
+          : operator === "+="
+            ? `+= adds a number to a number, or a string to a string, not a ${valueType} to a ${targetType}`
+            : `-= takes a number from a number, not a ${valueType} from a ${targetType}`,
+      );
+    }
   };
 
   const visit = (item: BodyItem, enabled: boolean): void => {
-    if (item.kind === "event") {
-      visitEvent(item, enabled);
-    } else if (enabled && item.kind !== "comment") {
-      checkCall(item.call, item.kind);
-    }
+    if (item.kind === "event") visitEvent(item, enabled);
+    else if (enabled && item.kind === "condition") checkCondition(item);
+    else if (enabled && item.kind === "action") checkAction(item);
   };
   const visitEvent = (event: EventNode, enabled: boolean): void => {
     if (event.id !== undefined) {
@@ -124,7 +157,7 @@ export function checkNames(sheet: EventSheet, context: EventSheetContext): NameC
     for (const child of event.body) visit(child, enabled && !event.disabled);
   };
   for (const item of sheet.items) visit(item, true);
-  return { issues, calls };
+  return { issues, conditions, ...checker.resolutions };
 }
 
 /** The same rules as the runtime's: a plugin mistake, not a mistake of the sheet. */
@@ -138,66 +171,4 @@ function checkProviders(providers: readonly EventProvider[]): void {
       throw new TypeError(`Two event providers are named ${name}: give each its own`);
     names.add(name);
   }
-}
-
-function unknownOwner(name: string, context: EventSheetContext): string {
-  const names = [
-    ...context.providers.map((provider) => provider.name),
-    ...context.objects.map((object) => object.name),
-  ];
-  const lower = name.toLowerCase();
-  const close = names.find((candidate) => candidate.toLowerCase() === lower);
-  if (close !== undefined)
-    return `There is no object or built-in named "${name}". Did you mean ${close}?`;
-  const builtIns = context.providers.map((provider) => provider.name).join(", ");
-  return `There is no object or built-in named "${name}". Built-ins: ${builtIns || "none"}; objects are in objects/`;
-}
-
-/** Checks the number and types of the arguments; returns false after a mistake. */
-function checkArguments(
-  call: CallNode,
-  member: EventMemberInfo,
-  report: (at: SourcePosition, code: EventSheetIssue["code"], message: string) => void,
-): boolean {
-  const { parameters } = member;
-  if (call.arguments.length !== parameters.length) {
-    const names = parameters.map((parameter) => parameter.name).join(", ");
-    const takes =
-      parameters.length === 0
-        ? "takes no value"
-        : `takes ${parameters.length} value${parameters.length === 1 ? "" : "s"} (${names})`;
-    report(
-      call.openAt,
-      "invalid-value",
-      `${call.owner}.${call.member} ${takes}, not ${call.arguments.length}`,
-    );
-    return false;
-  }
-  let ok = true;
-  call.arguments.forEach((argument, index) => {
-    const parameter = parameters[index];
-    if (parameter === undefined) return;
-    const actual = typeof argument.value;
-    if (actual !== parameter.type) {
-      const article = parameter.type === "boolean" ? "true or false" : `a ${parameter.type}`;
-      report(
-        argument.at,
-        "invalid-value",
-        `The value for ${parameter.name} must be ${article}, not a ${actual}`,
-      );
-      ok = false;
-    } else if (
-      parameter.type === "string" &&
-      parameter.choices !== undefined &&
-      !parameter.choices.includes(argument.value as string)
-    ) {
-      report(
-        argument.at,
-        "invalid-value",
-        `The value for ${parameter.name} must be one of ${parameter.choices.map((choice) => JSON.stringify(choice)).join(", ")}`,
-      );
-      ok = false;
-    }
-  });
-  return ok;
 }

@@ -47,17 +47,21 @@ describe("parseEventSheet", () => {
     ]);
     expect(walk.body[0]).toMatchObject({
       negated: false,
-      call: {
+      test: {
+        kind: "call",
         owner: "Keyboard",
-        ownerAt: { line: 3, column: 8 },
+        quoted: false,
+        at: { line: 3, column: 8 },
         member: "keyHeldByPosition",
         memberAt: { line: 3, column: 17 },
-        arguments: [{ value: "ArrowRight", at: { line: 3, column: 35 } }],
+        arguments: [{ kind: "literal", value: "ArrowRight", at: { line: 3, column: 35 } }],
         openAt: { line: 3, column: 34 },
       },
     });
     expect((walk.body[1] as ConditionNode).negated).toBe(true);
-    expect(walk.body[2]).toMatchObject({ call: { arguments: [{ value: 90 }, { value: -0.5 }] } });
+    expect(walk.body[2]).toMatchObject({
+      statement: { arguments: [{ value: 90 }, { value: -0.5 }] },
+    });
     expect(walk.body[3]).toMatchObject({
       text: "Only the fennecs that are running",
       blankLineBefore: true,
@@ -65,12 +69,12 @@ describe("parseEventSheet", () => {
     const sub = walk.body[4] as EventNode;
     expect(sub).toMatchObject({ id: undefined, name: undefined, line: 8 });
     expect(sub.body[0]).toMatchObject({
-      call: { owner: "Big coin", arguments: [{ value: ">=" }, { value: 1000 }] },
+      test: { owner: "Big coin", quoted: true, arguments: [{ value: ">=" }, { value: 1000 }] },
     });
-    expect(sub.body[1]).toMatchObject({ call: { arguments: [{ value: true }] } });
+    expect(sub.body[1]).toMatchObject({ statement: { arguments: [{ value: true }] } });
     const later = sheet.items[2] as EventNode;
     expect(later).toMatchObject({ disabled: true, name: "Later", blankLineBefore: true });
-    expect(later.body[0]).toMatchObject({ call: { arguments: [{ value: 'say "hi"' }] } });
+    expect(later.body[0]).toMatchObject({ statement: { arguments: [{ value: 'say "hi"' }] } });
   });
 
   it("reads CRLF line endings, an empty sheet, and spaces between tokens", () => {
@@ -99,7 +103,7 @@ describe("parseEventSheet", () => {
     const { sheet } = parseEventSheet("event\n  when not\tA.b()\n");
     expect((sheet.items[0] as EventNode).body[0]).toMatchObject({ negated: true });
     const message =
-      "A condition or an action has a camelCase name: letters and digits, starting with a lower-case letter";
+      "A condition, an action or a value has a camelCase name: letters and digits, starting with a lower-case letter";
     expect(issuesOf("event\n  do A.Jump()")).toEqual([`2:8 ${message}`]);
     expect(issuesOf("event\n  do A.x\u00b2()")).toEqual([`2:8 ${message}`]);
   });
@@ -108,7 +112,7 @@ describe("parseEventSheet", () => {
     const { sheet } = parseEventSheet("event\n  when not.ready()\n");
     expect((sheet.items[0] as EventNode).body[0]).toMatchObject({
       negated: false,
-      call: { owner: "not" },
+      test: { owner: "not" },
     });
   });
 
@@ -154,16 +158,21 @@ describe("parseEventSheet", () => {
     [
       "event\n  do 3.b()",
       [
-        '2:6 Expected an object or a built-in, such as Fennec or Keyboard, or a name in quotes: "Big coin"',
+        "2:6 An action is a call, such as Fennec.moveBy(2, 0), or a change of a variable, such as scene.score += 1",
       ],
     ],
-    ["event\n  do A b()", ["2:7 Expected a dot after A, then a condition or an action: A.name()"]],
-    ["event\n  do A.()", ["2:8 Expected the name of a condition or an action after the dot"]],
-    ["event\n  do A.b", ["2:9 Expected ( after b: write b() when it takes no value"]],
+    ["event\n  do A b()", ["2:7 Expected a dot after A, then an action or a variable: A.name()"]],
+    [
+      "event\n  do A.()",
+      ["2:8 Expected a name after the dot: a condition, an action, a value or a variable"],
+    ],
+    ["event\n  do A.b", ["2:9 Expected =, += or -= to change b, or ( to call an action: b()"]],
     ["event\n  do A.b(1 2)", ["2:12 Expected a comma between values, or ) after the last one"]],
     [
-      "event\n  do A.b(x)",
-      ['2:10 Expected a value: a number such as 90, a string such as "run", true or false'],
+      "event\n  do A.b(?)",
+      [
+        '2:10 Expected a value: a number such as 90, a string such as "run", true or false, a variable such as scene.score, or a value such as Fennec.x()',
+      ],
     ],
     ["event\n  do A.b(1e999)", ["2:10 This number is too large"]],
     [

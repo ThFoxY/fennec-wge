@@ -83,9 +83,28 @@ describe("formatEventSheet and comments", () => {
     expect(() => formatEventSheet({ items: [{ ...event, id: "bad" }] })).toThrow(
       'An event ID is 12 characters from 0-9 and a-z, not "bad"',
     );
-    const renamed = { ...action, call: { ...action.call, member: "y()\ndo X.z" } };
+    const renamed = { ...action, statement: { ...action.statement, member: "y()\ndo X.z" } };
     expect(() => formatEventSheet({ items: [{ ...event, body: [renamed] }] })).toThrow(
-      "A condition or an action has a camelCase name",
+      "A condition, an action or a value has a camelCase name",
+    );
+    const variable = {
+      ...action,
+      statement: {
+        kind: "assignment",
+        target: {
+          kind: "scopeVariable",
+          scope: "scene",
+          name: "_x",
+          at: event.idAt,
+          nameAt: event.idAt,
+        },
+        operator: "=",
+        value: { kind: "literal", value: 1, at: event.idAt },
+        operatorAt: event.idAt,
+      },
+    } as unknown as ActionNode;
+    expect(() => formatEventSheet({ items: [{ ...event, body: [variable] }] })).toThrow(
+      `A variable's name starts with a letter, not "_x"`,
     );
   });
 });

@@ -117,7 +117,7 @@ describe("name and argument checks", () => {
     [
       "event\n  do Ghost.moveRight(1)",
       [
-        '2:6 event-reference The object "Ghost" has the type test.ghost, which no plugin gives here, so its conditions and actions are unknown',
+        '2:6 event-reference The object "Ghost" has the type test.ghost, which no plugin gives here, so its conditions, actions and values are unknown',
       ],
     ],
     [
@@ -228,7 +228,7 @@ describe("name and argument checks", () => {
 
   it("stops at syntax mistakes before checking names", () => {
     expect(issuesOf("event\n  do Nobody.x(\n")).toEqual([
-      '2:15 event-syntax Expected a value: a number such as 90, a string such as "run", true or false',
+      '2:15 event-syntax Expected a value: a number such as 90, a string such as "run", true or false, a variable such as scene.score, or a value such as Fennec.x()',
     ]);
   });
 });
@@ -422,8 +422,12 @@ describe("checkEventSheet and createEventsCheck", () => {
 
   it("turn issues into problems of the sheet's file, with the project's objects", () => {
     const check = createEventsCheck(CONTEXT, () => "aaaaaaaaaaaa");
-    const project = { objects: [{ id: "dot000000001", name: "Dot", type: "test.dot" }] };
-    const result = check(PATH, "event\n  do dot.moveRight(1)\n", project as never);
+    const project = {
+      manifest: { variables: { best: 0 } },
+      objects: [{ id: "dot000000001", name: "Dot", type: "test.dot" }],
+    };
+    const scene = { definition: { variables: { score: 0 } } };
+    const result = check(PATH, "event\n  do dot.moveRight(1)\n", project as never, scene as never);
     expect(result).toEqual({
       problems: [
         createProblem(
@@ -434,6 +438,15 @@ describe("checkEventSheet and createEventsCheck", () => {
       ],
       formatted: "event aaaaaaaaaaaa\n  do dot.moveRight(1)\n",
     });
-    expect(check(PATH, "evnt", project as never)).not.toHaveProperty("formatted");
+    expect(check(PATH, "evnt", project as never, scene as never)).not.toHaveProperty("formatted");
+    const variables = check(
+      PATH,
+      "event\n  do scene.score += game.best\n  do game.best = scene.scor\n",
+      project as never,
+      scene as never,
+    );
+    expect(variables.problems.map((problem) => problem.message)).toEqual([
+      'The scene has no variable named "scor". Its variables: score',
+    ]);
   });
 });

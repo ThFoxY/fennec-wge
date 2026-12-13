@@ -1,9 +1,10 @@
 /**
- * The syntax tree of an event sheet (docs/adr/0053): what the parser gives, the formatter
- * writes back, and the compiler turns into code. It keeps comments and blank lines, so
- * formatting never loses them, and the line and column of everything, for errors.
+ * The syntax tree of an event sheet (docs/adr/0053, docs/adr/0057): what the parser gives,
+ * the formatter writes back, and the compiler turns into code. It keeps comments, blank
+ * lines and parentheses, so formatting never loses them, and the line and column of
+ * everything, for errors.
  */
-import type { EventValue } from "@fennec-wge/runtime";
+import type { VariableValue } from "@fennec-wge/runtime";
 
 /** Where something starts in the file: line and column, from 1. */
 export interface SourcePosition {
@@ -11,25 +12,130 @@ export interface SourcePosition {
   readonly column: number;
 }
 
-/** A literal argument, such as `90`, `"run"` or `true`. */
-export interface ArgumentNode {
-  readonly value: EventValue;
+/** A literal value, such as `90`, `"run"` or `true`. */
+export interface LiteralNode {
+  readonly kind: "literal";
+  readonly value: VariableValue;
   readonly at: SourcePosition;
 }
 
 /**
- * `Owner.member(arguments)`: a condition or an action of an object, such as `Fennec`, or
- * of a provider, such as `Keyboard`. Which one it is, the compiler decides from the names.
+ * `Owner.member(arguments)`: a condition, an action or a value of an object, such as
+ * `Fennec`, or of a provider, such as `Keyboard`. Which one it is, the compiler decides
+ * from the names and from where the call is.
  */
 export interface CallNode {
+  readonly kind: "call";
   /** The object's or provider's name, without quotes. */
   readonly owner: string;
-  readonly ownerAt: SourcePosition;
+  /** True when the owner was written in quotes: it is then always an object. */
+  readonly quoted: boolean;
+  readonly at: SourcePosition;
   readonly member: string;
   readonly memberAt: SourcePosition;
-  readonly arguments: readonly ArgumentNode[];
+  readonly arguments: readonly ExpressionNode[];
   /** The position of `(`, for errors about the number of arguments. */
   readonly openAt: SourcePosition;
+}
+
+/** `game.name` or `scene.name`: a game or scene variable. */
+export interface ScopeVariableNode {
+  readonly kind: "scopeVariable";
+  readonly scope: "game" | "scene";
+  readonly name: string;
+  readonly at: SourcePosition;
+  readonly nameAt: SourcePosition;
+}
+
+/** `Owner.name`, with no parentheses: a variable of an object. */
+export interface ObjectVariableNode {
+  readonly kind: "objectVariable";
+  readonly owner: string;
+  readonly quoted: boolean;
+  readonly at: SourcePosition;
+  readonly name: string;
+  readonly nameAt: SourcePosition;
+}
+
+/** A bare object name, such as `Fennec` in `Gem.isNear(Fennec, 12)`. */
+export interface ObjectNameNode {
+  readonly kind: "objectName";
+  readonly owner: string;
+  readonly quoted: boolean;
+  readonly at: SourcePosition;
+}
+
+/** `name(arguments)`: a built-in function, such as `str` or `random`. */
+export interface FunctionNode {
+  readonly kind: "function";
+  readonly name: string;
+  readonly at: SourcePosition;
+  readonly arguments: readonly ExpressionNode[];
+}
+
+/** `-operand`. */
+export interface NegationNode {
+  readonly kind: "negation";
+  readonly operand: ExpressionNode;
+  readonly at: SourcePosition;
+}
+
+/** The operators of expressions, from the lowest precedence. */
+export type BinaryOperator = "+" | "-" | "*" | "/" | "%";
+
+/** `left operator right`. */
+export interface BinaryNode {
+  readonly kind: "binary";
+  readonly operator: BinaryOperator;
+  readonly left: ExpressionNode;
+  readonly right: ExpressionNode;
+  readonly at: SourcePosition;
+  /** The position of the operator, for type errors. */
+  readonly operatorAt: SourcePosition;
+}
+
+/** `(expression)`, kept so formatting writes the parentheses back. */
+export interface GroupNode {
+  readonly kind: "group";
+  readonly expression: ExpressionNode;
+  readonly at: SourcePosition;
+}
+
+/** A value computed when the event runs. */
+export type ExpressionNode =
+  | LiteralNode
+  | CallNode
+  | ScopeVariableNode
+  | ObjectVariableNode
+  | ObjectNameNode
+  | FunctionNode
+  | NegationNode
+  | BinaryNode
+  | GroupNode;
+
+/** Comparison operators, only at the top of a condition. */
+export type ComparisonOperator = "=" | "!=" | "<" | "<=" | ">" | ">=";
+
+/** `left operator right` after `when`. */
+export interface ComparisonNode {
+  readonly kind: "comparison";
+  readonly operator: ComparisonOperator;
+  readonly left: ExpressionNode;
+  readonly right: ExpressionNode;
+  readonly at: SourcePosition;
+  readonly operatorAt: SourcePosition;
+}
+
+/** Assignment operators. */
+export type AssignmentOperator = "=" | "+=" | "-=";
+
+/** `variable operator value` after `do`. */
+export interface AssignmentNode {
+  readonly kind: "assignment";
+  readonly target: ScopeVariableNode | ObjectVariableNode;
+  readonly operator: AssignmentOperator;
+  readonly value: ExpressionNode;
+  readonly operatorAt: SourcePosition;
 }
 
 /** What every line of the tree records. */
@@ -47,17 +153,20 @@ export interface CommentNode extends LineNode {
   readonly text: string;
 }
 
-/** `when [not] Owner.member(…)`: a condition. */
+/**
+ * `when [not] …`: a condition of a plugin, written as a call, or a comparison, or a
+ * boolean value.
+ */
 export interface ConditionNode extends LineNode {
   readonly kind: "condition";
   readonly negated: boolean;
-  readonly call: CallNode;
+  readonly test: ExpressionNode | ComparisonNode;
 }
 
-/** `do Owner.member(…)`: an action. */
+/** `do …`: an action of a plugin, written as a call, or an assignment. */
 export interface ActionNode extends LineNode {
   readonly kind: "action";
-  readonly call: CallNode;
+  readonly statement: CallNode | AssignmentNode;
 }
 
 /**
