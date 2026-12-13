@@ -251,7 +251,18 @@ A value also declares what it `returns`: `number`, `string` or `boolean`
 An `EventProvider` has a PascalCase `name`, such as `Keyboard`. A compiled event sheet
 looks its members up once, through `EventLibrary`, and runs them each tick with `Picking`,
 which holds the instances each event has picked; an instance destroyed during a tick
-leaves every picking at once. A module compiled for other plugins
+leaves every picking at once.
+
+- `picking.any(branches)` runs the tests of an `or` group, each from the same picking,
+  and keeps the union of the instances they picked, in creation order.
+- `picking.eachInstance(objectId)` gives one picking per picked instance, for a
+  `for each` loop, skipping instances destroyed meanwhile.
+- `picking.only(objectId, entity)` is the picking a function gets when it is called for
+  one instance.
+- `library.checkDepth(depth, name)` throws an `EventSheetError` when event functions call
+  each other more than `MAX_CALL_DEPTH` (64) deep.
+
+A module compiled for other plugins
 throws an `EventSheetError` when the game starts.
 
 ## Browser host

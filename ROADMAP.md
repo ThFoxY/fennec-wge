@@ -39,7 +39,7 @@ to the three desktop OSes.
 | [M2](#m2-game-loop)                | Game loop                | A headless simulation gives the same state hash twice        | Done        |
 | [M3](#m3-2d-rendering)             | 2D rendering             | An animated sprite shows under both WebGPU and WebGL2        | Done        |
 | [M4](#m4-events-and-compiler)      | Events and compiler      | A text event sheet compiles and runs                         | Done        |
-| [M5](#m5-counter-text-variables)   | Counter, Text, variables | A score goes up on screen when a coin is collected           | In progress |
+| [M5](#m5-counter-text-variables)   | Counter, Text, variables | A score goes up on screen when a coin is collected           | In review   |
 | [M6](#m6-behaviors-and-collisions) | Behaviors and collisions | A character runs and jumps across platforms                  | Not started |
 | [M7](#m7-record-and-replay)        | Record and replay        | A replay reaches the same final state hash                   | Not started |
 | [M8](#m8-editor-shell)             | Editor shell             | The same project opens in the browser and in the desktop app | Not started |
@@ -152,7 +152,8 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
 - **Scope:** Counter and Text built-in objects; named, typed variables (number, string,
   boolean) in global, scene and object scopes; expressions in events; `or` blocks, for-each
   loops and event functions (from M4).
-- **ADRs:** variable types, scopes and expressions.
+- **ADRs:** variable types, scopes and expressions; `or` lines and loops; event functions
+  (ADR-0056 to ADR-0060).
 - **Acceptance test:** a score goes up on screen when a coin is collected.
 - **Depends on:** M3, M4.
 

@@ -2,22 +2,26 @@
 
 Game logic in Fennec is a list of **events**. Each event has **conditions** and
 **actions**: when its conditions are true, its actions run. Each scene has one event sheet,
-`scenes/<name>/<name>.events`, a text file you can read, write and merge in Git. The
-visual event editor (M10) shows the same list.
+`scenes/<name>/<name>.events`, a text file you can read, write and merge in Git, and every
+scene may call the [functions](#functions) of `functions.events`. The visual event editor
+(M10) shows the same list.
 
 Decisions: [ADR-0052](../adr/0052-event-text-syntax.md) (syntax),
 [ADR-0053](../adr/0053-syntax-tree-and-generated-code.md) (compiled code),
 [ADR-0054](../adr/0054-picking-semantics.md) (picking),
 [ADR-0055](../adr/0055-event-members-plugin-api.md) (conditions and actions of plugins),
 [ADR-0056](../adr/0056-typed-variables-in-three-scopes.md) (variables),
-[ADR-0057](../adr/0057-expressions-in-event-sheets.md) (expressions).
+[ADR-0057](../adr/0057-expressions-in-event-sheets.md) (expressions),
+[ADR-0059](../adr/0059-or-lines-and-for-each-loops.md) (`or` lines and `for each`),
+[ADR-0060](../adr/0060-event-functions.md) (functions).
 
 ## An example
 
 ```text
-# The fennec walks right with the arrow key.
+# The fennec walks right with the arrow key, or with D.
 event k3x9w2a7p1qd "Walk right"
   when Keyboard.keyHeldByPosition("ArrowRight")
+  or Keyboard.keyHeldByPosition("KeyD")
   do Fennec.moveAtSpeed(90, 0)
   do Fennec.playAnimation("run")
 
@@ -30,7 +34,11 @@ event k3x9w2a7p1qd "Walk right"
 event 7tq0h2kd9w1c "Collect a gem"
   when Gem.isNear(Fennec, 12)
   do Gem.destroy()
-  do scene.score += 10
+  do addScore(10)
+
+# Adds points to the score, and shows it.
+function addScore(points: number)
+  do scene.score += points
   do Score.setText("Score: " + str(scene.score))
 ```
 
@@ -43,13 +51,19 @@ event 7tq0h2kd9w1c "Collect a gem"
 | `when Owner.condition(values)`     | A condition of the event above                                             |
 | `when not Owner.condition(values)` | The opposite condition                                                     |
 | `when a < b`                       | A comparison: `=`, `!=`, `<`, `<=`, `>` or `>=`                            |
+| `or [not] test`                    | Another test for the `when` line above: [or lines](#or-lines)              |
+| `for each Owner`                   | Runs the event once per picked instance: [loops](#for-each-loops)          |
 | `do Owner.action(values)`          | An action of the event above                                               |
 | `do scene.score += 10`             | Changes a variable: `=`, `+=` or `-=`                                      |
+| `do addScore(10)`                  | Calls a [function](#functions)                                             |
+| `function name(p: type): type`     | Declares a function, at the top level                                      |
+| `return [value]`                   | Ends a function, with the value it gives                                   |
 | `# text`                           | A comment, on its own line                                                 |
 
 - **Indentation:** two spaces per level, never tabs. Conditions and actions are indented
   two spaces under their event; a sub-event too, and its own lines two more.
-- **Order:** an event lists its conditions, then its actions, then its sub-events.
+- **Order:** an event lists its `for each` line, then its conditions, then its actions,
+  then its sub-events. A function lists the same, with `return` lines among its actions.
 - **Owner:** an object's name, such as `Fennec`, or a built-in such as `Keyboard`. Write a
   name that is not a single word in quotes: `"Big coin".moveBy(1, 0)`. An object cannot
   have a built-in's name in event sheets.
@@ -130,6 +144,83 @@ value into a string.
 - **Sub-events** run after their event's actions, only when its conditions held. They
   start from their event's picking and can narrow it; that never changes their event's
   picking.
+
+## Or lines
+
+An `or` line gives another test for the `when` line just above it; several `or` lines can
+follow. The group holds when any of its tests holds. Each `when` group still joins the
+others with "and".
+
+```text
+event "Walk right"
+  when Keyboard.keyHeldByPosition("ArrowRight")
+  or Keyboard.keyHeldByPosition("KeyD")
+  do Fennec.moveAtSpeed(90, 0)
+```
+
+- Every test of the group starts from the picking before the group. The group then picks
+  the instances that any test held for, in creation order.
+- A test that holds without picking an object, such as a key being held, leaves that
+  object's instances as they were.
+- When no test holds, the event stops.
+
+## For each loops
+
+`for each Owner` comes first in an event. The event then runs once for each picked
+instance of that object, in creation order, with only that instance picked: its
+conditions, actions and sub-events see one instance at a time.
+
+```text
+# Each gem gets its rank, 1 to 5 in creation order, when the scene starts.
+event "Number the gems"
+  for each Gem
+  when Scene.justStarted()
+  do scene.gems += 1
+  do Gem.rank = scene.gems
+```
+
+A loop in a sub-event goes over the instances its parent picked. An instance destroyed
+earlier in the loop is skipped. A condition on another object runs again on every turn,
+over all that object's instances: with many instances of both, test it before the loop,
+in a parent event.
+
+## Functions
+
+A function is declared at the top level of a sheet, with typed parameters and, if it
+gives a value, the type of that value. Its body is written like an event: conditions,
+actions, `return` lines and sub-events.
+
+```text
+function addScore(points: number)
+  do game.score += points
+  do Score.setText("Score: " + str(game.score))
+
+function danger(distance: number): number
+  when distance < 20
+  return 3
+```
+
+- **Names:** camelCase, like parameters. A function cannot take the name of a built-in
+  function (`str`, `floor`…) or of a keyword; a parameter cannot take an object's name.
+  Types are `number`, `string` and `boolean`.
+- **Calls:** `do addScore(10)` in an action. A function that gives a value can also be
+  used in an expression: `when danger(Fennec.x()) > 2`. `fennec check` checks the number
+  and the types of the values.
+- **Return:** `return value` ends the function with that value; `return` alone ends a
+  function that gives none. A function that ends without `return`, or whose conditions do
+  not hold, gives `0`, `""` or `false`.
+- **Picking:** the body starts from the caller's picking, like a sub-event: it acts on the
+  gem just collected. Called in a condition or action of an object, such as
+  `do Dot.moveTo(f(Dot.x()))`, it runs for each instance and sees only that one. Called
+  on its own, `do f(Dot.x())` runs once and reads the first picked instance.
+- **Side effects:** a function used in a condition runs for each instance tested, and in
+  every test of an `or` group, even after one held.
+- **Recursion:** a function may call itself, or another that calls it back, up to 64
+  calls deep; deeper, the game stops with an error that names the function.
+- **Shared functions:** `functions.events`, at the project's root, holds functions only.
+  Every scene's sheet can call them; a sheet's own function cannot take the name of a
+  shared one. They cannot read `scene.` variables, which differ from scene to scene: give
+  such values as parameters. `fennec check` reports their mistakes once, in that file.
 
 ## Built-in conditions and actions
 
@@ -223,7 +314,8 @@ Besides the members of every object:
 
 Each event sheet compiles to a TypeScript module that exports `createEventSystem`: one
 block per event, one `if` for its conditions, one line per action, and a comment with the
-event's line in the sheet. Give it to `createGame` with the built-in providers:
+event's line in the sheet. Functions, the sheet's own and the shared ones, are local
+functions of the module, so each scene's module stands alone. Give it to `createGame` with the built-in providers:
 
 ```ts
 import { CORE_EVENT_PROVIDERS, CORE_OBJECT_TYPES } from "@fennec-wge/plugins-core";
