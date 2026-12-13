@@ -38,8 +38,8 @@ to the three desktop OSes.
 | [M1](#m1-project-format-v1)        | Project format v1        | Load then save a sample project: byte-identical files        | Done        |
 | [M2](#m2-game-loop)                | Game loop                | A headless simulation gives the same state hash twice        | Done        |
 | [M3](#m3-2d-rendering)             | 2D rendering             | An animated sprite shows under both WebGPU and WebGL2        | Done        |
-| [M4](#m4-events-and-compiler)      | Events and compiler      | A text event sheet compiles and runs                         | In review   |
-| [M5](#m5-counter-text-variables)   | Counter, Text, variables | A score goes up on screen when a coin is collected           | Not started |
+| [M4](#m4-events-and-compiler)      | Events and compiler      | A text event sheet compiles and runs                         | Done        |
+| [M5](#m5-counter-text-variables)   | Counter, Text, variables | A score goes up on screen when a coin is collected           | In progress |
 | [M6](#m6-behaviors-and-collisions) | Behaviors and collisions | A character runs and jumps across platforms                  | Not started |
 | [M7](#m7-record-and-replay)        | Record and replay        | A replay reaches the same final state hash                   | Not started |
 | [M8](#m8-editor-shell)             | Editor shell             | The same project opens in the browser and in the desktop app | Not started |

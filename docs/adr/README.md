@@ -68,3 +68,6 @@ Use [the template](template.md), or the `new-adr` agent skill.
 | [0053](0053-syntax-tree-and-generated-code.md)      | Compile each event sheet to one readable module that exports its system                                | Proposed |
 | [0054](0054-picking-semantics.md)                   | Pick instances per object, per event, with sub-events inheriting the picking                           | Proposed |
 | [0055](0055-event-members-plugin-api.md)            | Declare conditions and actions as data on object types and providers                                   | Proposed |
+| [0056](0056-typed-variables-in-three-scopes.md)     | Declare typed variables in the game, scene and object files                                            | Proposed |
+| [0057](0057-expressions-in-event-sheets.md)         | Write expressions, comparisons and assignments in event sheets                                         | Proposed |
+| [0058](0058-text-and-fixed-layers.md)               | Draw text with the system font, and fix layers to the screen                                           | Proposed |
