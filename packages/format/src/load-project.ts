@@ -37,6 +37,7 @@ import {
   type Project,
   type ProjectFiles,
   type ProjectImage,
+  type ProjectScene,
   saveProject,
   sortById,
 } from "./save-project.ts";
@@ -61,10 +62,15 @@ export interface EventsCheckResult {
 }
 
 /**
- * Checks one event sheet: its file, its text, and the project it belongs to. Given by the
- * caller, which knows the compiler and the plugins: the format does not.
+ * Checks one event sheet: its file, its text, the project it belongs to, and its scene.
+ * Given by the caller, which knows the compiler and the plugins: the format does not.
  */
-export type EventsCheck = (file: string, text: string, project: Project) => EventsCheckResult;
+export type EventsCheck = (
+  file: string,
+  text: string,
+  project: Project,
+  scene: ProjectScene,
+) => EventsCheckResult;
 
 /** Options of `loadProject`. */
 export interface LoadOptions extends MigrateOptions {
@@ -471,7 +477,7 @@ function checkEventSheets(
         const kind = classifyPath(path);
         return kind.kind === "events" && kind.folder === folder;
       }) ?? eventsPathIn(folder);
-    const result = check(file, scene.events, project);
+    const result = check(file, scene.events, project, scene);
     problems.addAll(result.problems);
     return result.formatted === undefined ? scene : { ...scene, events: result.formatted };
   });

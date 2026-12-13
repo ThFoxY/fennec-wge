@@ -5,7 +5,7 @@
 import * as v from "valibot";
 import type { JsonValue } from "./canonical-json.ts";
 import { ID_PATTERN } from "./id.ts";
-import { folderError, labelError, nameError } from "./names.ts";
+import { folderError, labelError, MAX_NAME_LENGTH, nameError } from "./names.ts";
 
 /** Format version written by this version of Fennec. */
 export const CURRENT_FORMAT_VERSION = 1;
@@ -15,6 +15,15 @@ export const TEXTURE_FILTERING_MODES = ["smooth", "pixel"] as const;
 
 /** Default texture filtering of a project. */
 export type TextureFiltering = (typeof TEXTURE_FILTERING_MODES)[number];
+
+/** A variable's value: its type is the type of its initial value (docs/adr/0056). */
+export type VariableValue = number | string | boolean;
+
+/** Variables by name, with their initial values. */
+export type Variables = Readonly<Record<string, VariableValue>>;
+
+/** Largest number of variables in one file. */
+export const MAX_VARIABLES = 1000;
 
 /** Project-wide settings, in `fennec.json`. */
 export interface ProjectSettings {
@@ -31,6 +40,8 @@ export interface ProjectManifest {
   /** ID of the scene the game starts with. */
   readonly startSceneId: string;
   readonly settings: ProjectSettings;
+  /** Game variables: one set for the whole game. */
+  readonly variables: Variables;
 }
 
 /** An object definition, `objects/<slug>.object.json`. */
@@ -43,12 +54,16 @@ export interface ObjectDefinition {
   readonly type: string;
   /** Settings defined by the object's plugin, validated by the plugin. */
   readonly properties: Readonly<Record<string, JsonValue>>;
+  /** Object variables: each instance gets its own copy. */
+  readonly variables: Variables;
 }
 
 /** A scene layer. Layers are drawn in array order, first at the back. */
 export interface Layer {
   readonly id: string;
   readonly name: string;
+  /** False for a layer fixed to the screen, such as a score: placed in screen pixels. */
+  readonly followsCamera: boolean;
 }
 
 /** A scene's settings, `scenes/<slug>/scene.json`. */
@@ -62,6 +77,8 @@ export interface SceneDefinition {
   /** Background color, `#rrggbb` in lower case. */
   readonly backgroundColor: string;
   readonly layers: readonly Layer[];
+  /** Scene variables: one set while the scene runs. */
+  readonly variables: Variables;
 }
 
 /**
@@ -201,6 +218,43 @@ const PropertiesSchema = v.custom<Readonly<Record<string, JsonValue>>>(
   "Expected a JSON object { … } of plain JSON values",
 );
 
+/** A variable name: a letter, then letters, digits or `_` (docs/adr/0056). */
+export const VARIABLE_NAME_PATTERN = /^\p{L}[\p{L}\p{N}_]*$/u;
+
+/** Variables: names to initial values that are numbers, strings or booleans. */
+const VariablesSchema = v.pipe(
+  v.custom<Variables>(isJsonObject, "Expected a JSON object { … } of variables"),
+  v.rawCheck(({ dataset, addIssue }) => {
+    if (!dataset.typed) return;
+    const names = Object.keys(dataset.value);
+    if (names.length > MAX_VARIABLES) {
+      addIssue({ message: `Expected at most ${MAX_VARIABLES} variables, not ${names.length}` });
+      return;
+    }
+    for (const name of names) {
+      const value: unknown = dataset.value[name];
+      const path = [
+        { type: "object", origin: "value", input: dataset.value, key: name, value },
+      ] as const;
+      if (!VARIABLE_NAME_PATTERN.test(name) || name.length > MAX_NAME_LENGTH) {
+        addIssue({
+          message: `The variable name "${name}" must start with a letter, then hold letters, digits or _, at most ${MAX_NAME_LENGTH} characters`,
+          path: [...path],
+        });
+      } else if (
+        typeof value !== "string" &&
+        typeof value !== "boolean" &&
+        !(typeof value === "number" && Number.isFinite(value))
+      ) {
+        addIssue({
+          message: "A variable's initial value is a number, a string, true or false",
+          path: [...path],
+        });
+      }
+    }
+  }),
+);
+
 /** Schema of `fennec.json`. */
 export const ProjectManifestSchema: v.GenericSchema<unknown, ProjectManifest> = jsonObject({
   // Loading checks the version and migrates first (docs/adr/0039); here it only has to be valid.
@@ -215,6 +269,7 @@ export const ProjectManifestSchema: v.GenericSchema<unknown, ProjectManifest> = 
       `Expected one of: ${TEXTURE_FILTERING_MODES.join(", ")}`,
     ),
   }),
+  variables: VariablesSchema,
 });
 
 /** Schema of an object file. */
@@ -230,6 +285,7 @@ export const ObjectDefinitionSchema: v.GenericSchema<unknown, ObjectDefinition> 
     ),
   ),
   properties: PropertiesSchema,
+  variables: VariablesSchema,
 });
 
 /** Schema of `scene.json`. */
@@ -247,9 +303,10 @@ export const SceneDefinitionSchema: v.GenericSchema<unknown, SceneDefinition> = 
     ),
   ),
   layers: v.pipe(
-    v.array(jsonObject({ id: IdSchema, name: LabelSchema })),
+    v.array(jsonObject({ id: IdSchema, name: LabelSchema, followsCamera: v.boolean() })),
     v.minLength(1, "A scene needs at least one layer"),
   ),
+  variables: VariablesSchema,
 });
 
 /** A whole number from `min` to 16384: a size in pixels, or a count of cells. */

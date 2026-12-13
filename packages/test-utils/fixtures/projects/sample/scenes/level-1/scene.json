@@ -5,18 +5,25 @@
   "id": "4hx2k9q7wm3a",
   "layers": [
     {
+      "followsCamera": true,
       "id": "0b7mz3k1q9xd",
       "name": "Background"
     },
     {
+      "followsCamera": true,
       "id": "9e2r8w4t6y1u",
       "name": "Main"
     },
     {
+      "followsCamera": false,
       "id": "m5p0a7s3d9fg",
       "name": "HUD"
     }
   ],
   "name": "Level 1",
+  "variables": {
+    "score": 0,
+    "timeLeft": 90
+  },
   "width": 1920
 }

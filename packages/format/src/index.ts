@@ -89,6 +89,7 @@ export {
   type Instance,
   InstanceSchema,
   type Layer,
+  MAX_VARIABLES,
   type ObjectDefinition,
   ObjectDefinitionSchema,
   type ProjectManifest,
@@ -98,4 +99,7 @@ export {
   SceneDefinitionSchema,
   TEXTURE_FILTERING_MODES,
   type TextureFiltering,
+  VARIABLE_NAME_PATTERN,
+  type Variables,
+  type VariableValue,
 } from "./schemas.ts";
