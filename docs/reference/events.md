@@ -8,7 +8,9 @@ visual event editor (M10) shows the same list.
 Decisions: [ADR-0052](../adr/0052-event-text-syntax.md) (syntax),
 [ADR-0053](../adr/0053-syntax-tree-and-generated-code.md) (compiled code),
 [ADR-0054](../adr/0054-picking-semantics.md) (picking),
-[ADR-0055](../adr/0055-event-members-plugin-api.md) (conditions and actions of plugins).
+[ADR-0055](../adr/0055-event-members-plugin-api.md) (conditions and actions of plugins),
+[ADR-0056](../adr/0056-typed-variables-in-three-scopes.md) (variables),
+[ADR-0057](../adr/0057-expressions-in-event-sheets.md) (expressions).
 
 ## An example
 
@@ -23,6 +25,13 @@ event k3x9w2a7p1qd "Walk right"
   event q8m2c5v0b7ne
     when Fennec.isFlipped()
     do Fennec.setFlipped(false)
+
+# A gem near the fennec is collected, and the score shows on the screen.
+event 7tq0h2kd9w1c "Collect a gem"
+  when Gem.isNear(Fennec, 12)
+  do Gem.destroy()
+  do scene.score += 10
+  do Score.setText("Score: " + str(scene.score))
 ```
 
 ## Syntax
@@ -33,7 +42,9 @@ event k3x9w2a7p1qd "Walk right"
 | `disabled event [id] ["name"]`     | An event that does not run, with its sub-events. Its names are not checked |
 | `when Owner.condition(values)`     | A condition of the event above                                             |
 | `when not Owner.condition(values)` | The opposite condition                                                     |
+| `when a < b`                       | A comparison: `=`, `!=`, `<`, `<=`, `>` or `>=`                            |
 | `do Owner.action(values)`          | An action of the event above                                               |
+| `do scene.score += 10`             | Changes a variable: `=`, `+=` or `-=`                                      |
 | `# text`                           | A comment, on its own line                                                 |
 
 - **Indentation:** two spaces per level, never tabs. Conditions and actions are indented
@@ -43,8 +54,8 @@ event k3x9w2a7p1qd "Walk right"
   name that is not a single word in quotes: `"Big coin".moveBy(1, 0)`. An object cannot
   have a built-in's name in event sheets.
 - **Values:** numbers (`90`, `-0.5`, `1e3`), strings in double quotes (`"run"`, with `\"`
-  for a quote, `\\` for a backslash and `\n` for a new line), `true` and `false`. Values
-  that compute something, and variables, come in M5.
+  for a quote, `\\` for a backslash and `\n` for a new line), `true` and `false`, or an
+  [expression](#variables-and-expressions).
 - **Comments** belong to the line that comes after them: `fennec format` indents them like
   it, so a comment under the last action of an event moves above the next event.
 - **IDs:** each event gets a stable 12-character ID. Leave it out when you write an event
@@ -57,6 +68,43 @@ canonical form: spacing, number and string spelling, and at most one blank line 
 misspelled animation name in `playAnimation` stops the game when the action runs, and a
 misspelled key code is never held.
 
+## Variables and expressions
+
+Variables are declared in the project's files, with their first value; the value gives
+their type: number, string or boolean ([format](project-format.md#variables)).
+
+| Expression          | Means                                                                  |
+| ------------------- | ---------------------------------------------------------------------- |
+| `game.lives`        | a game variable, from `fennec.json`                                    |
+| `scene.score`       | a variable of the sheet's scene, from its `scene.json`                 |
+| `Fennec.health`     | a variable of the object `Fennec`, one per instance                    |
+| `Fennec.x()`        | a value given by the object's type, such as its position               |
+| `Fennec`            | the object itself, for a parameter that takes one: `isNear(Fennec, 8)` |
+| `+ - * / %` and `( )` | arithmetic; `+` also joins two strings                               |
+
+`game` and `scene` are reserved: write an object with one of these names in quotes.
+Division and remainder by zero give 0; a result too large for a number becomes
+`Infinity`. A number and a string do not mix: `str()` turns a
+value into a string.
+
+| Function         | Gives                                                           |
+| ---------------- | --------------------------------------------------------------- |
+| `str(value)`     | the value as a string                                           |
+| `floor(n)`       | `n` rounded down                                                |
+| `round(n)`       | `n` rounded to the nearest whole number                         |
+| `abs(n)`         | `n` without its sign                                            |
+| `min(a, b)`      | the smaller number                                              |
+| `max(a, b)`      | the larger number                                               |
+| `random(n)`      | a whole number from 0 to n − 1, from the game's seeded generator |
+
+- **Conditions:** `when` takes a plugin condition, a comparison, or a boolean value such
+  as `when Player.hasKey`. `=` and `!=` compare any two values of the same type; `<`,
+  `<=`, `>` and `>=` compare numbers. `not` works on all of them.
+- **Actions:** `=` sets any variable; `+=` adds to a number or appends to a string; `-=`
+  takes away from a number.
+- `fennec check` knows the type of every expression, and reports a mistake such as
+  `scene.score += "a"` at its line and column.
+
 ## How events run
 
 - The event sheet runs once per tick (60 times per second), top to bottom, after the
@@ -68,6 +116,17 @@ misspelled key code is never held.
   held is false, the event stops: its later conditions, its actions and its sub-events do
   not run. A condition on an object that has no instance stops the event too, even with
   `not`.
+- **Expressions and picking.**
+  - A comparison that reads an object keeps the instances it is true for, like a
+    condition of that object. It may read one object only.
+  - In a condition or action of an object, that object means the instance it runs on:
+    `do Coin.setPosition(Coin.x() + 1, 0)` moves each picked coin.
+  - Any other object means its first picked instance; with none, a value is `0`, `""` or
+    `false`.
+  - Changing an object variable runs on each picked instance; a game or scene variable
+    changes once.
+- **Destroying.** A destroyed instance leaves at once: later conditions and actions of
+  the tick skip it.
 - **Sub-events** run after their event's actions, only when its conditions held. They
   start from their event's picking and can narrow it; that never changes their event's
   picking.
@@ -104,6 +163,12 @@ corner of the instance.
 | --------------------------- | --------------------------------------------------------------------------------------- |
 | `compareX(operator, value)` | the instance's x compares with the value: `"="`, `"!="`, `"<"`, `"<="`, `">"` or `">="` |
 | `compareY(operator, value)` | the same, for y                                                                         |
+| `isNear(object, distance)`  | another instance of the object is at most this many pixels away, top-left to top-left    |
+
+| Value | Gives                  |
+| ----- | ---------------------- |
+| `x()` | the instance's x       |
+| `y()` | the instance's y       |
 
 | Action                           | Does                                                                          |
 | -------------------------------- | ----------------------------------------------------------------------------- |
@@ -112,6 +177,7 @@ corner of the instance.
 | `moveAtSpeed(x, y)`              | moves it at this speed, in pixels per second, for one tick: run it every tick |
 | `keepInScene(width, height)`     | moves it back inside the scene, given its size                                |
 | `centerCamera(offsetX, offsetY)` | centers the camera on its position plus the offset: half its size centers it  |
+| `destroy()`                      | removes the instance from the scene                                           |
 
 ### Active
 
@@ -127,6 +193,31 @@ Besides the members of every object:
 | --------------------- | ----------------------------------------------------------------- |
 | `playAnimation(name)` | plays the animation from its first frame, unless it already plays |
 | `setFlipped(flipped)` | mirrors the instance (`true`) or shows it the right way (`false`) |
+
+### Text
+
+Besides the members of every object:
+
+| Value    | Gives          |
+| -------- | -------------- |
+| `text()` | the text shown |
+
+| Action          | Does               |
+| --------------- | ------------------ |
+| `setText(text)` | shows another text |
+
+### Counter
+
+Besides the members of every object:
+
+| Value     | Gives                |
+| --------- | -------------------- |
+| `value()` | the counter's number |
+
+| Action            | Does                                       |
+| ----------------- | ------------------------------------------ |
+| `setValue(value)` | sets the number                            |
+| `add(amount)`     | adds to the number; a negative amount takes away |
 
 ## Compiled code
 
