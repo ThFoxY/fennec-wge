@@ -23,6 +23,9 @@ export const INSTANCES_FILE = "instances.jsonl";
 /** Suffix of an event sheet. */
 export const EVENTS_FILE_SUFFIX = ".events";
 
+/** The event functions every scene may call, at the project's root (docs/adr/0060). */
+export const SHARED_FUNCTIONS_PATH = "functions.events";
+
 /** Folder of assets: images, and later sounds and fonts. */
 export const ASSETS_FOLDER = "assets";
 
@@ -80,6 +83,7 @@ export type ProjectFileKind =
   | { readonly kind: "scene"; readonly folder: string }
   | { readonly kind: "instances"; readonly folder: string }
   | { readonly kind: "events"; readonly folder: string }
+  | { readonly kind: "functions" }
   | { readonly kind: "image" }
   | { readonly kind: "image-settings"; readonly image: string }
   | { readonly kind: "unknown" }
@@ -92,6 +96,7 @@ export type ProjectFileKind =
  */
 export function classifyPath(path: string): ProjectFileKind {
   if (path === MANIFEST_PATH) return { kind: "manifest" };
+  if (path === SHARED_FUNCTIONS_PATH) return { kind: "functions" };
   if (path === ".gitignore" || path === ".gitattributes") return { kind: "generated" };
   const parts = path.split("/");
   if (parts[0] === OBJECTS_FOLDER) {

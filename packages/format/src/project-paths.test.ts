@@ -30,6 +30,8 @@ describe("objectPath and scenePaths", () => {
 describe("classifyPath", () => {
   it.each([
     ["fennec.json", { kind: "manifest" }],
+    ["functions.events", { kind: "functions" }],
+    ["scenes/functions.events", { kind: "unknown" }],
     [".gitignore", { kind: "generated" }],
     [".gitattributes", { kind: "generated" }],
     ["objects/player.object.json", { kind: "object" }],
