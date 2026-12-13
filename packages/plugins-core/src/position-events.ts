@@ -1,6 +1,7 @@
 /**
- * Conditions and actions on the position of instances, shared by every built-in object
- * that has one (docs/adr/0055). Positions are in scene pixels: the top-left corner.
+ * Conditions, actions and values on the position of instances, and `destroy`, shared by
+ * every built-in object (docs/adr/0055, docs/adr/0057). Positions are in scene pixels: the
+ * top-left corner.
  */
 import {
   Camera,
@@ -8,12 +9,13 @@ import {
   type Game,
   type InstanceAction,
   type InstanceCondition,
+  type InstanceValue,
   Position,
   Scene,
   sceneEntity,
   TICK_SECONDS,
 } from "@fennec-wge/runtime";
-import { numberParameter, stringParameter } from "./parameters.ts";
+import { numberParameter, objectParameter, stringParameter } from "./parameters.ts";
 
 /** How `compareX` and `compareY` compare. */
 export const COMPARISONS = ["=", "!=", "<", "<=", ">", ">="] as const;
@@ -57,6 +59,53 @@ function compareAxis(axis: "x" | "y"): InstanceCondition {
 export const POSITION_CONDITIONS: Readonly<Record<string, InstanceCondition>> = {
   compareX: compareAxis("x"),
   compareY: compareAxis("y"),
+  isNear: {
+    description:
+      "Is an instance of the other object at most this far? Measured between their positions, their top-left corners.",
+    parameters: [
+      objectParameter("other", "The other object; its picked instances count."),
+      numberParameter("distance", "The largest distance, in pixels."),
+    ],
+    test: (game, entity, [others, distance]) => {
+      if ((distance as number) < 0) return false;
+      const here = positionOf(game, entity);
+      const limit = (distance as number) ** 2;
+      for (const other of others as readonly Entity[]) {
+        if (other === entity) continue;
+        const there = positionOf(game, other);
+        const dx = there.x - here.x;
+        const dy = there.y - here.y;
+        if (dx * dx + dy * dy <= limit) return true;
+      }
+      return false;
+    },
+  },
+};
+
+function axisValue(axis: "x" | "y"): InstanceValue {
+  return {
+    description: `The instance's ${axis} position, in pixels.`,
+    parameters: [],
+    returns: "number",
+    get: (game, entity) => positionOf(game, entity)[axis],
+  };
+}
+
+/** Values every instance with a position has. */
+export const POSITION_VALUES: Readonly<Record<string, InstanceValue>> = {
+  x: axisValue("x"),
+  y: axisValue("y"),
+};
+
+/** Actions every built-in instance has, whatever its type. */
+export const INSTANCE_ACTIONS: Readonly<Record<string, InstanceAction>> = {
+  destroy: {
+    description: "Destroys the instance at once: later conditions and actions of the tick skip it.",
+    parameters: [],
+    run: (game, entity) => {
+      game.world.destroy(entity);
+    },
+  },
 };
 
 /** Actions every instance with a position has. */

@@ -15,7 +15,12 @@ import { ActiveObject, Animation } from "./active.ts";
 import { BackdropObject } from "./backdrop.ts";
 import { CORE_EVENT_PROVIDERS, CORE_OBJECT_TYPES } from "./index.ts";
 import { KEYBOARD_EVENTS } from "./keyboard-events.ts";
-import { POSITION_ACTIONS, POSITION_CONDITIONS } from "./position-events.ts";
+import {
+  INSTANCE_ACTIONS,
+  POSITION_ACTIONS,
+  POSITION_CONDITIONS,
+  POSITION_VALUES,
+} from "./position-events.ts";
 import { SCENE_EVENTS } from "./scene-events.ts";
 
 const DATA: GameData = {
@@ -86,6 +91,7 @@ describe("declarations", () => {
     ...CORE_OBJECT_TYPES.flatMap((type): [string, Members][] => [
       [type.type, type.conditions],
       [type.type, type.actions],
+      [type.type, type.values],
     ]),
     ...CORE_EVENT_PROVIDERS.flatMap((provider): [string, Members][] => [
       [provider.name, provider.conditions],
@@ -109,7 +115,8 @@ describe("declarations", () => {
   it("give both built-in objects the position members", () => {
     for (const type of [ActiveObject, BackdropObject]) {
       expect(type.conditions).toMatchObject(POSITION_CONDITIONS);
-      expect(type.actions).toMatchObject(POSITION_ACTIONS);
+      expect(type.actions).toMatchObject({ ...POSITION_ACTIONS, ...INSTANCE_ACTIONS });
+      expect(type.values).toBe(POSITION_VALUES);
     }
   });
 });
@@ -225,5 +232,45 @@ describe("Keyboard and Scene", () => {
       game.step();
     }
     expect(seen).toEqual([true, false]);
+  });
+});
+
+describe("isNear, x, y and destroy", () => {
+  const scene = DATA.scenes[0] as GameData["scenes"][number];
+  const data: GameData = {
+    ...DATA,
+    scenes: [
+      {
+        ...scene,
+        instances: [
+          ...scene.instances,
+          { id: "instance0002", objectId: "hero00000001", layerId: "layer0000001", x: 13, y: 24 },
+          { id: "instance0003", objectId: "hero00000001", layerId: "layer0000001", x: 90, y: 20 },
+        ],
+      },
+    ],
+  };
+
+  it("measures the distance between positions, never to the instance itself", () => {
+    const game = createGame({ data, objectTypes: CORE_OBJECT_TYPES, seed: 1 });
+    const [first, second, third] = game.world.query(Position) as [number, number, number];
+    expect(test(game, first, "isNear", [[first, second, third], 5])).toBe(true);
+    expect(test(game, first, "isNear", [[first, second, third], 4.9])).toBe(false);
+    expect(test(game, first, "isNear", [[first], 1000])).toBe(false);
+    expect(test(game, third, "isNear", [[first, second], 80])).toBe(true);
+    expect(test(game, third, "isNear", [[first, second], 77])).toBe(false);
+    expect(test(game, third, "isNear", [[], 1000])).toBe(false);
+    expect(test(game, first, "isNear", [[first, second, third], -5])).toBe(false);
+  });
+
+  it("read x and y, and destroy an instance", () => {
+    const game = createGame({ data, objectTypes: CORE_OBJECT_TYPES, seed: 1 });
+    const [first] = game.world.query(Position) as [number];
+    expect(POSITION_VALUES["x"]?.get(game, first, [])).toBe(10);
+    expect(POSITION_VALUES["y"]?.get(game, first, [])).toBe(20);
+    act(game, first, "destroy", []);
+    expect(game.world.isAlive(first)).toBe(false);
+    const wall = BackdropObject.actions?.["destroy"];
+    expect(wall).toBe(INSTANCE_ACTIONS["destroy"]);
   });
 });

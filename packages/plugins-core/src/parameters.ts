@@ -23,3 +23,8 @@ export function stringParameter(
 export function booleanParameter(name: string, description: string): ParameterInfo {
   return { name, type: "boolean", description };
 }
+
+/** An object parameter: it gets the picked instances of the object named. */
+export function objectParameter(name: string, description: string): ParameterInfo {
+  return { name, type: "object", description };
+}

@@ -2,7 +2,12 @@
  * The Backdrop object (`fennec.backdrop`): a still picture, such as scenery or a tile.
  */
 import { type ObjectType, Sprite } from "@fennec-wge/runtime";
-import { POSITION_ACTIONS, POSITION_CONDITIONS } from "./position-events.ts";
+import {
+  INSTANCE_ACTIONS,
+  POSITION_ACTIONS,
+  POSITION_CONDITIONS,
+  POSITION_VALUES,
+} from "./position-events.ts";
 import { IssueList, type Picture, readPicture } from "./properties.ts";
 
 /**
@@ -25,5 +30,6 @@ export const BackdropObject: ObjectType<BackdropProperties> = {
     world.add(entity, Sprite, { image: properties.image, cell: properties.cell, flipX: false });
   },
   conditions: POSITION_CONDITIONS,
-  actions: POSITION_ACTIONS,
+  actions: { ...POSITION_ACTIONS, ...INSTANCE_ACTIONS },
+  values: POSITION_VALUES,
 };
