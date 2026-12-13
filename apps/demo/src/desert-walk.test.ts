@@ -11,10 +11,13 @@ import {
   type Game,
   type GameData,
   type InputEvent,
+  Label,
   Position,
   SceneInstance,
   Sprite,
+  sceneEntity,
   TICK_SECONDS,
+  Variables,
 } from "@fennec-wge/runtime";
 import { describe, expect, it } from "vitest";
 import { compileProjectSheet, readProjectFiles } from "../event-sheets-plugin.ts";
@@ -129,6 +132,23 @@ describe("the desert event sheet", () => {
     game.step([key("up", "KeyD"), key("up", "KeyS"), key("down", "KeyW")]);
     for (let tick = 0; tick < 600; tick++) game.step();
     expect(positionOf(game, fennec).y).toBe(0);
+  });
+
+  it("collects the gem in the fennec's way, adds 10 to the score and shows it", () => {
+    const game = createDesertGame(DATA, EVENTS);
+    const gemId = DATA.objects.find((object) => object.name === "Gem")?.id;
+    const gems = (): number =>
+      game.world
+        .query(SceneInstance)
+        .filter((entity) => game.world.get(entity, SceneInstance)?.objectId === gemId).length;
+    const score = game.world.query(Label)[0] as Entity;
+    expect(gems()).toBe(5);
+    expect(game.world.get(score, Label)?.text).toBe("Score: 0");
+    game.step([key("down", "ArrowRight")]);
+    for (let tick = 1; tick < 60; tick++) game.step();
+    expect(gems()).toBe(4);
+    expect(game.world.get(sceneEntity(game.world) as Entity, Variables)).toEqual({ score: 10 });
+    expect(game.world.get(score, Label)?.text).toBe("Score: 10");
   });
 
   it("gives the same state hash for the same inputs", () => {

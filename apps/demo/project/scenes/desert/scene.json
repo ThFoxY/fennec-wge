@@ -5,18 +5,29 @@
   "id": "fy8nu40ugzec",
   "layers": [
     {
+      "followsCamera": true,
       "id": "uyzup9e9xo04",
       "name": "Sky"
     },
     {
+      "followsCamera": true,
       "id": "a2j1huorps8n",
       "name": "Ground"
     },
     {
+      "followsCamera": true,
       "id": "628vdgrjqwom",
       "name": "Actors"
+    },
+    {
+      "followsCamera": false,
+      "id": "0rvye4fb4md6",
+      "name": "HUD"
     }
   ],
   "name": "Desert",
+  "variables": {
+    "score": 0
+  },
   "width": 960
 }

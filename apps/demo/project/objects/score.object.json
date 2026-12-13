@@ -1,0 +1,12 @@
+{
+  "folder": "HUD",
+  "id": "9z4d7wsh47j1",
+  "name": "Score",
+  "properties": {
+    "color": "#4a2c12",
+    "size": 12,
+    "text": "Score: 0"
+  },
+  "type": "fennec.text",
+  "variables": {}
+}

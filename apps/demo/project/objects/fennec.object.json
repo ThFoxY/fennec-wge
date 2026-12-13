@@ -43,5 +43,6 @@
     },
     "startAnimation": "idle"
   },
-  "type": "fennec.active"
+  "type": "fennec.active",
+  "variables": {}
 }

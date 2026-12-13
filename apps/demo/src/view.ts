@@ -18,7 +18,9 @@ import {
   Position,
   SceneInstance,
   Sprite,
+  sceneEntity,
   startBrowserHost,
+  Variables,
 } from "@fennec-wge/runtime";
 import { createEventSystem } from "../project/scenes/desert/desert.events";
 import { createDesertGame } from "./desert-walk.ts";
@@ -100,6 +102,7 @@ async function runView(
   const fennec = game.world
     .query(SceneInstance)
     .find((entity) => game.world.get(entity, SceneInstance)?.objectId === fennecId);
+  const scene = sceneEntity(game.world);
   const resize = (): void => {
     renderer.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio);
   };
@@ -118,6 +121,9 @@ async function runView(
       renderer.draw(alpha);
       frames++;
       view.dataset["frames"] = String(frames);
+      if (scene !== undefined) {
+        view.dataset["score"] = String(game.world.get(scene, Variables)?.["score"]);
+      }
       if (fennec === undefined) return;
       view.dataset["fennecCell"] = String(game.world.get(fennec, Sprite)?.cell);
       view.dataset["fennecX"] = String(game.world.get(fennec, Position)?.x);

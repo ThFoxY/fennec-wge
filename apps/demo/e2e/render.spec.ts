@@ -62,6 +62,16 @@ for (const backend of BACKENDS) {
         .toBeGreaterThan(start + 20);
       await page.keyboard.up("ArrowRight");
     });
+
+    test("collects the gem in the fennec's way, and the score goes up", async ({ page }) => {
+      await page.goto(PAGE, { waitUntil: "domcontentloaded" });
+      const view = page.locator(`[data-view="${backend}"]`);
+      await started(view, backend);
+      await expect(view).toHaveAttribute("data-score", "0");
+      await page.keyboard.down("ArrowRight");
+      await expect(view).toHaveAttribute("data-score", "10", { timeout: 5_000 });
+      await page.keyboard.up("ArrowRight");
+    });
   });
 }
 
