@@ -9,7 +9,7 @@ community plugins ([ADR-0018](../../docs/adr/0018-built-in-objects-are-plugins.m
 |                       |                                                                                                                                               |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | Layer                 | Runtime (see [ARCHITECTURE.md](../../ARCHITECTURE.md))                                                                                        |
-| Status                | Backdrop and Active (M3), their event members (M4); Counter and Text in M5, behaviors M6                                                      |
+| Status                | Backdrop and Active (M3), their event members (M4), Text and Counter (M5); behaviors in M6                                                    |
 | Internal dependencies | `@fennec-wge/runtime`                                                                                                                         |
 | Reference             | [Object types](../../docs/reference/project-format.md#object-types), [events](../../docs/reference/events.md#built-in-conditions-and-actions) |
 
@@ -35,8 +35,9 @@ playAnimation(game.world, entity, "run"); // from a system; does nothing if alre
 | -------------------- | ------------------------------------------------------------------------ |
 | `backdrop.ts`        | `fennec.backdrop`: a still picture                                       |
 | `active.ts`          | `fennec.active`: animations, the `Animation` component and its system    |
+| `text.ts`            | `fennec.text` and `fennec.counter`: text on screen, through `Label`      |
 | `properties.ts`      | Reading properties: objects, numbers, names, pictures; issues with paths |
-| `position-events.ts` | Conditions and actions on positions, shared by every built-in object     |
+| `position-events.ts` | Members every built-in object shares: position, `isNear`, `destroy`      |
 | `keyboard-events.ts` | The `Keyboard` provider: keys by position or by character                |
 | `scene-events.ts`    | The `Scene` provider                                                     |
 | `parameters.ts`      | Short ways to declare parameters                                         |
