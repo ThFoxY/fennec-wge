@@ -3,7 +3,7 @@
  * entities and components, a seeded random generator, keyboard input, state hashing, a
  * headless mode and a browser host. The same seed and inputs always give the same game.
  * It also starts a game from a project's scene, with object types given by plugins, and
- * runs its compiled event sheet. See docs/adr/0041 to 0046, 0050 and 0054 to 0058.
+ * runs its compiled event sheet. See docs/adr/0041 to 0046, 0050 and 0054 to 0060.
  */
 export { hashValue, type PlainValue } from "./canonical-encoding.ts";
 export {
@@ -19,6 +19,7 @@ export {
   type InstanceAction,
   type InstanceCondition,
   type InstanceValue,
+  MAX_CALL_DEPTH,
   type ParameterInfo,
   type ParameterType,
   Picking,

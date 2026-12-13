@@ -5,6 +5,7 @@ import {
   EventSheetError,
   type InstanceAction,
   type InstanceCondition,
+  MAX_CALL_DEPTH,
 } from "./events.ts";
 import type { GameData } from "./game-data.ts";
 import type { ObjectType } from "./object-type.ts";
@@ -307,6 +308,67 @@ describe("Picking", () => {
   });
 });
 
+describe("or groups, for each and function calls", () => {
+  const DOT_ID = "dot000000001";
+
+  it("adds up what the branches that held picked, and keeps all for a branch that picked none", () => {
+    const seen: (readonly number[] | boolean)[] = [];
+    const game = gameWith((library) => (current) => {
+      const tick = library.startTick(current);
+      const two = tick.child();
+      seen.push(
+        two.any([
+          (pick) => pick.filter(DOT_ID, AT_LEAST_X, [20], false),
+          (pick) => pick.filter(DOT_ID, AT_LEAST_X, [10], true),
+          (pick) => pick.filter(DOT_ID, AT_LEAST_X, [1000], false),
+        ]),
+      );
+      seen.push(two.instances(DOT_ID));
+      const overlapping = tick.child();
+      overlapping.any([
+        (pick) => pick.filter(DOT_ID, AT_LEAST_X, [10], false),
+        (pick) => pick.filter(DOT_ID, AT_LEAST_X, [20], false),
+        (pick) => pick.filter(DOT_ID, AT_LEAST_X, [10], true),
+      ]);
+      seen.push(overlapping.instances(DOT_ID));
+      const free = tick.child();
+      free.any([(pick) => pick.filter(DOT_ID, AT_LEAST_X, [20], false), () => true]);
+      seen.push(free.instances(DOT_ID));
+      seen.push(
+        tick.child().any([() => false, (pick) => pick.filter(DOT_ID, AT_LEAST_X, [99], false)]),
+      );
+    });
+    game.step();
+    expect(seen).toEqual([true, [2, 4], [2, 3, 4], [2, 3, 4], false]);
+  });
+
+  it("loops over each picked instance, alone, and skips one destroyed by an earlier turn", () => {
+    const turns: (readonly number[])[] = [];
+    const game = gameWith((library) => (current) => {
+      for (const pick of library.startTick(current).eachInstance(DOT_ID)) {
+        turns.push(pick.instances(DOT_ID));
+        if (pick.first(DOT_ID) === 2) current.world.destroy(3);
+      }
+    });
+    game.step();
+    expect(turns).toEqual([[2], [4]]);
+  });
+
+  it("picks one instance for a call, and stops nesting past MAX_CALL_DEPTH", () => {
+    const library = new EventLibrary(DATA.objects, [DOT, GHOST], [CLOCK]);
+    const game = gameWith(() => () => {});
+    const pick = library.startTick(game);
+    expect(pick.only(DOT_ID, 3).instances(DOT_ID)).toEqual([3]);
+    expect(pick.instances(DOT_ID)).toEqual([2, 3, 4]);
+    expect(() => library.checkDepth(MAX_CALL_DEPTH, "spin")).not.toThrow();
+    expect(() => library.checkDepth(MAX_CALL_DEPTH + 1, "spin")).toThrow(
+      new EventSheetError(
+        "Event functions are nested more than 64 calls deep, at spin: check that its recursion stops",
+      ),
+    );
+  });
+});
+
 describe("createGame with an event sheet", () => {
   it("runs the event sheet first in each tick, before the game's systems", () => {
     const order: string[] = [];
@@ -374,6 +436,24 @@ describe("values and variables", () => {
     });
     game.step();
     expect(checks).toBe(3);
+  });
+
+  it("reads the first instance of an object without checking all of it after each destroy", () => {
+    let checks = 0;
+    const game = gameWith((library) => (current) => {
+      const pick = library.startTick(current).child();
+      expect(pick.first("dot000000001")).toBe(2);
+      const isAlive = vi.spyOn(current.world, "isAlive");
+      // A loop that destroys its instance, then reads another object, on each turn.
+      for (const entity of [4, 3]) {
+        current.world.destroy(entity);
+        expect(pick.first("dot000000001")).toBe(2);
+      }
+      checks = isAlive.mock.calls.length;
+      isAlive.mockRestore();
+    });
+    game.step();
+    expect(checks).toBe(2);
   });
 
   it("filters with a test, and reads the first picked instance", () => {
