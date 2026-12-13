@@ -8,10 +8,27 @@ import { EventLibrary, type EventProvider, type EventSystemFactory } from "./eve
 import { Game, type System } from "./game.ts";
 import type { GameData, GameObject, GameScene, ImageSettings } from "./game-data.ts";
 import type { ObjectType, PropertyIssue } from "./object-type.ts";
-import { Camera, Position, Scene, SceneInstance } from "./scene-components.ts";
-import type { Entity, World } from "./world.ts";
+import {
+  Camera,
+  GameVariablesHolder,
+  Position,
+  Scene,
+  SceneInstance,
+  Variables,
+} from "./scene-components.ts";
+import type { World } from "./world.ts";
 
-export { Camera, Position, Scene, SceneInstance, Sprite } from "./scene-components.ts";
+export {
+  Camera,
+  GameVariablesHolder,
+  Label,
+  Position,
+  Scene,
+  SceneInstance,
+  Sprite,
+  Variables,
+} from "./scene-components.ts";
+export { gameVariablesEntity, sceneEntity } from "./scene-entities.ts";
 
 /** Thrown when project data cannot start a game; the message says what to fix. */
 export class GameDataError extends Error {
@@ -99,22 +116,6 @@ export function createGame(options: CreateGameOptions): Game {
   });
 }
 
-/** The scene entity last found in each world, checked again on each call. */
-const sceneEntities = new WeakMap<World, Entity>();
-
-/**
- * The entity of the running scene, which holds `Scene` and `Camera`. Fast enough to call
- * for every instance in a tick: the entity found is kept while it still has its `Scene`.
- */
-export function sceneEntity(world: World): Entity | undefined {
-  const known = sceneEntities.get(world);
-  if (known !== undefined && world.isAlive(known) && world.has(known, Scene)) return known;
-  const found = world.query(Scene)[0];
-  if (found === undefined) sceneEntities.delete(world);
-  else sceneEntities.set(world, found);
-  return found;
-}
-
 function typesByName(objectTypes: readonly ObjectType[]): Map<string, ObjectType> {
   const types = new Map<string, ObjectType>();
   for (const objectType of objectTypes) {
@@ -133,7 +134,10 @@ function describeIssue(object: GameObject, issue: PropertyIssue): string {
   return `The object "${object.name}" (${object.type}): ${path}: ${issue.message}`;
 }
 
-/** Creates the scene's entity, then one entity per instance, in the order given. */
+/**
+ * Creates the scene's entity, then one entity per instance, in the order given, then the
+ * entity of the game's variables.
+ */
 function startScene(
   world: World,
   data: GameData,
@@ -149,8 +153,10 @@ function startScene(
     width: definition.width,
     height: definition.height,
     backgroundColor: definition.backgroundColor,
+    layersFollowCamera: definition.layers.map((layer) => layer.followsCamera !== false),
   });
   world.add(self, Camera, { x: width / 2, y: height / 2 });
+  world.add(self, Variables, { ...definition.variables });
 
   const layers = new Map(definition.layers.map((layer, index) => [layer.id, index]));
   const objects = new Map(data.objects.map((object) => [object.id, object]));
@@ -165,7 +171,13 @@ function startScene(
     const entity = world.create();
     world.add(entity, SceneInstance, { id: instance.id, objectId: object.id, layer });
     world.add(entity, Position, { x: instance.x, y: instance.y });
+    if (object.variables !== undefined && Object.keys(object.variables).length > 0) {
+      world.add(entity, Variables, { ...object.variables });
+    }
     // Every object was parsed above, and has a type, or createGame threw.
     (types.get(object.type) as ObjectType).create(world, entity, parsed.get(object.id));
   }
+  const game = world.create();
+  world.add(game, GameVariablesHolder, {});
+  world.add(game, Variables, { ...data.manifest.variables });
 }

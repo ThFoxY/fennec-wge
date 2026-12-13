@@ -7,15 +7,24 @@ const PROJECT: Project = {
     name: "Tiny",
     startSceneId: "s00000000001",
     settings: { width: 320, height: 180, textureFiltering: "smooth" },
+    variables: {},
   },
   objects: [
-    { id: "o00000000002", name: "Wall", folder: "", type: "fennec.backdrop", properties: {} },
+    {
+      id: "o00000000002",
+      name: "Wall",
+      folder: "",
+      type: "fennec.backdrop",
+      properties: {},
+      variables: {},
+    },
     {
       id: "o00000000001",
       name: "Hero",
       folder: "",
       type: "fennec.active",
       properties: { speed: -0 },
+      variables: { lives: 3 },
     },
   ],
   scenes: [
@@ -27,7 +36,8 @@ const PROJECT: Project = {
         width: 320,
         height: 180,
         backgroundColor: "#000000",
-        layers: [{ id: "l00000000001", name: "Main" }],
+        layers: [{ id: "l00000000001", name: "Main", followsCamera: true }],
+        variables: {},
       },
       instances: [
         { id: "i00000000002", objectId: "o00000000001", layerId: "l00000000001", x: 1.5, y: 0 },
@@ -74,7 +84,7 @@ describe("saveProject", () => {
   it("writes canonical JSON and instances sorted by ID", () => {
     const files = saveProject(PROJECT);
     expect(files.get("objects/hero.object.json")).toBe(
-      '{\n  "folder": "",\n  "id": "o00000000001",\n  "name": "Hero",\n  "properties": {\n    "speed": 0\n  },\n  "type": "fennec.active"\n}\n',
+      '{\n  "folder": "",\n  "id": "o00000000001",\n  "name": "Hero",\n  "properties": {\n    "speed": 0\n  },\n  "type": "fennec.active",\n  "variables": {\n    "lives": 3\n  }\n}\n',
     );
     expect(files.get("scenes/main-menu/instances.jsonl")).toBe(
       '{"id":"i00000000001","layerId":"l00000000001","objectId":"o00000000002","x":0,"y":0}\n' +

@@ -134,7 +134,7 @@ describe("fennec check", () => {
     expect(run(["check", folder])).toEqual({
       code: EXIT_CODES.problems,
       stdout: [
-        'objects/ground.object.json:5:17  error  invalid-value  properties: There is no built-in object type "fennec.backdrops". The built-in types are fennec.backdrop, fennec.active',
+        'objects/ground.object.json:5:17  error  invalid-value  properties: There is no built-in object type "fennec.backdrops". The built-in types are fennec.backdrop, fennec.active, fennec.text, fennec.counter',
         "1 error, 0 warnings.",
       ],
       stderr: [],
@@ -344,7 +344,7 @@ describe("event sheets", () => {
     const result = run(["check", folder]);
     expect(result.code).toBe(EXIT_CODES.problems);
     expect(result.stdout).toEqual([
-      'scenes/level-1/level-1.events:4:13  error  event-reference  The object "Player" (fennec.active) has no action named "fly". Its actions: setPosition, moveBy, moveAtSpeed, keepInScene, centerCamera, playAnimation, setFlipped',
+      'scenes/level-1/level-1.events:4:13  error  event-reference  The object "Player" (fennec.active) has no action named "fly". Its actions: setPosition, moveBy, moveAtSpeed, keepInScene, centerCamera, destroy, playAnimation, setFlipped',
       "1 error, 0 warnings.",
     ]);
     writeFileSync(join(folder, SHEET), "evnt\n");

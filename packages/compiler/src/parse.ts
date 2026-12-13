@@ -4,13 +4,11 @@
  * goes on. The lines under a broken event line may get follow-up mistakes.
  */
 import { ID_PATTERN } from "@fennec-wge/format";
-import type { EventValue } from "@fennec-wge/runtime";
 import type { EventSheetIssue } from "./issues.ts";
+import { LineError, LineReader, readConditionTest, readStatement } from "./parse-expression.ts";
 import type {
   ActionNode,
-  ArgumentNode,
   BodyItem,
-  CallNode,
   CommentNode,
   ConditionNode,
   EventNode,
@@ -33,21 +31,7 @@ interface OpenEvent {
   phase: 0 | 1 | 2;
 }
 
-/** A mistake on one line, thrown inside the line reader and reported by the loop. */
-class LineError extends Error {
-  readonly column: number;
-  constructor(column: number, message: string) {
-    super(message);
-    this.column = column;
-  }
-}
-
-const WORD = /[\p{L}_][\p{L}\p{N}_]*/uy;
-/** Condition and action names are camelCase (docs/adr/0055), so they make valid code. */
-const MEMBER = /^[a-z][A-Za-z0-9]*$/;
 const ID_RUN = /[0-9A-Za-z_]+/y;
-const NUMBER = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
-const VALUE_HINT = 'a number such as 90, a string such as "run", true or false';
 
 /** Reads an event sheet. Lines may end with LF or CRLF. */
 export function parseEventSheet(text: string): ParseResult {
@@ -200,174 +184,11 @@ function readCondition(reader: LineReader, line: number, blankLineBefore: boolea
     reader.spaces();
     negated = true;
   }
-  return { kind: "condition", negated, call: readCall(reader), line, blankLineBefore };
+  return { kind: "condition", negated, test: readConditionTest(reader), line, blankLineBefore };
 }
 
 function readAction(reader: LineReader, line: number, blankLineBefore: boolean): ActionNode {
   reader.word();
   if (reader.spaces() === 0) throw reader.error("Put a space after do");
-  return { kind: "action", call: readCall(reader), line, blankLineBefore };
-}
-
-function readCall(reader: LineReader): CallNode {
-  const ownerAt = reader.position();
-  let owner: string;
-  if (reader.peek() === '"') {
-    owner = reader.string();
-  } else {
-    const word = reader.match(WORD);
-    if (word === undefined) {
-      throw reader.error(
-        'Expected an object or a built-in, such as Fennec or Keyboard, or a name in quotes: "Big coin"',
-      );
-    }
-    owner = word;
-  }
-  if (reader.peek() !== ".") {
-    throw reader.error(
-      `Expected a dot after ${owner}, then a condition or an action: ${owner}.name()`,
-    );
-  }
-  reader.next();
-  const memberAt = reader.position();
-  const member = reader.match(WORD);
-  if (member === undefined)
-    throw reader.error("Expected the name of a condition or an action after the dot");
-  if (!MEMBER.test(member)) {
-    throw new LineError(
-      memberAt.column,
-      "A condition or an action has a camelCase name: letters and digits, starting with a lower-case letter",
-    );
-  }
-  reader.spaces();
-  const openAt = reader.position();
-  if (reader.peek() !== "(")
-    throw reader.error(`Expected ( after ${member}: write ${member}() when it takes no value`);
-  reader.next();
-  const args: ArgumentNode[] = [];
-  reader.spaces();
-  if (reader.peek() === ")") {
-    reader.next();
-  } else {
-    for (;;) {
-      args.push(readArgument(reader));
-      reader.spaces();
-      const separator = reader.peek();
-      if (separator === ")") {
-        reader.next();
-        break;
-      }
-      if (separator !== ",")
-        throw reader.error("Expected a comma between values, or ) after the last one");
-      reader.next();
-      reader.spaces();
-    }
-  }
-  reader.spaces();
-  if (!reader.atEnd()) {
-    throw reader.error(
-      "Nothing comes after the closing ). A comment goes on its own line, starting with #",
-    );
-  }
-  return { owner, ownerAt, member, memberAt, arguments: args, openAt };
-}
-
-function readArgument(reader: LineReader): ArgumentNode {
-  const at = reader.position();
-  let value: EventValue;
-  if (reader.peek() === '"') {
-    value = reader.string();
-  } else if (reader.peekWord() === "true" || reader.peekWord() === "false") {
-    value = reader.word() === "true";
-  } else {
-    const text = reader.match(NUMBER);
-    if (text === undefined) throw reader.error(`Expected a value: ${VALUE_HINT}`);
-    value = Number(text);
-    if (!Number.isFinite(value)) throw new LineError(at.column, "This number is too large");
-  }
-  return { value, at };
-}
-
-/** Reads the tokens of one line, after its indentation. */
-class LineReader {
-  private readonly text: string;
-  private readonly line: number;
-  private readonly firstColumn: number;
-  private index = 0;
-
-  constructor(text: string, line: number, firstColumn: number) {
-    this.text = text;
-    this.line = line;
-    this.firstColumn = firstColumn;
-  }
-
-  atEnd(): boolean {
-    return this.index >= this.text.length;
-  }
-
-  peek(): string {
-    return this.text.charAt(this.index);
-  }
-
-  next(): void {
-    this.index++;
-  }
-
-  position(): SourcePosition {
-    return { line: this.line, column: this.firstColumn + this.index };
-  }
-
-  error(message: string): LineError {
-    return new LineError(this.firstColumn + this.index, message);
-  }
-
-  /** Skips spaces and tabs; returns how many. */
-  spaces(): number {
-    const start = this.index;
-    while (this.peek() === " " || this.peek() === "\t") this.index++;
-    return this.index - start;
-  }
-
-  /** Reads text matching a sticky pattern, or nothing. */
-  match(pattern: RegExp): string | undefined {
-    pattern.lastIndex = this.index;
-    const found = pattern.exec(this.text)?.[0];
-    if (found !== undefined) this.index += found.length;
-    return found;
-  }
-
-  peekWord(): string | undefined {
-    WORD.lastIndex = this.index;
-    return WORD.exec(this.text)?.[0];
-  }
-
-  /** The character after the word here. */
-  peekAfterWord(): string {
-    return this.text.charAt(this.index + (this.peekWord()?.length ?? 0));
-  }
-
-  word(): string {
-    return this.match(WORD) ?? "";
-  }
-
-  /** Reads a string in double quotes, with JSON escapes such as \" and \n. */
-  string(): string {
-    const start = this.index;
-    this.index++;
-    while (!this.atEnd() && this.peek() !== '"') {
-      this.index += this.peek() === "\\" ? 2 : 1;
-    }
-    if (this.atEnd()) {
-      throw new LineError(this.firstColumn + start, "This string has no closing quote");
-    }
-    this.index++;
-    try {
-      return JSON.parse(this.text.slice(start, this.index)) as string;
-    } catch {
-      throw new LineError(
-        this.firstColumn + start,
-        'This string is not valid: write \\" for a quote, \\\\ for a backslash and \\n for a new line',
-      );
-    }
-  }
+  return { kind: "action", statement: readStatement(reader), line, blankLineBefore };
 }

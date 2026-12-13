@@ -8,9 +8,9 @@ in Node and in the browser.
 |                       |                                                                            |
 | --------------------- | -------------------------------------------------------------------------- |
 | Layer                 | Project (see [ARCHITECTURE.md](../../ARCHITECTURE.md))                     |
-| Status                | Events with conditions, actions, sub-events, `not` and literal values (M4) |
+| Status                | Events, sub-events and `not` (M4); variables and expressions (M5)         |
 | Internal dependencies | `@fennec-wge/format`, `@fennec-wge/runtime`                                |
-| Reference             | [Events](../../docs/reference/events.md), ADR-0052 to ADR-0055             |
+| Reference             | [Events](../../docs/reference/events.md), ADR-0052 to ADR-0057             |
 
 ## Usage
 
@@ -23,6 +23,8 @@ const { code, issues } = compileEventSheet(text, {
   objects: project.objects,
   objectTypes: CORE_OBJECT_TYPES,
   providers: CORE_EVENT_PROVIDERS,
+  gameVariables: project.manifest.variables,
+  sceneVariables: scene.definition.variables,
 });
 // code: a module exporting createEventSystem, or undefined; issues: line, column, message
 
@@ -39,8 +41,10 @@ const checkEvents = createEventsCheck({
 | ----------------- | ---------------------------------------------------------------------- |
 | `syntax-tree.ts`  | The syntax tree: events, conditions, actions, comments, with positions |
 | `parse.ts`        | Text → syntax tree, with every syntax mistake at its line and column   |
+| `parse-expression.ts` | Expressions, comparisons and assignments of one line               |
 | `format-sheet.ts` | Syntax tree → canonical text; IDs for events that have none            |
 | `check-names.ts`  | Owners, conditions, actions and arguments checked against the plugins  |
+| `check-expressions.ts` | Names and types of expressions: variables, values, functions      |
 | `generate.ts`     | Checked tree → readable TypeScript module                              |
 | `compile.ts`      | Entry points: compile, check, and the check given to `loadProject`     |
 | `issues.ts`       | Mistakes, with problem codes of the project format                     |

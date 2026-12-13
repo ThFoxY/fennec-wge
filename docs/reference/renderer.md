@@ -69,6 +69,11 @@ animation plays.
 - **Camera.** The scene's `Camera` is the point at the center of the screen. The screen
   stays inside the scene; a scene smaller than the screen is centered on it.
 - **Background.** The scene's `backgroundColor` fills the screen.
+- **Text.** An entity with a `Position` and a `Label` (`text`, `size` in game pixels,
+  `color`) is drawn as text in the browser's sans-serif font, with sprites in the same
+  order. The Text and Counter objects add it ([ADR-0058](../adr/0058-text-and-fixed-layers.md)).
+- **Fixed layers.** A layer whose `followsCamera` is `false` ignores the camera: its
+  positions are screen pixels, as for a HUD.
 
 ## Filtering
 
@@ -103,8 +108,9 @@ per document: to show two, put each in its own frame, as the render demo does.
 ## Writing a backend
 
 A backend implements `RenderBackend`: its `name`, `resize(fit)`, `draw(frame)` and
-`destroy()`. A `Frame` is plain data: the background color and the sprites, from back to
-front, each with its image, cell, flip and position on the screen in game pixels. The
+`destroy()`. A `Frame` is plain data: the background color and its `items`, from back to
+front, each with its position on the screen in game pixels: a sprite (`kind: "sprite"`,
+image, cell, flip) or a label (`kind: "label"`, text, size, color). The
 renderer's tests use a fake backend that only stores frames. Only the backend imports a
 graphics library; it lives in its own entry point, such as `@fennec-wge/renderer/pixi`.
 

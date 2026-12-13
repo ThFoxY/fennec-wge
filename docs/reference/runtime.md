@@ -203,22 +203,27 @@ all the errors at once. Then it creates one entity for the scene (the start scen
 | --------------- | --------------------------------------------------------- |
 | `Position`      | `x`, `y`: the top-left corner, in game pixels             |
 | `SceneInstance` | the instance's `id`, its `objectId` and its `layer` index |
+| `Variables`     | its object's variables, copied; only if it declares some  |
 | (its type's)    | whatever the object type adds, such as a `Sprite` to draw |
 
 A `Sprite` is the image an entity shows: its `image` path, the `cell` of the image's grid
 (`null` for a plain image) and `flipX`. It is game state, set by object types and read by
-the [renderer](./renderer.md).
+the [renderer](./renderer.md). A `Label` is text to draw: `text`, `size` and `color`.
 
-The scene entity has a `Scene` (its `id`, `width`, `height` and `backgroundColor`) and a
+The scene entity has a `Scene` (its `id`, `width`, `height`, `backgroundColor` and
+`layersFollowCamera`), the scene's `Variables`, and a
 `Camera`: the point at the center of the screen, which starts at the center of the
-project's resolution. Move the camera to scroll; `sceneEntity(world)` finds it. Each tick
+project's resolution. Move the camera to scroll; `sceneEntity(world)` finds it. One more entity, marked
+`GameVariablesHolder`, holds the game's `Variables`; `gameVariablesEntity(world)` finds it.
+Variables are game state, in the state hash
+([ADR-0056](../adr/0056-typed-variables-in-three-scopes.md)). Each tick
 runs the event sheet first, then the systems given in `systems`, then the systems of the
 object types.
 
-An **object type** is a plugin: `{ type, parse, create, systems?, conditions?, actions? }`.
+An **object type** is a plugin: `{ type, parse, create, systems?, conditions?, actions?, values? }`.
 `parse` checks an object's properties and returns them typed, or a list of issues; `create`
 adds the components of a new instance; `systems` gives the systems that run each tick for
-every object of the type; `conditions` and `actions` are what event sheets may use on its
+every object of the type; `conditions`, `actions` and `values` are what event sheets may use on its
 instances. `checkObjectProperties` runs `parse` for `fennec check`, so property
 errors show at their file and line. The built-in types are in `@fennec-wge/plugins-core`;
 see the [project format](./project-format.md#object-types) for their properties.
@@ -227,8 +232,9 @@ see the [project format](./project-format.md#object-types) for their properties.
 
 Plugins declare conditions and actions as data
 ([ADR-0055](../adr/0055-event-members-plugin-api.md)): a `description`, `parameters`
-(each with a camelCase `name`, a `type` of `number`, `string` or `boolean`, a description
-and, for strings, optional `choices`), and the logic:
+(each with a camelCase `name`, a `type` of `number`, `string`, `boolean` or `object`, a
+description and, for strings, optional `choices`), and the logic. An `object` parameter
+gets the picked instances of the object named, as an array of entities.
 
 | Kind                | Declared in                       | Logic                                |
 | ------------------- | --------------------------------- | ------------------------------------ |
@@ -236,10 +242,16 @@ and, for strings, optional `choices`), and the logic:
 | `InstanceAction`    | an object type's `actions`        | `run(game, entity, args)`            |
 | `GlobalCondition`   | an `EventProvider`'s `conditions` | `test(game, args) → boolean`         |
 | `GlobalAction`      | an `EventProvider`'s `actions`    | `run(game, args)`                    |
+| `InstanceValue`     | an object type's `values`         | `get(game, entity, args) → value`    |
+| `GlobalValue`       | an `EventProvider`'s `values`     | `get(game, args) → value`            |
+
+A value also declares what it `returns`: `number`, `string` or `boolean`
+([ADR-0057](../adr/0057-expressions-in-event-sheets.md)).
 
 An `EventProvider` has a PascalCase `name`, such as `Keyboard`. A compiled event sheet
 looks its members up once, through `EventLibrary`, and runs them each tick with `Picking`,
-which holds the instances each event has picked. A module compiled for other plugins
+which holds the instances each event has picked; an instance destroyed during a tick
+leaves every picking at once. A module compiled for other plugins
 throws an `EventSheetError` when the game starts.
 
 ## Browser host

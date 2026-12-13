@@ -10,16 +10,25 @@ describe("@fennec-wge/plugins-core public API", () => {
       "COMPARISONS",
       "CORE_EVENT_PROVIDERS",
       "CORE_OBJECT_TYPES",
+      "CounterObject",
+      "CounterValue",
+      "INSTANCE_ACTIONS",
       "KEYBOARD_EVENTS",
       "MAX_ANIMATION_FPS",
+      "MAX_FONT_SIZE",
+      "MAX_TEXT_LENGTH",
       "POSITION_ACTIONS",
       "POSITION_CONDITIONS",
+      "POSITION_VALUES",
       "SCENE_EVENTS",
+      "TextObject",
       "playAnimation",
     ]);
     expect(plugins.CORE_OBJECT_TYPES.map((objectType) => objectType.type)).toEqual([
       "fennec.backdrop",
       "fennec.active",
+      "fennec.text",
+      "fennec.counter",
     ]);
   });
 });

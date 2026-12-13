@@ -61,7 +61,8 @@ as `k3f9x0q2m7ab`. IDs never change and carry no meaning
     "textureFiltering": "pixel",
     "width": 480
   },
-  "startSceneId": "4hx2k9q7wm3a"
+  "startSceneId": "4hx2k9q7wm3a",
+  "variables": { "highScore": 0 }
 }
 ```
 
@@ -72,6 +73,7 @@ as `k3f9x0q2m7ab`. IDs never change and carry no meaning
 | `startSceneId`              | ID of the scene the game starts with                  |
 | `settings.width`, `height`  | Game resolution in pixels, 1 to 16384                 |
 | `settings.textureFiltering` | `"smooth"` or `"pixel"` (nearest-neighbor, pixel art) |
+| `variables`                 | The game's [variables](#variables)                    |
 
 The resolution is the size of the game's screen. The screen is scaled to fit the window,
 with bars around it; with `"pixel"` filtering, by a whole number of device pixels, so that
@@ -97,7 +99,8 @@ every pixel has the same size ([ADR-0051](../adr/0051-game-screen-fit-and-scroll
     },
     "startAnimation": "idle"
   },
-  "type": "fennec.active"
+  "type": "fennec.active",
+  "variables": { "hasKey": false, "lives": 3 }
 }
 ```
 
@@ -108,6 +111,7 @@ every pixel has the same size ([ADR-0051](../adr/0051-game-screen-fit-and-scroll
 | `folder`     | Folder in the editor's resource tree                                   |
 | `type`       | Plugin that implements the object, such as `fennec.active`             |
 | `properties` | Settings of the plugin, any JSON values; each plugin validates its own |
+| `variables`  | [Variables](#variables) of each instance                               |
 
 `fennec check` checks the properties of the [built-in types](#object-types) and reports
 errors at their line. Properties of other types are kept as they are.
@@ -122,15 +126,23 @@ errors at their line. Properties of other types are kept as they are.
   "id": "4hx2k9q7wm3a",
   "layers": [
     {
+      "followsCamera": true,
       "id": "0b7mz3k1q9xd",
       "name": "Background"
     },
     {
+      "followsCamera": true,
       "id": "9e2r8w4t6y1u",
       "name": "Main"
+    },
+    {
+      "followsCamera": false,
+      "id": "h5u7d2s8n4cq",
+      "name": "HUD"
     }
   ],
   "name": "Level 1",
+  "variables": { "score": 0 },
   "width": 1920
 }
 ```
@@ -141,9 +153,24 @@ errors at their line. Properties of other types are kept as they are.
 | `width`, `height`      | Scene size in pixels, 1 to 1,000,000                                 |
 | `backgroundColor`      | `#` and six lower-case hexadecimal digits                            |
 | `layers`               | At least one layer. The first is drawn at the back. Names are unique |
+| `layers[].followsCamera` | `true` to scroll with the camera; `false` to stay on the screen, as a HUD |
+| `variables`            | The scene's [variables](#variables)                                  |
 
 A scene larger than the resolution scrolls: the camera shows part of it, and stays inside
-it. Within a layer, instances are drawn in the order of `instances.jsonl`.
+it. On a layer that does not follow the camera, positions are screen pixels
+([ADR-0058](../adr/0058-text-and-fixed-layers.md)). Within a layer, instances are drawn in the order of `instances.jsonl`.
+
+### Variables
+
+`fennec.json`, each `scene.json` and each object file have a `variables` key: variables by
+name, with their first value ([ADR-0056](../adr/0056-typed-variables-in-three-scopes.md)).
+Write `{}` for none.
+
+- The value gives the type: a number, a string or `true`/`false`. It cannot change type.
+- Names start with a letter, then letters, digits or `_`, up to 64 characters.
+- At most 1000 variables in each file.
+- An object's variables are copied to each of its instances. Event sheets read and change
+  them: [Events](events.md#variables-and-expressions).
 
 ### `scenes/<name>/instances.jsonl`
 
@@ -246,6 +273,26 @@ Each animation has:
 | `frames` | Pictures, at least one. They may mix cells of sheets and single images    |
 | `fps`    | Frames per second, above 0 and at most 1000; independent of the tick rate |
 | `loop`   | `true` to start again after the last frame, `false` to stay on it         |
+
+### `fennec.text`
+
+A text drawn on screen, in the browser's sans-serif font. Every key is optional.
+
+| Key     | Value                                                    |
+| ------- | -------------------------------------------------------- |
+| `text`  | The text it starts with, at most 10,000 characters; `""` |
+| `size`  | Font size in game pixels, above 0 and at most 512; 16    |
+| `color` | `#` and six lower-case hexadecimal digits; `"#ffffff"`   |
+
+### `fennec.counter`
+
+A number drawn on screen, like a Text. Every key is optional.
+
+| Key     | Value                                |
+| ------- | ------------------------------------ |
+| `value` | The number it starts with; 0         |
+| `size`  | As for a Text                        |
+| `color` | As for a Text                        |
 
 ## Canonical form
 

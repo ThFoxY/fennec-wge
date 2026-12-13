@@ -1,6 +1,6 @@
 /**
  * The compiler's entry points: compile an event sheet to a module, and check one for
- * `fennec check` and `fennec format` (docs/adr/0052 to 0055).
+ * `fennec check` and `fennec format` (docs/adr/0052 to 0057).
  */
 import {
   createProblem,
@@ -35,7 +35,7 @@ export function compileEventSheet(text: string, options: CompileOptions): Compil
   if (parsed.issues.length > 0) return { code: undefined, issues: parsed.issues };
   const names = checkNames(parsed.sheet, options);
   if (names.issues.length > 0) return { code: undefined, issues: sortIssues(names.issues) };
-  return { code: generateModule(parsed.sheet, names.calls, options.path), issues: [] };
+  return { code: generateModule(parsed.sheet, names, options.path), issues: [] };
 }
 
 /** The mistakes in an event sheet, and its canonical text. */
@@ -74,10 +74,15 @@ export interface EventPlugins {
  * become problems of the project, and the canonical text is what `fennec format` writes.
  */
 export function createEventsCheck(plugins: EventPlugins, newId?: () => string): EventsCheck {
-  return (file, text, project): EventsCheckResult => {
+  return (file, text, project, scene): EventsCheckResult => {
     const { issues, formatted } = checkEventSheet(
       text,
-      { ...plugins, objects: project.objects },
+      {
+        ...plugins,
+        objects: project.objects,
+        gameVariables: project.manifest.variables,
+        sceneVariables: scene.definition.variables,
+      },
       newId,
     );
     const problems: Problem[] = issues.map((issue) =>

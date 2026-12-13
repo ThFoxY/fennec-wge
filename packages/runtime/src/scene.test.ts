@@ -5,10 +5,13 @@ import {
   Camera,
   createGame,
   GameDataError,
+  GameVariablesHolder,
+  gameVariablesEntity,
   Position,
   Scene,
   SceneInstance,
   sceneEntity,
+  Variables,
 } from "./scene.ts";
 import { defineComponent } from "./world.ts";
 
@@ -58,8 +61,17 @@ const DATA: GameData = {
     name: "Test",
     startSceneId: "scene0000001",
     settings: { width: 320, height: 180, textureFiltering: "pixel" },
+    variables: { best: 0 },
   },
-  objects: [{ id: "object000001", name: "Box", type: "test.box", properties: { size: 2 } }],
+  objects: [
+    {
+      id: "object000001",
+      name: "Box",
+      type: "test.box",
+      properties: { size: 2 },
+      variables: { hits: 0, label: "box" },
+    },
+  ],
   scenes: [
     {
       definition: {
@@ -70,8 +82,9 @@ const DATA: GameData = {
         backgroundColor: "#102030",
         layers: [
           { id: "layer0000001", name: "Back" },
-          { id: "layer0000002", name: "Front" },
+          { id: "layer0000002", name: "Front", followsCamera: false },
         ],
+        variables: { score: 0, over: false },
       },
       instances: [
         { id: "instance0001", objectId: "object000001", layerId: "layer0000002", x: 10, y: 20 },
@@ -104,6 +117,7 @@ describe("createGame", () => {
       width: 640,
       height: 360,
       backgroundColor: "#102030",
+      layersFollowCamera: [true, false],
     });
     expect(game.world.get(scene, Camera)).toEqual({ x: 160, y: 90 });
     expect(game.world.query(SceneInstance)).toEqual([2, 3]);
@@ -114,6 +128,33 @@ describe("createGame", () => {
     });
     expect(game.world.get(3, Position)).toEqual({ x: 30, y: 40 });
     expect(game.world.get(3, Size)).toEqual({ size: 2 });
+  });
+
+  it("gives the scene, each instance and the game a copy of their variables", () => {
+    const game = createGame({ data: DATA, objectTypes: [BOX], seed: 1 });
+    const { world } = game;
+    expect(world.get(1, Variables)).toEqual({ score: 0, over: false });
+    expect(world.get(2, Variables)).toEqual({ hits: 0, label: "box" });
+    const holder = gameVariablesEntity(world);
+    expect(holder).toBe(4);
+    expect(world.has(4, GameVariablesHolder)).toBe(true);
+    expect(world.get(4, Variables)).toEqual({ best: 0 });
+    (world.get(2, Variables) as { hits: number }).hits = 5;
+    expect(world.get(3, Variables)).toEqual({ hits: 0, label: "box" });
+    expect(DATA.objects[0]?.variables).toEqual({ hits: 0, label: "box" });
+  });
+
+  it("gives no variables to instances of an object that has none", () => {
+    const data: GameData = {
+      ...DATA,
+      manifest: { ...DATA.manifest, variables: {} },
+      objects: [{ id: "object000001", name: "Box", type: "test.box", properties: { size: 2 } }],
+    };
+    const { world } = createGame({ data, objectTypes: [BOX], seed: 1 });
+    expect(world.has(2, Variables)).toBe(false);
+    expect(world.get(4, Variables)).toEqual({});
+    world.destroy(4);
+    expect(gameVariablesEntity(world)).toBeUndefined();
   });
 
   it("runs the game's systems, then each type's systems", () => {
@@ -231,11 +272,23 @@ describe("sceneEntity", () => {
     expect(sceneEntity(world)).toBe(1);
     world.remove(1, Scene);
     const other = world.create();
-    world.add(other, Scene, { id: "s", width: 1, height: 1, backgroundColor: "#000000" });
+    world.add(other, Scene, {
+      id: "s",
+      width: 1,
+      height: 1,
+      backgroundColor: "#000000",
+      layersFollowCamera: [],
+    });
     expect(sceneEntity(world)).toBe(other);
     world.destroy(other);
     expect(sceneEntity(world)).toBeUndefined();
-    world.add(1, Scene, { id: "s", width: 1, height: 1, backgroundColor: "#000000" });
+    world.add(1, Scene, {
+      id: "s",
+      width: 1,
+      height: 1,
+      backgroundColor: "#000000",
+      layersFollowCamera: [],
+    });
     expect(sceneEntity(world)).toBe(1);
   });
 });

@@ -8,6 +8,8 @@ export { cellRegion, gridSize, type ImageRegion, resolveFiltering } from "./imag
 export {
   type BackendName,
   type BackendPreference,
+  type DrawnItem,
+  type DrawnLabel,
   type DrawnSprite,
   type Frame,
   type RenderBackend,

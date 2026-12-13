@@ -6,5 +6,8 @@
     "textureFiltering": "pixel",
     "width": 480
   },
-  "startSceneId": "4hx2k9q7wm3a"
+  "startSceneId": "4hx2k9q7wm3a",
+  "variables": {
+    "highScore": 0
+  }
 }

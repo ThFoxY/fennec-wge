@@ -44,6 +44,7 @@ describe("World", () => {
     expect(world.get(entity, Position)).toBeUndefined();
     expect(world.query(Position)).toEqual([]);
     expect(world.destroy(99)).toBe(false);
+    expect(world.destroyedCount).toBe(1);
   });
 
   it("refuses a component for an entity that does not exist", () => {

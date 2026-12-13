@@ -6,5 +6,6 @@
     "cell": 3,
     "image": "assets/tiles/desert.png"
   },
-  "type": "fennec.backdrop"
+  "type": "fennec.backdrop",
+  "variables": {}
 }

@@ -14,6 +14,7 @@ const MANIFEST = {
   name: "My Game",
   startSceneId: "s00000000001",
   settings: { width: 480, height: 270, textureFiltering: "pixel" },
+  variables: { highScore: 0 },
 };
 
 const OBJECT = {
@@ -22,6 +23,7 @@ const OBJECT = {
   folder: "Characters",
   type: "fennec.active",
   properties: { speed: 120, frames: ["a", "b"], meta: { solid: true, tint: null } },
+  variables: { lives: 3, title: "Hero", hasKey: false },
 };
 
 const SCENE = {
@@ -32,9 +34,10 @@ const SCENE = {
   height: 1080,
   backgroundColor: "#1a2b3c",
   layers: [
-    { id: "l00000000001", name: "Background" },
-    { id: "l00000000002", name: "Main" },
+    { id: "l00000000001", name: "Background", followsCamera: true },
+    { id: "l00000000002", name: "Main", followsCamera: true },
   ],
+  variables: {},
 };
 
 const INSTANCE = {
@@ -110,7 +113,7 @@ describe("ProjectManifestSchema", () => {
     const problems = problemsOf(ProjectManifestSchema, json({ ...withoutName, author: "x" }));
     expect(problems).toEqual([
       '1:1 Missing key "name"',
-      '9:13 Unknown key "author". Remove it or fix its spelling',
+      '12:13 Unknown key "author". Remove it or fix its spelling',
     ]);
   });
 
@@ -136,7 +139,7 @@ describe("ObjectDefinitionSchema", () => {
   it("keeps keys such as constructor and __proto__ in properties, at any depth", () => {
     const text =
       '{"id": "o00000000001", "name": "Player", "folder": "", "type": "fennec.active", ' +
-      '"properties": {"constructor": 1, "prototype": [2], "__proto__": {"__proto__": 3, "constructor": {}}}}';
+      '"properties": {"constructor": 1, "prototype": [2], "__proto__": {"__proto__": 3, "constructor": {}}}, "variables": {}}';
     const { value, positions } = parseJson(text);
     const result = validateValue(ObjectDefinitionSchema, value, "file.json", positions);
     expect(result.success).toBe(true);
@@ -176,19 +179,25 @@ describe("SceneDefinitionSchema", () => {
     [{ ...SCENE, height: 1_000_001 }, /height: Expected a size of at most 1000000/],
     [{ ...SCENE, layers: [] }, /layers: A scene needs at least one layer/],
     [
-      { ...SCENE, layers: [{ id: "l00000000001", name: " Main" }] },
+      { ...SCENE, layers: [{ id: "l00000000001", name: " Main", followsCamera: true }] },
       /layers\[0\]\.name: The name must not start/,
     ],
-    [{ ...SCENE, layers: [{ id: "l00000000001" }] }, /layers\[0\]: Missing key "name"/],
+    [
+      { ...SCENE, layers: [{ id: "l00000000001", followsCamera: true }] },
+      /layers\[0\]: Missing key "name"/,
+    ],
   ])("rejects %j", (value, message) => {
     const problems = problemsOf(SceneDefinitionSchema, json(value));
     expect(problems.join("\n")).toMatch(message);
   });
 
   it("points at the line of the wrong value", () => {
-    const text = json({ ...SCENE, layers: [SCENE.layers[0], { id: "bad", name: "Main" }] });
+    const text = json({
+      ...SCENE,
+      layers: [SCENE.layers[0], { id: "bad", name: "Main", followsCamera: true }],
+    });
     expect(problemsOf(SceneDefinitionSchema, text)).toEqual([
-      "14:13 layers[1].id: Expected an ID: 12 characters from 0-9 and a-z",
+      "15:13 layers[1].id: Expected an ID: 12 characters from 0-9 and a-z",
     ]);
   });
 });
@@ -208,5 +217,42 @@ describe("describePath", () => {
     expect(describePath(["layers", 0, "name"])).toBe("layers[0].name");
     expect(describePath(["properties", "max speed", "$x"])).toBe('properties["max speed"].$x');
     expect(describePath([0])).toBe("[0]");
+  });
+});
+
+describe("variables", () => {
+  it.each([
+    [{ "2lives": 3 }, /variables\["2lives"\]: The variable name "2lives" must start with a letter/],
+    [{ __proto__x: 1 }, /variable name "__proto__x" must start with a letter/],
+    [{ ["a".repeat(65)]: 1 }, /at most 64 characters/],
+    [{ lives: null }, /variables\.lives: A variable's initial value is a number/],
+    [{ lives: [3] }, /variables\.lives: A variable's initial value/],
+    [{ lives: { max: 3 } }, /variables\.lives: A variable's initial value/],
+    [[], /variables: Expected a JSON object/],
+  ])("rejects the variables %j", (variables, message) => {
+    const problems = problemsOf(ObjectDefinitionSchema, json({ ...OBJECT, variables }));
+    expect(problems.join("\n")).toMatch(message);
+  });
+
+  it("accepts names in any script, and at most 1000 variables", () => {
+    const many = Object.fromEntries(Array.from({ length: 1000 }, (_, index) => [`v${index}`, 0]));
+    expect(problemsOf(ProjectManifestSchema, json({ ...MANIFEST, variables: many }))).toEqual([]);
+    const accented = { ...MANIFEST, variables: { épée: "", vie_2: 1 } };
+    expect(problemsOf(ProjectManifestSchema, json(accented))).toEqual([]);
+    const tooMany = { ...MANIFEST, variables: { ...many, extra: 1 } };
+    expect(problemsOf(ProjectManifestSchema, json(tooMany)).join("\n")).toMatch(
+      /at most 1000 variables, not 1001/,
+    );
+  });
+
+  it("needs variables in every file, and followsCamera on every layer", () => {
+    const { variables: _, ...scene } = SCENE;
+    expect(problemsOf(SceneDefinitionSchema, json(scene)).join("\n")).toMatch(
+      /Missing key "variables"/,
+    );
+    const layers = [{ id: "l00000000001", name: "Main" }];
+    expect(problemsOf(SceneDefinitionSchema, json({ ...SCENE, layers })).join("\n")).toMatch(
+      /layers\[0\]: Missing key "followsCamera"/,
+    );
   });
 });

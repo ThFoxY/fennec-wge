@@ -2,7 +2,7 @@
  * The plugin API for object types (docs/adr/0050). Built-in objects such as Active and
  * Backdrop use it, like any plugin will (docs/adr/0018).
  */
-import type { InstanceAction, InstanceCondition } from "./events.ts";
+import type { InstanceAction, InstanceCondition, InstanceValue } from "./events.ts";
 import type { System } from "./game.ts";
 import type { GameObject, ImageSettings, JsonValue } from "./game-data.ts";
 import type { Entity, World } from "./world.ts";
@@ -54,6 +54,8 @@ export interface ObjectType<Properties = unknown> {
   readonly conditions?: Readonly<Record<string, InstanceCondition>>;
   /** Actions event sheets may run on instances of this type, by camelCase name. */
   readonly actions?: Readonly<Record<string, InstanceAction>>;
+  /** Values event sheets may read from instances of this type, such as `x`. */
+  readonly values?: Readonly<Record<string, InstanceValue>>;
 }
 
 /**

@@ -1,18 +1,26 @@
 /**
- * Conditions and actions of event sheets, as plugins declare them (docs/adr/0055), and
- * implicit picking, which compiled event sheets use to run them (docs/adr/0054).
+ * Conditions, actions and values of event sheets, as plugins declare them (docs/adr/0055,
+ * docs/adr/0057), variables (docs/adr/0056), and implicit picking, which compiled event
+ * sheets use to run them (docs/adr/0054).
  */
 import type { Game, System } from "./game.ts";
-import type { GameObject } from "./game-data.ts";
+import type { GameObject, VariableValue } from "./game-data.ts";
 import type { ObjectType } from "./object-type.ts";
-import { SceneInstance } from "./scene-components.ts";
+import { SceneInstance, Variables } from "./scene-components.ts";
+import { gameVariablesEntity, sceneEntity } from "./scene-entities.ts";
 import type { Entity } from "./world.ts";
 
-/** The type of a condition's or action's parameter. */
-export type ParameterType = "number" | "string" | "boolean";
+/** The type of a value: of a variable, of an expression, or that a plugin value returns. */
+export type ValueType = "number" | "string" | "boolean";
 
-/** A value given to a condition or an action. */
-export type EventValue = number | string | boolean;
+/**
+ * The type of a condition's or action's parameter. An `object` parameter gets the picked
+ * instances of the object named, such as `Fennec` in `Gem.isNear(Fennec, 12)`.
+ */
+export type ParameterType = ValueType | "object";
+
+/** A value given to a condition, an action or a value: picked instances for `object`. */
+export type EventValue = VariableValue | readonly Entity[];
 
 /** A parameter of a condition or an action. */
 export interface ParameterInfo {
@@ -45,6 +53,20 @@ export interface InstanceAction extends EventMemberInfo {
   readonly run: (game: Game, entity: Entity, args: readonly EventValue[]) => void;
 }
 
+/** A value of each instance of an object, such as its `x()`, read by expressions. */
+export interface InstanceValue extends EventMemberInfo {
+  /** The type of what `get` returns. */
+  readonly returns: ValueType;
+  /** Reads the value of one instance. Arguments match `parameters`. */
+  readonly get: (game: Game, entity: Entity, args: readonly EventValue[]) => VariableValue;
+}
+
+/** A value of the game as a whole, read by expressions. */
+export interface GlobalValue extends EventMemberInfo {
+  readonly returns: ValueType;
+  readonly get: (game: Game, args: readonly EventValue[]) => VariableValue;
+}
+
 /** A condition that tests the game as a whole, such as a key being held. */
 export interface GlobalCondition extends EventMemberInfo {
   readonly test: (game: Game, args: readonly EventValue[]) => boolean;
@@ -66,6 +88,7 @@ export interface EventProvider {
   readonly description: string;
   readonly conditions?: Readonly<Record<string, GlobalCondition>>;
   readonly actions?: Readonly<Record<string, GlobalAction>>;
+  readonly values?: Readonly<Record<string, GlobalValue>>;
 }
 
 /** Creates the system that runs a compiled event sheet: what a compiled module exports. */
@@ -124,6 +147,32 @@ export class EventLibrary {
     return member(this.provider(provider).actions, name, `${provider} has no action`);
   }
 
+  /** The global value `provider.name`. */
+  globalValue(provider: string, name: string): GlobalValue {
+    return member(this.provider(provider).values, name, `${provider} has no value`);
+  }
+
+  /** The value `name` of the object with this ID. */
+  instanceValue(objectId: string, name: string): InstanceValue {
+    const { object, type } = this.objectType(objectId);
+    return member(type.values, name, `The object "${object.name}" has no value`);
+  }
+
+  /** The variables of an instance, to read and change. */
+  variables(game: Game, entity: Entity): Record<string, VariableValue> {
+    return variablesOf(game, entity, `the instance ${entity}`);
+  }
+
+  /** The variables of the running scene. */
+  sceneVariables(game: Game): Record<string, VariableValue> {
+    return variablesOf(game, sceneEntity(game.world), "the scene");
+  }
+
+  /** The game's variables. */
+  gameVariables(game: Game): Record<string, VariableValue> {
+    return variablesOf(game, gameVariablesEntity(game.world), "the game");
+  }
+
   /** The condition `name` of the object with this ID. */
   instanceCondition(objectId: string, name: string): InstanceCondition {
     const { object, type } = this.objectType(objectId);
@@ -168,6 +217,20 @@ export class EventLibrary {
   }
 }
 
+function variablesOf(
+  game: Game,
+  entity: Entity | undefined,
+  owner: string,
+): Record<string, VariableValue> {
+  const variables = entity === undefined ? undefined : game.world.get(entity, Variables);
+  if (variables === undefined) {
+    throw new EventSheetError(
+      `The event sheet reads variables of ${owner}, which has none. Compile it again`,
+    );
+  }
+  return variables;
+}
+
 /** Reads an own property only, so names such as `toString` are never found by accident. */
 function member<T>(
   members: Readonly<Record<string, T>> | undefined,
@@ -180,10 +243,20 @@ function member<T>(
   return members[name] as T;
 }
 
-/** The instances of each object at the start of a tick, built when first needed. Internal. */
+/**
+ * The instances of each object, built when first needed in a tick, and the instances still
+ * alive among those listed. Internal.
+ */
 export class InstanceIndex {
   private readonly game: Game;
   private byObject: Map<string, Entity[]> | undefined;
+  /** `World.destroyedCount` when the lists were built: while equal, all are alive. */
+  private builtAt = 0;
+  /** Lists already filtered, with `World.destroyedCount` then: reads in loops stay O(1). */
+  private readonly checked = new WeakMap<
+    readonly Entity[],
+    { readonly count: number; readonly alive: readonly Entity[] }
+  >();
 
   constructor(game: Game) {
     this.game = game;
@@ -192,6 +265,7 @@ export class InstanceIndex {
   /** Every instance of an object, in entity order. */
   instancesOf(objectId: string): readonly Entity[] {
     if (this.byObject === undefined) {
+      this.builtAt = this.game.world.destroyedCount;
       const byObject = new Map<string, Entity[]>();
       this.game.world.each([SceneInstance], (entity, instance) => {
         const list = byObject.get(instance.objectId);
@@ -201,6 +275,32 @@ export class InstanceIndex {
       this.byObject = byObject;
     }
     return this.byObject.get(objectId) ?? [];
+  }
+
+  /**
+   * The living entities of a list built this tick: the list itself until an entity is
+   * destroyed, then a copy without the destroyed ones.
+   */
+  alive(list: readonly Entity[]): readonly Entity[] {
+    const { world } = this.game;
+    const count = world.destroyedCount;
+    if (count === this.builtAt) return list;
+    const known = this.checked.get(list);
+    if (known !== undefined && known.count === count) return known.alive;
+    let kept: Entity[] | undefined;
+    for (let index = 0; index < list.length; index++) {
+      const entity = list[index] as Entity;
+      const living = world.isAlive(entity);
+      if (kept !== undefined) {
+        if (living) kept.push(entity);
+      } else if (!living) {
+        kept = list.slice(0, index);
+      }
+    }
+    const alive = kept ?? list;
+    this.checked.set(list, { count, alive });
+    this.checked.set(alive, { count, alive });
+    return alive;
   }
 }
 
@@ -226,9 +326,17 @@ export class Picking {
     return new Picking(this.game, this.index, new Map(this.picked));
   }
 
-  /** The picked instances of an object: all of them until a condition picks some. */
+  /**
+   * The picked instances of an object that are still alive: all of them until a condition
+   * picks some.
+   */
   instances(objectId: string): readonly Entity[] {
-    return this.picked.get(objectId) ?? this.index.instancesOf(objectId);
+    return this.index.alive(this.picked.get(objectId) ?? this.index.instancesOf(objectId));
+  }
+
+  /** The first picked instance of an object, in creation order, if any. */
+  first(objectId: string): Entity | undefined {
+    return this.instances(objectId)[0];
   }
 
   /**
@@ -259,8 +367,67 @@ export class Picking {
     return result.length > 0;
   }
 
-  /** Runs an action on each picked instance of an object, in entity order. */
+  /**
+   * A variable of the first picked instance of an object, or `fallback` when none is
+   * picked: how an expression reads an object other than the one it acts on.
+   */
+  variableOf(objectId: string, name: string, fallback: VariableValue): VariableValue {
+    const entity = this.first(objectId);
+    const variables = entity === undefined ? undefined : this.game.world.get(entity, Variables);
+    return variables !== undefined && Object.hasOwn(variables, name)
+      ? (variables[name] as VariableValue)
+      : fallback;
+  }
+
+  /** A value of the first picked instance of an object, or `fallback` when none is picked. */
+  valueOf(
+    objectId: string,
+    value: InstanceValue,
+    args: readonly EventValue[],
+    fallback: VariableValue,
+  ): VariableValue {
+    const entity = this.first(objectId);
+    return entity === undefined ? fallback : value.get(this.game, entity, args);
+  }
+
+  /**
+   * Keeps the picked instances of an object for which `test` is true: for comparisons, and
+   * for conditions whose arguments are computed for each instance. Returns false when none
+   * is left.
+   */
+  filterWith(objectId: string, test: (entity: Entity) => boolean): boolean {
+    const all = this.instances(objectId);
+    let kept: Entity[] | undefined;
+    for (let index = 0; index < all.length; index++) {
+      const entity = all[index] as Entity;
+      const keep = test(entity);
+      if (kept !== undefined) {
+        if (keep) kept.push(entity);
+      } else if (!keep) {
+        kept = all.slice(0, index);
+      }
+    }
+    const result = kept ?? all;
+    this.picked.set(objectId, result);
+    return result.length > 0;
+  }
+
+  /**
+   * Runs an action on each picked instance of an object, in entity order. An instance
+   * destroyed by the action on an earlier one is skipped.
+   */
   act(objectId: string, action: InstanceAction, args: readonly EventValue[]): void {
-    for (const entity of this.instances(objectId)) action.run(this.game, entity, args);
+    const { world } = this.game;
+    for (const entity of this.instances(objectId)) {
+      if (world.isAlive(entity)) action.run(this.game, entity, args);
+    }
+  }
+
+  /** Runs `run` for each picked instance of an object, like `act`. */
+  each(objectId: string, run: (entity: Entity) => void): void {
+    const { world } = this.game;
+    for (const entity of this.instances(objectId)) {
+      if (world.isAlive(entity)) run(entity);
+    }
   }
 }

@@ -1,24 +1,73 @@
 /**
- * Generates the TypeScript module of an event sheet (docs/adr/0053). The code is meant to
- * be read and stepped through in a debugger: one block per event, one `if` for its
- * conditions, one line per action, and a comment with the event's line in the sheet.
- * It imports types only, so stripping them leaves plain JavaScript with no import.
+ * Generates the TypeScript module of an event sheet (docs/adr/0053, docs/adr/0057). The
+ * code is meant to be read and stepped through in a debugger: one block per event, one
+ * `if` for its conditions, one statement per action, and a comment with the event's line
+ * in the sheet. It imports types only, so stripping them leaves plain JavaScript with no
+ * import.
  */
-import type { ResolvedCall } from "./check-names.ts";
-import type { CallNode, EventNode, EventSheet } from "./syntax-tree.ts";
+import type { ValueType } from "@fennec-wge/runtime";
+import type { EventSheetObject, NameCheck } from "./check-names.ts";
+import type {
+  ActionNode,
+  CallNode,
+  ConditionNode,
+  EventNode,
+  EventSheet,
+  ExpressionNode,
+} from "./syntax-tree.ts";
 
-/** Builds the module's code. Every call of an enabled event must be in `calls`. */
-export function generateModule(
-  sheet: EventSheet,
-  calls: ReadonlyMap<CallNode, ResolvedCall>,
-  source: string,
-): string {
+/** Where an expression is written: its picking, and the instance it is on, if any. */
+interface Place {
+  readonly pick: string;
+  readonly subject: EventSheetObject | undefined;
+  /** The name holding the subject's variables, inside an assignment. */
+  readonly variables?: string;
+}
+
+/** Helper functions a module defines when it uses them. */
+const HELPERS = {
+  divide: [
+    "/** Division by zero gives 0 (docs/adr/0057). */",
+    "function divide(a: number, b: number): number {",
+    "  return b === 0 ? 0 : a / b;",
+    "}",
+  ],
+  remainder: [
+    "/** The remainder of a division by zero is 0 (docs/adr/0057). */",
+    "function remainder(a: number, b: number): number {",
+    "  return b === 0 ? 0 : a % b;",
+    "}",
+  ],
+  randomBelow: [
+    "/** A whole number from 0 to n - 1, from the game's seeded generator; else 0. */",
+    "function randomBelow(game: Game, n: number): number {",
+    "  const count = Math.min(Math.floor(n), 4294967296);",
+    "  return count >= 1 ? game.random.nextInt(0, count - 1) : 0;",
+    "}",
+  ],
+} as const;
+
+const MATH_FUNCTIONS: Readonly<Record<string, string>> = {
+  floor: "Math.floor",
+  round: "Math.round",
+  abs: "Math.abs",
+  min: "Math.min",
+  max: "Math.max",
+};
+
+/** Builds the module's code. `check` must come from `checkNames` on the same sheet. */
+export function generateModule(sheet: EventSheet, check: NameCheck, source: string): string {
   const names = new Names();
+  const gameVariables = names.claim("gameVariables");
+  const sceneVariables = names.claim("sceneVariables");
+  names.claim("randomBelow");
   const declarations: string[] = [];
   const objectConstants = new Map<string, string>();
   const handles = new Map<string, string>();
+  const helpers = new Set<keyof typeof HELPERS>();
+  const scopes = new Set<"game" | "scene">();
 
-  const objectConstant = (object: { id: string; name: string }): string => {
+  const objectConstant = (object: EventSheetObject): string => {
     let constant = objectConstants.get(object.id);
     if (constant === undefined) {
       constant = names.claim(`${identifierFrom(object.name)}Id`);
@@ -27,8 +76,17 @@ export function generateModule(
     }
     return constant;
   };
-  const handle = (call: CallNode, kind: "condition" | "action"): string => {
-    const resolved = resolve(calls, call);
+  const resolve = (call: CallNode) => {
+    const resolved = check.calls.get(call);
+    if (resolved === undefined) {
+      throw new Error(
+        `The call ${call.owner}.${call.member} was not checked: run checkNames first`,
+      );
+    }
+    return resolved;
+  };
+  const handle = (call: CallNode, kind: "Condition" | "Action" | "Value"): string => {
+    const resolved = resolve(call);
     const owner =
       resolved.kind === "global" ? jsString(resolved.provider) : objectConstant(resolved.object);
     const key = `${kind} ${owner} ${call.member}`;
@@ -37,12 +95,155 @@ export function generateModule(
       const ownerName = resolved.kind === "global" ? resolved.provider : resolved.object.name;
       name = names.claim(identifierFrom(ownerName) + capitalize(call.member));
       handles.set(key, name);
-      const method =
-        (resolved.kind === "global" ? "global" : "instance") +
-        (kind === "condition" ? "Condition" : "Action");
+      const method = (resolved.kind === "global" ? "global" : "instance") + kind;
       declarations.push(`const ${name} = library.${method}(${owner}, ${jsString(call.member)});`);
     }
     return name;
+  };
+  const objectOf = (node: ExpressionNode): EventSheetObject => {
+    const object = check.objects.get(node as never);
+    if (object === undefined) throw new Error("An object name was not checked");
+    return object;
+  };
+  const typeOf = (node: ExpressionNode): ValueType => {
+    const type = check.types.get(node);
+    if (type === undefined) throw new Error("A variable or value was not checked");
+    return type;
+  };
+
+  const expression = (node: ExpressionNode, place: Place): string => {
+    switch (node.kind) {
+      case "literal":
+        if (check.objects.has(node))
+          return `${place.pick}.instances(${objectConstant(objectOf(node))})`;
+        return typeof node.value === "string" ? jsString(node.value) : String(node.value);
+      case "objectName":
+        return `${place.pick}.instances(${objectConstant(objectOf(node))})`;
+      case "group":
+        return `(${expression(node.expression, place)})`;
+      case "scopeVariable": {
+        scopes.add(node.scope);
+        const holder = node.scope === "game" ? gameVariables : sceneVariables;
+        return `(${property(holder, node.name)} as ${typeOf(node)})`;
+      }
+      case "objectVariable": {
+        const object = objectOf(node);
+        const type = typeOf(node);
+        if (object === place.subject) {
+          const holder = place.variables ?? "library.variables(game, entity)";
+          return `(${property(holder, node.name)} as ${type})`;
+        }
+        return `(${place.pick}.variableOf(${objectConstant(object)}, ${jsString(node.name)}, ${fallback(type)}) as ${type})`;
+      }
+      case "call": {
+        const resolved = resolve(node);
+        const name = handle(node, "Value");
+        const args = argumentList(node, place);
+        const type = typeOf(node);
+        if (resolved.kind === "global") return `(${name}.get(game, ${args}) as ${type})`;
+        if (resolved.object === place.subject) {
+          return `(${name}.get(game, entity, ${args}) as ${type})`;
+        }
+        return `(${place.pick}.valueOf(${objectConstant(resolved.object)}, ${name}, ${args}, ${fallback(type)}) as ${type})`;
+      }
+      case "function": {
+        const args = node.arguments.map((argument) => expression(argument, place));
+        if (node.name === "str") return `String(${args[0]})`;
+        if (node.name === "random") {
+          helpers.add("randomBelow");
+          return `randomBelow(game, ${args[0]})`;
+        }
+        return `${MATH_FUNCTIONS[node.name]}(${args.join(", ")})`;
+      }
+      case "negation":
+        return `-(${expression(node.operand, place)})`;
+      case "binary": {
+        const left = expression(node.left, place);
+        const right = expression(node.right, place);
+        if (node.operator === "/" || node.operator === "%") {
+          const helper = node.operator === "/" ? "divide" : "remainder";
+          helpers.add(helper);
+          return `${helper}(${left}, ${right})`;
+        }
+        return `${left} ${node.operator} ${right}`;
+      }
+    }
+  };
+  const argumentList = (call: CallNode, place: Place): string =>
+    `[${call.arguments.map((argument) => expression(argument, place)).join(", ")}]`;
+  /** Literal arguments only: the list is the same for every instance. */
+  const isConstant = (call: CallNode): boolean =>
+    call.arguments.every((argument) => argument.kind === "literal" && !check.objects.has(argument));
+
+  const condition = (item: ConditionNode, pick: string): string => {
+    const not = item.negated ? "!" : "";
+    const plan = check.conditions.get(item);
+    if (plan === undefined) throw new Error(`The condition at line ${item.line} was not checked`);
+    const { test } = item;
+    if (plan.kind === "plugin" && test.kind === "call") {
+      const resolved = resolve(test);
+      const name = handle(test, "Condition");
+      if (resolved.kind === "global") {
+        return `${not}${name}.test(game, ${argumentList(test, { pick, subject: undefined })})`;
+      }
+      const object = objectConstant(resolved.object);
+      if (isConstant(test)) {
+        return `${pick}.filter(${object}, ${name}, ${argumentList(test, { pick, subject: undefined })}, ${item.negated})`;
+      }
+      const args = argumentList(test, { pick, subject: resolved.object });
+      return `${pick}.filterWith(${object}, (entity) => ${not}${name}.test(game, entity, ${args}))`;
+    }
+    const object = plan.kind === "expression" ? plan.object : undefined;
+    const place: Place = { pick, subject: object };
+    const code =
+      test.kind === "comparison"
+        ? `${expression(test.left, place)} ${COMPARISONS[test.operator]} ${expression(test.right, place)}`
+        : expression(test, place);
+    const tested = item.negated ? `!(${code})` : code;
+    return object === undefined
+      ? tested
+      : `${pick}.filterWith(${objectConstant(object)}, (entity) => ${tested})`;
+  };
+
+  const action = (item: ActionNode, pick: string): string[] => {
+    const { statement } = item;
+    if (statement.kind === "call") {
+      const resolved = resolve(statement);
+      const name = handle(statement, "Action");
+      if (resolved.kind === "global") {
+        return [`${name}.run(game, ${argumentList(statement, { pick, subject: undefined })});`];
+      }
+      const object = objectConstant(resolved.object);
+      if (isConstant(statement)) {
+        return [
+          `${pick}.act(${object}, ${name}, ${argumentList(statement, { pick, subject: undefined })});`,
+        ];
+      }
+      const args = argumentList(statement, { pick, subject: resolved.object });
+      return [`${pick}.each(${object}, (entity) => ${name}.run(game, entity, ${args}));`];
+    }
+    const { target, operator, value } = statement;
+    const type = typeOf(target);
+    const assign = (place: Place, holder: string): string => {
+      const right = expression(value, place);
+      const wrapped = value.kind === "binary" ? `(${right})` : right;
+      const current = `(${property(holder, target.name)} as ${type})`;
+      const computed =
+        operator === "=" ? right : `${current} ${operator === "+=" ? "+" : "-"} ${wrapped}`;
+      return `${property(holder, target.name)} = ${computed};`;
+    };
+    if (target.kind === "scopeVariable") {
+      scopes.add(target.scope);
+      const holder = target.scope === "game" ? gameVariables : sceneVariables;
+      return [assign({ pick, subject: undefined }, holder)];
+    }
+    const object = objectOf(target);
+    return [
+      `${pick}.each(${objectConstant(object)}, (entity) => {`,
+      "  const variables = library.variables(game, entity);",
+      `  ${assign({ pick, subject: object, variables: "variables" }, "variables")}`,
+      "});",
+    ];
   };
 
   const body: string[] = [];
@@ -67,27 +268,9 @@ export function generateModule(
     const lines: string[] = [];
     const children: EventNode[] = [];
     for (const item of event.body) {
-      if (item.kind === "condition") {
-        const name = handle(item.call, "condition");
-        const resolved = resolve(calls, item.call);
-        const args = argumentList(item.call);
-        tests.push(
-          resolved.kind === "global"
-            ? `${item.negated ? "!" : ""}${name}.test(game, ${args})`
-            : `${pick}.filter(${objectConstant(resolved.object)}, ${name}, ${args}, ${item.negated})`,
-        );
-      } else if (item.kind === "action") {
-        const name = handle(item.call, "action");
-        const resolved = resolve(calls, item.call);
-        const args = argumentList(item.call);
-        lines.push(
-          resolved.kind === "global"
-            ? `${name}.run(game, ${args});`
-            : `${pick}.act(${objectConstant(resolved.object)}, ${name}, ${args});`,
-        );
-      } else if (item.kind === "event") {
-        children.push(item);
-      }
+      if (item.kind === "condition") tests.push(condition(item, pick));
+      else if (item.kind === "action") lines.push(...action(item, pick));
+      else if (item.kind === "event") children.push(item);
     }
     let actionsIndentation = inner;
     if (tests.length > 0) {
@@ -109,17 +292,34 @@ export function generateModule(
     if (item.kind === "event") emitEvent(item, 1, indentation);
   }
   const runs = body.some((line) => line.trimStart().startsWith("{"));
+  const variables = [
+    ...(scopes.has("game") ? [`      const ${gameVariables} = library.gameVariables(game);`] : []),
+    ...(scopes.has("scene")
+      ? [`      const ${sceneVariables} = library.sceneVariables(game);`]
+      : []),
+  ];
   const run = runs
-    ? ["    run(game) {", "      const tick = library.startTick(game);", ...body, "    },"]
+    ? [
+        "    run(game) {",
+        "      const tick = library.startTick(game);",
+        ...variables,
+        ...body,
+        "    },",
+      ]
     : ["    run() {", ...body, "    },"];
+  const types = ["EventLibrary", ...(helpers.has("randomBelow") ? ["Game"] : []), "System"];
+  const helperLines = (Object.keys(HELPERS) as (keyof typeof HELPERS)[])
+    .filter((name) => helpers.has(name))
+    .flatMap((name) => [...HELPERS[name], ""]);
   return [
     `// Generated by the Fennec compiler from ${jsString(source)}.`,
     "// Do not edit: change the event sheet, and this module is generated again.",
-    'import type { EventLibrary, System } from "@fennec-wge/runtime";',
+    `import type { ${types.join(", ")} } from "@fennec-wge/runtime";`,
     "",
     "/** The event sheet this module was compiled from. */",
     `export const EVENT_SHEET_PATH = ${jsString(source)};`,
     "",
+    ...helperLines,
     "/** Creates the system that runs the event sheet once per tick, top to bottom. */",
     "export function createEventSystem(library: EventLibrary): System {",
     ...declarations.map((line) => `  ${line}`),
@@ -132,19 +332,23 @@ export function generateModule(
   ].join("\n");
 }
 
-function resolve(calls: ReadonlyMap<CallNode, ResolvedCall>, call: CallNode): ResolvedCall {
-  const resolved = calls.get(call);
-  if (resolved === undefined) {
-    throw new Error(`The call ${call.owner}.${call.member} was not checked: run checkNames first`);
-  }
-  return resolved;
+const COMPARISONS: Readonly<Record<string, string>> = {
+  "=": "===",
+  "!=": "!==",
+  "<": "<",
+  "<=": "<=",
+  ">": ">",
+  ">=": ">=",
+};
+
+/** The value an expression reads from an object with no picked instance. */
+function fallback(type: ValueType): string {
+  return type === "number" ? "0" : type === "string" ? '""' : "false";
 }
 
-function argumentList(call: CallNode): string {
-  const values = call.arguments.map(({ value }) =>
-    typeof value === "string" ? jsString(value) : String(value),
-  );
-  return `[${values.join(", ")}]`;
+/** `holder.name`, or `holder["name"]` when the name is not a plain ASCII identifier. */
+function property(holder: string, name: string): string {
+  return /^[A-Za-z_$][\w$]*$/.test(name) ? `${holder}.${name}` : `${holder}[${jsString(name)}]`;
 }
 
 /**
@@ -180,7 +384,7 @@ function capitalize(text: string): string {
 /**
  * Hands out unique identifiers: `fennecId`, then `fennecId2`. Every name it gives holds an
  * upper-case letter or a digit after its first letter, so none is a JavaScript keyword,
- * and none is `game`, `library`, `tick` or `pickN`.
+ * and none is `game`, `library`, `tick`, `entity`, `variables`, a helper or `pickN`.
  */
 class Names {
   private readonly used = new Set<string>();

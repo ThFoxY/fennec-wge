@@ -60,3 +60,11 @@ event bgd4i5k5mbq6 "Walk up with W"
 event khz75h5chbmz "Stay in the desert"
   do Fennec.keepInScene(16, 16)
   do Fennec.centerCamera(8, 8)
+
+# A gem 12 pixels or less from the fennec is collected: the HUD layer keeps the score on
+# the screen, wherever the camera goes.
+event uutnzju2kdp2 "Collect a gem"
+  when Gem.isNear(Fennec, 12)
+  do Gem.destroy()
+  do scene.score += 10
+  do Score.setText("Score: " + str(scene.score))

@@ -43,5 +43,9 @@
     },
     "startAnimation": "idle"
   },
-  "type": "fennec.active"
+  "type": "fennec.active",
+  "variables": {
+    "hasKey": false,
+    "lives": 3
+  }
 }

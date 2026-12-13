@@ -46,6 +46,12 @@ export interface GameImage {
   readonly settings: ImageSettings;
 }
 
+/** A variable's value; its type is the type of its initial value (docs/adr/0056). */
+export type VariableValue = number | string | boolean;
+
+/** Variables by name, with their initial values. None when left out. */
+export type GameVariables = Readonly<Record<string, VariableValue>>;
+
 /** An object of the project: a kind of thing that scenes place instances of. */
 export interface GameObject {
   readonly id: string;
@@ -54,6 +60,8 @@ export interface GameObject {
   readonly type: string;
   /** Settings of the object, checked by its plugin. */
   readonly properties: Readonly<Record<string, JsonValue>>;
+  /** Variables each instance starts with. */
+  readonly variables?: GameVariables;
 }
 
 /** An instance of an object, placed in a scene. */
@@ -75,8 +83,17 @@ export interface GameScene {
     readonly height: number;
     /** `#rrggbb`. */
     readonly backgroundColor: string;
-    /** Layers, from back to front. */
-    readonly layers: readonly { readonly id: string; readonly name: string }[];
+    /**
+     * Layers, from back to front. A layer whose `followsCamera` is false (true when left
+     * out) is fixed to the screen.
+     */
+    readonly layers: readonly {
+      readonly id: string;
+      readonly name: string;
+      readonly followsCamera?: boolean;
+    }[];
+    /** Variables the scene starts with. */
+    readonly variables?: GameVariables;
   };
   readonly instances: readonly GameInstance[];
 }
@@ -92,6 +109,8 @@ export interface GameData {
       readonly height: number;
       readonly textureFiltering: TextureFiltering;
     };
+    /** Variables the game starts with. */
+    readonly variables?: GameVariables;
   };
   readonly objects: readonly GameObject[];
   readonly scenes: readonly GameScene[];

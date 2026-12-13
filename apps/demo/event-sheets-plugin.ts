@@ -51,9 +51,16 @@ export function compileProjectSheet(folder: string, path: string): string {
   }
   const text = files.get(path);
   if (text === undefined) throw new Error(`The project ${folder} has no file ${path}`);
+  // The sheet's scene is the one whose scene.json sits next to it; loadProject checked it.
+  // Without one, the sheet reads no scene variables.
+  const sceneFile = `${path.slice(0, path.lastIndexOf("/") + 1)}scene.json`;
+  const sceneId = (JSON.parse(files.get(sceneFile) ?? "{}") as { id?: unknown }).id;
+  const scene = loaded.project.scenes.find((candidate) => candidate.definition.id === sceneId);
   const result = compileEventSheet(text, {
     path,
     objects: loaded.project.objects,
+    gameVariables: loaded.project.manifest.variables,
+    sceneVariables: scene?.definition.variables ?? {},
     objectTypes: CORE_OBJECT_TYPES,
     providers: CORE_EVENT_PROVIDERS,
   });
@@ -73,9 +80,9 @@ export function eventSheets(): Plugin {
     async load(id) {
       if (!id.endsWith(".events")) return null;
       const folder = projectFolderOf(id);
-      // Object names and types come from the object files: a change there recompiles.
+      // Names, types and variables come from these files: a change there recompiles.
       for (const path of readProjectFiles(folder).keys()) {
-        if (path.endsWith(".object.json")) this.addWatchFile(join(folder, path));
+        if (path.endsWith(".json")) this.addWatchFile(join(folder, path));
       }
       const path = relative(folder, id).split(sep).join("/");
       const code = compileProjectSheet(folder, path);

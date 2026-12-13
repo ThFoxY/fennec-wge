@@ -359,7 +359,7 @@ describe("consistency", () => {
   it("reports IDs shared by layers and instances too", () => {
     const files = sampleWith(edit(LEVEL_INSTANCES, '"id":"1q2w3e4r5t6y"', '"id":"0b7mz3k1q9xd"'));
     expect(problemsOf(files)).toContain(
-      'scenes/level-1/instances.jsonl:1:7  error  duplicate-id  The ID "0b7mz3k1q9xd" is already used by the layer at scenes/level-1/scene.json:8. Give this instance a new ID',
+      'scenes/level-1/instances.jsonl:1:7  error  duplicate-id  The ID "0b7mz3k1q9xd" is already used by the layer at scenes/level-1/scene.json:9. Give this instance a new ID',
     );
   });
 
@@ -381,7 +381,7 @@ describe("consistency", () => {
 
   it("reports two layers of one scene with the same name", () => {
     expect(problemsOf(sampleWith(edit(LEVEL, '"HUD"', '"Main"')))).toEqual([
-      'scenes/level-1/scene.json:17:15  error  duplicate-name  This scene already has a layer named "Main". Rename one of them',
+      'scenes/level-1/scene.json:20:15  error  duplicate-name  This scene already has a layer named "Main". Rename one of them',
     ]);
   });
 
@@ -513,7 +513,7 @@ describe("the checkEvents option", () => {
 describe("canonical form", () => {
   it("reports a valid file that is not in canonical form, at the first different line", () => {
     const reordered =
-      '{\n  "formatVersion": 1,\n  "startSceneId": "4hx2k9q7wm3a",\n  "name": "Sample Platformer",\n  "settings": {"width": 480, "height": 270, "textureFiltering": "pixel"}\n}\n';
+      '{\n  "formatVersion": 1,\n  "startSceneId": "4hx2k9q7wm3a",\n  "name": "Sample Platformer",\n  "settings": {"width": 480, "height": 270, "textureFiltering": "pixel"},\n  "variables": {"highScore": 0}\n}\n';
     expect(problemsOf(sampleWith({ [MANIFEST_PATH]: reordered }))).toEqual([
       "fennec.json:3  error  not-canonical  This file is not in canonical form; first difference at line 3. Run fennec format to fix it",
     ]);
@@ -587,6 +587,7 @@ describe("large and hostile projects", () => {
     const extraLayers = Array.from({ length: 20_000 }, (_, index) => ({
       id: index.toString(36).padStart(12, "0"),
       name: `Layer ${index}`,
+      followsCamera: true,
     }));
     const big = {
       ...project,

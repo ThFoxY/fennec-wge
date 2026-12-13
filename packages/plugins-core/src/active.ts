@@ -16,7 +16,12 @@ import {
   type World,
 } from "@fennec-wge/runtime";
 import { booleanParameter, stringParameter } from "./parameters.ts";
-import { POSITION_ACTIONS, POSITION_CONDITIONS } from "./position-events.ts";
+import {
+  INSTANCE_ACTIONS,
+  POSITION_ACTIONS,
+  POSITION_CONDITIONS,
+  POSITION_VALUES,
+} from "./position-events.ts";
 import {
   IssueList,
   type Picture,
@@ -129,8 +134,10 @@ export const ActiveObject: ObjectType<ActiveProperties> = {
       test: (game, entity) => game.world.get(entity, Animation)?.finished === true,
     },
   } satisfies Record<string, InstanceCondition>,
+  values: POSITION_VALUES,
   actions: {
     ...POSITION_ACTIONS,
+    ...INSTANCE_ACTIONS,
     playAnimation: {
       description: "Plays an animation from its first frame, unless it is already playing.",
       parameters: [stringParameter("name", "The animation's name.")],

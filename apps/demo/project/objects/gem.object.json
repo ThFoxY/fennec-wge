@@ -25,5 +25,6 @@
     },
     "startAnimation": "spin"
   },
-  "type": "fennec.active"
+  "type": "fennec.active",
+  "variables": {}
 }
