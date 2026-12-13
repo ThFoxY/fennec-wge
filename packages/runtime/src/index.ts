@@ -3,7 +3,7 @@
  * entities and components, a seeded random generator, keyboard input, state hashing, a
  * headless mode and a browser host. The same seed and inputs always give the same game.
  * It also starts a game from a project's scene, with object types given by plugins, and
- * runs its compiled event sheet. See docs/adr/0041 to 0046, 0050, 0054 and 0055.
+ * runs its compiled event sheet. See docs/adr/0041 to 0046, 0050 and 0054 to 0058.
  */
 export { hashValue, type PlainValue } from "./canonical-encoding.ts";
 export {
@@ -15,11 +15,14 @@ export {
   type EventValue,
   type GlobalAction,
   type GlobalCondition,
+  type GlobalValue,
   type InstanceAction,
   type InstanceCondition,
+  type InstanceValue,
   type ParameterInfo,
   type ParameterType,
   Picking,
+  type ValueType,
 } from "./events.ts";
 export { FixedTimestep, MAX_TICKS_PER_FRAME } from "./fixed-timestep.ts";
 export { Game, type GameOptions, type System, TICK_RATE, TICK_SECONDS } from "./game.ts";
@@ -29,11 +32,13 @@ export type {
   GameInstance,
   GameObject,
   GameScene,
+  GameVariables,
   ImageFiltering,
   ImageGrid,
   ImageSettings,
   JsonValue,
   TextureFiltering,
+  VariableValue,
 } from "./game-data.ts";
 export { type HeadlessOptions, type HeadlessResult, runHeadless } from "./headless.ts";
 export {
@@ -59,11 +64,15 @@ export {
   type CreateGameOptions,
   createGame,
   GameDataError,
+  GameVariablesHolder,
+  gameVariablesEntity,
+  Label,
   Position,
   Scene,
   SceneInstance,
   Sprite,
   sceneEntity,
+  Variables,
 } from "./scene.ts";
 export {
   type ComponentData,

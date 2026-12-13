@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   EventLibrary,
   type EventProvider,
@@ -32,7 +32,24 @@ const DOT: ObjectType<null> = {
   parse: () => ({ ok: true, properties: null }),
   create: () => {},
   conditions: { atLeastX: AT_LEAST_X },
-  actions: { moveRight: MOVE_RIGHT },
+  actions: {
+    moveRight: MOVE_RIGHT,
+    destroy: {
+      description: "Destroys the instance.",
+      parameters: [],
+      run: (game, entity) => {
+        game.world.destroy(entity);
+      },
+    },
+  },
+  values: {
+    x: {
+      description: "The instance's x.",
+      parameters: [],
+      returns: "number",
+      get: (game, entity) => game.world.get(entity, Position)?.x ?? 0,
+    },
+  },
 };
 
 const CLOCK: EventProvider = {
@@ -47,6 +64,14 @@ const CLOCK: EventProvider = {
   },
   actions: {
     nothing: { description: "Does nothing.", parameters: [], run: () => {} },
+  },
+  values: {
+    tick: {
+      description: "The tick count.",
+      parameters: [],
+      returns: "number",
+      get: (game) => game.tick,
+    },
   },
 };
 
@@ -63,9 +88,10 @@ const DATA: GameData = {
     name: "Test",
     startSceneId: "scene0000001",
     settings: { width: 320, height: 180, textureFiltering: "pixel" },
+    variables: { best: 7 },
   },
   objects: [
-    { id: "dot000000001", name: "Dot", type: "test.dot", properties: {} },
+    { id: "dot000000001", name: "Dot", type: "test.dot", properties: {}, variables: { hits: 0 } },
     { id: "dot000000002", name: "Other", type: "test.dot", properties: {} },
     { id: "ghost0000001", name: "Ghost", type: "test.ghost", properties: {} },
   ],
@@ -78,6 +104,7 @@ const DATA: GameData = {
         height: 360,
         backgroundColor: "#000000",
         layers: [{ id: "layer0000001", name: "Main" }],
+        variables: { score: 0 },
       },
       instances: [
         instance("instance0001", "dot000000001", 0),
@@ -292,5 +319,122 @@ describe("createGame with an event sheet", () => {
     });
     game.step();
     expect(order).toEqual(["events", "system"]);
+  });
+});
+
+describe("values and variables", () => {
+  it("finds global and instance values, and explains missing ones", () => {
+    const library = new EventLibrary(DATA.objects, [DOT, GHOST], [CLOCK]);
+    expect(library.globalValue("Clock", "tick")).toBe(CLOCK.values?.["tick"]);
+    expect(library.instanceValue("dot000000001", "x")).toBe(DOT.values?.["x"]);
+    expect(() => library.globalValue("Clock", "hour")).toThrow('Clock has no value named "hour"');
+    expect(() => library.instanceValue("ghost0000001", "x")).toThrow(
+      'The object "Ghost" has no value named "x"',
+    );
+  });
+
+  it("reads and changes the variables of instances, the scene and the game", () => {
+    const game = gameWith((library) => (current) => {
+      const tick = library.startTick(current);
+      tick.each("dot000000001", (entity) => {
+        const variables = library.variables(current, entity);
+        variables["hits"] = (variables["hits"] as number) + 1;
+      });
+      library.sceneVariables(current)["score"] = current.tick + 1;
+      library.gameVariables(current)["best"] = 8;
+    });
+    game.step();
+    const { world } = game;
+    const library = new EventLibrary(DATA.objects, [DOT, GHOST], [CLOCK]);
+    expect(library.variables(game, 2)).toEqual({ hits: 1 });
+    expect(library.sceneVariables(game)).toEqual({ score: 1 });
+    expect(library.gameVariables(game)).toEqual({ best: 8 });
+    expect(() => library.variables(game, 5)).toThrow(
+      new EventSheetError(
+        "The event sheet reads variables of the instance 5, which has none. Compile it again",
+      ),
+    );
+    world.destroy(1);
+    expect(() => library.sceneVariables(game)).toThrow("variables of the scene, which has none");
+  });
+
+  it("checks a list once after a destroy, however often a loop reads it", () => {
+    let checks = 0;
+    const game = gameWith((library) => (current) => {
+      const pick = library.startTick(current).child();
+      expect(pick.instances("dot000000001")).toEqual([2, 3, 4]);
+      current.world.destroy(2);
+      const isAlive = vi.spyOn(current.world, "isAlive");
+      for (let read = 0; read < 100; read++) {
+        expect(pick.instances("dot000000001")).toEqual([3, 4]);
+        expect(pick.first("dot000000001")).toBe(3);
+      }
+      checks = isAlive.mock.calls.length;
+      isAlive.mockRestore();
+    });
+    game.step();
+    expect(checks).toBe(3);
+  });
+
+  it("filters with a test, and reads the first picked instance", () => {
+    const seen: (number | undefined)[] = [];
+    const game = gameWith((library) => (current) => {
+      const tick = library.startTick(current);
+      const pick = tick.child();
+      seen.push(pick.first("dot000000001"));
+      expect(pick.filterWith("dot000000001", (entity) => entity !== 2)).toBe(true);
+      seen.push(pick.first("dot000000001"));
+      expect(pick.instances("dot000000001")).toEqual([3, 4]);
+      expect(pick.filterWith("dot000000001", () => false)).toBe(false);
+      seen.push(pick.first("dot000000001"));
+      const all = tick.child();
+      expect(all.filterWith("dot000000001", () => true)).toBe(true);
+      expect(all.instances("dot000000001")).toBe(all.instances("dot000000001"));
+    });
+    game.step();
+    expect(seen).toEqual([2, 3, undefined]);
+  });
+
+  it("leaves instances destroyed during the tick out of every picking", () => {
+    const visited: number[] = [];
+    const game = gameWith((library) => (current) => {
+      const tick = library.startTick(current);
+      const first = tick.child();
+      const all = first.instances("dot000000001");
+      expect(all).toEqual([2, 3, 4]);
+      first.filter("dot000000001", AT_LEAST_X, [10], false);
+      // Destroys the two instances at x 10 and 20.
+      first.act("dot000000001", library.instanceAction("dot000000001", "destroy"), []);
+      const second = tick.child();
+      expect(second.instances("dot000000001")).toEqual([2]);
+      second.each("dot000000001", (entity) => visited.push(entity));
+      expect(second.first("dot000000002")).toBe(5);
+      expect(all).toEqual([2, 3, 4]);
+    });
+    game.step();
+    expect(visited).toEqual([2]);
+    expect(game.world.destroyedCount).toBe(2);
+  });
+
+  it("skips an instance that an earlier one destroyed, in each and act", () => {
+    const visited: number[] = [];
+    const game = gameWith((library) => (current) => {
+      const pick = library.startTick(current).child();
+      pick.each("dot000000001", (entity) => {
+        visited.push(entity);
+        current.world.destroy(4);
+      });
+      pick.act(
+        "dot000000001",
+        {
+          description: "Records.",
+          parameters: [],
+          run: (_, entity) => visited.push(-entity),
+        },
+        [],
+      );
+    });
+    game.step();
+    expect(visited).toEqual([2, 3, -2, -3]);
   });
 });

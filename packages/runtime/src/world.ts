@@ -45,6 +45,7 @@ export class World {
    */
   private readonly living: Entity[] = [];
   private livingHasDead = false;
+  private destroyedSoFar = 0;
   private readonly livingSet = new Set<Entity>();
   /** Each component type's table, by name, to refuse two types with one name. */
   private readonly tables = new Map<string, { type: object; rows: Map<Entity, object> }>();
@@ -66,6 +67,7 @@ export class World {
   destroy(entity: Entity): boolean {
     if (!this.livingSet.delete(entity)) return false;
     this.livingHasDead = true;
+    this.destroyedSoFar++;
     for (const table of this.tables.values()) table.rows.delete(entity);
     return true;
   }
@@ -73,6 +75,14 @@ export class World {
   /** Tells whether an entity exists and was not destroyed. */
   isAlive(entity: Entity): boolean {
     return this.livingSet.has(entity);
+  }
+
+  /**
+   * How many entities were destroyed so far. Not game state: a cache built from the world
+   * compares it to see whether an entity it lists may be gone.
+   */
+  get destroyedCount(): number {
+    return this.destroyedSoFar;
   }
 
   /** The number of living entities. */
