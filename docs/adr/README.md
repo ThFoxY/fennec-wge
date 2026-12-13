@@ -71,3 +71,5 @@ Use [the template](template.md), or the `new-adr` agent skill.
 | [0056](0056-typed-variables-in-three-scopes.md)     | Declare typed variables in the game, scene and object files                                            | Proposed |
 | [0057](0057-expressions-in-event-sheets.md)         | Write expressions, comparisons and assignments in event sheets                                         | Proposed |
 | [0058](0058-text-and-fixed-layers.md)               | Draw text with the system font, and fix layers to the screen                                           | Proposed |
+| [0059](0059-or-lines-and-for-each-loops.md)         | Join conditions with `or` lines and repeat events with `for each`                                                | Proposed |
+| [0060](0060-event-functions.md)                     | Declare typed event functions, in a sheet or shared by every scene                                               | Proposed |
