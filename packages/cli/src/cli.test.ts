@@ -349,7 +349,7 @@ describe("event sheets", () => {
     ]);
     writeFileSync(join(folder, SHEET), "evnt\n");
     expect(run(["check", folder]).stdout[0]).toBe(
-      "scenes/level-1/level-1.events:1:1  error  event-syntax  A line starts with event, when, do or #. Check the spelling of the first word",
+      "scenes/level-1/level-1.events:1:1  error  event-syntax  A line starts with event, function, when, or, for, do, return or #. Check the spelling of the first word",
     );
   });
 
@@ -363,6 +363,21 @@ describe("event sheets", () => {
     expect(readFileSync(join(folder, SHEET), "utf8")).toMatch(
       /^event [0-9a-z]{12} "Start"\n {2}when Scene\.justStarted\(\)\n$/,
     );
+    expect(run(["check", folder]).code).toBe(EXIT_CODES.ok);
+  });
+
+  it("checks functions.events once for every scene, and formats it", () => {
+    const folder = sampleCopy();
+    const functions = join(folder, "functions.events");
+    writeFileSync(functions, "function f( )\n  do g()\n");
+    // Reported once, though both scenes may call the shared functions.
+    expect(run(["check", folder]).stdout).toEqual([
+      'functions.events:2:6  error  event-reference  There is no function named "g". Built-in functions: str, floor, round, abs, min, max, random; event functions: f',
+      "1 error, 0 warnings.",
+    ]);
+    writeFileSync(functions, "function f( )\n  do f()\n");
+    expect(run(["format", folder]).stdout[0]).toBe("wrote    functions.events");
+    expect(readFileSync(functions, "utf8")).toBe("function f()\n  do f()\n");
     expect(run(["check", folder]).code).toBe(EXIT_CODES.ok);
   });
 });
