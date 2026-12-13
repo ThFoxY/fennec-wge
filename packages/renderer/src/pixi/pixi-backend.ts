@@ -12,11 +12,18 @@ import {
   type Renderer as PixiRenderer,
   Rectangle,
   Sprite,
+  Text,
   Texture,
   type WebGLRenderer,
 } from "pixi.js";
 import { cellRegion, gridSize, resolveFiltering } from "../images.ts";
-import type { BackendName, BackendPreference, Frame, RenderBackend } from "../renderer.ts";
+import type {
+  BackendName,
+  BackendPreference,
+  DrawnLabel,
+  Frame,
+  RenderBackend,
+} from "../renderer.ts";
 import type { ScreenFit } from "../screen.ts";
 import { BackendUnavailableError, startRenderer } from "./start-renderer.ts";
 
@@ -46,11 +53,10 @@ interface LoadedImage {
   readonly cells: (Texture | undefined)[];
 }
 
-/** A sprite on the stage, and the last frame that drew it. */
-interface StageSprite {
-  readonly sprite: Sprite;
-  drawn: number;
-}
+/** A sprite or a text on the stage, and the last frame that drew it. */
+type StageItem =
+  | { readonly kind: "sprite"; readonly node: Sprite; drawn: number }
+  | { readonly kind: "label"; readonly node: Text; drawn: number };
 
 /** An image file decoded, with its settings, before any graphics API is chosen. */
 interface DecodedImage {
@@ -213,12 +219,25 @@ function freeImage(image: LoadedImage): void {
   image.bitmap.close();
 }
 
+/** Changes a text only where its label changed: PixiJS draws it again on each change. */
+function updateText(text: Text, label: DrawnLabel): void {
+  if (text.text !== label.text) text.text = label.text;
+  const { style } = text;
+  if (style.fontSize !== label.size) style.fontSize = label.size;
+  if (style.fill !== label.color) style.fill = label.color;
+}
+
 class PixiBackend implements RenderBackend {
   readonly name: BackendName;
   private readonly stage = new Container();
-  private readonly sprites = new Map<number, StageSprite>();
-  /** This frame's sprites, from back to front: kept to spare an array per frame. */
-  private readonly ordered: Sprite[] = [];
+  private readonly items = new Map<number, StageItem>();
+  /** This frame's sprites and texts, from back to front: kept to spare an array per frame. */
+  private readonly ordered: (Sprite | Text)[] = [];
+  /**
+   * Device pixels per game pixel: texts are drawn at this resolution, so the stage's scale
+   * does not blur them.
+   */
+  private textResolution = 1;
   private readonly renderer: PixiRenderer;
   private readonly canvas: HTMLCanvasElement;
   private readonly images: ReadonlyMap<string, LoadedImage>;
@@ -242,6 +261,10 @@ class PixiBackend implements RenderBackend {
     // The density `fitScreen` used, so that pixel mode keeps whole device pixels.
     this.renderer.resize(fit.width, fit.height, fit.devicePixelRatio);
     this.stage.scale.set(fit.scale);
+    this.textResolution = fit.scale * fit.devicePixelRatio;
+    for (const item of this.items.values()) {
+      if (item.kind === "label") item.node.resolution = this.textResolution;
+    }
     this.canvas.style.position = "absolute";
     this.canvas.style.left = `${fit.left}px`;
     this.canvas.style.top = `${fit.top}px`;
@@ -250,16 +273,34 @@ class PixiBackend implements RenderBackend {
   draw(frame: Frame): void {
     if (this.destroyed) return;
     const drawn = ++this.frames;
-    const { ordered, sprites, stage } = this;
+    const { ordered, items, stage } = this;
     ordered.length = 0;
-    for (const item of frame.sprites) {
-      let known = sprites.get(item.entity);
+    for (const item of frame.items) {
+      let known = items.get(item.entity);
+      if (known !== undefined && known.kind !== item.kind) {
+        known.node.destroy();
+        items.delete(item.entity);
+        known = undefined;
+      }
+      if (item.kind === "label") {
+        if (known === undefined) {
+          known = { kind: "label", node: this.createText(item), drawn };
+          items.set(item.entity, known);
+        }
+        known.drawn = drawn;
+        const text = known.node as Text;
+        updateText(text, item);
+        text.x = item.x;
+        text.y = item.y;
+        ordered.push(text);
+        continue;
+      }
       if (known === undefined) {
-        known = { sprite: new Sprite(), drawn };
-        sprites.set(item.entity, known);
+        known = { kind: "sprite", node: new Sprite(), drawn };
+        items.set(item.entity, known);
       }
       known.drawn = drawn;
-      const { sprite } = known;
+      const sprite = known.node as Sprite;
       const texture = this.texture(item.image, item.cell);
       sprite.texture = texture;
       sprite.scale.x = item.flipX ? -1 : 1;
@@ -267,18 +308,18 @@ class PixiBackend implements RenderBackend {
       sprite.y = item.y;
       ordered.push(sprite);
     }
-    // Gone sprites leave first: left in place, each one would shift every later sprite,
-    // and the ordering below would move them all.
-    if (sprites.size !== ordered.length) {
-      for (const [entity, known] of sprites) {
+    // Gone items leave first: left in place, each one would shift every later item, and
+    // the ordering below would move them all.
+    if (items.size !== ordered.length) {
+      for (const [entity, known] of items) {
         if (known.drawn === drawn) continue;
-        known.sprite.destroy();
-        sprites.delete(entity);
+        known.node.destroy();
+        items.delete(entity);
       }
     }
     for (let index = 0; index < ordered.length; index++) {
-      const sprite = ordered[index] as Sprite;
-      if (stage.children[index] !== sprite) stage.addChildAt(sprite, index);
+      const node = ordered[index] as Sprite | Text;
+      if (stage.children[index] !== node) stage.addChildAt(node, index);
     }
     if (frame.background !== this.background) {
       this.background = frame.background;
@@ -293,6 +334,16 @@ class PixiBackend implements RenderBackend {
     this.stage.destroy({ children: true });
     for (const image of this.images.values()) freeImage(image);
     this.renderer.destroy();
+  }
+
+  /** A text in the browser's sans-serif font (docs/adr/0058). */
+  private createText(label: DrawnLabel): Text {
+    const text = new Text({
+      text: label.text,
+      style: { fontFamily: "sans-serif", fontSize: label.size, fill: label.color },
+    });
+    text.resolution = this.textResolution;
+    return text;
   }
 
   /** The texture of an image or one of its cells, made once. */

@@ -7,6 +7,7 @@ import {
   type Entity,
   type Game,
   type GameData,
+  Label,
   Position,
   Scene,
   SceneInstance,
@@ -17,6 +18,7 @@ import { fitScreen, type ScreenFit } from "./screen.ts";
 
 /** A sprite to draw, at its place on the screen, in game pixels. */
 export interface DrawnSprite {
+  readonly kind: "sprite";
   readonly entity: Entity;
   readonly image: string;
   readonly cell: number | null;
@@ -26,12 +28,29 @@ export interface DrawnSprite {
   readonly y: number;
 }
 
+/** A text to draw, at its place on the screen, in game pixels (docs/adr/0058). */
+export interface DrawnLabel {
+  readonly kind: "label";
+  readonly entity: Entity;
+  readonly text: string;
+  /** Font size, in game pixels. */
+  readonly size: number;
+  /** `#rrggbb`. */
+  readonly color: string;
+  /** Top-left corner on the screen, in game pixels. */
+  readonly x: number;
+  readonly y: number;
+}
+
+/** A sprite or a text to draw. */
+export type DrawnItem = DrawnSprite | DrawnLabel;
+
 /** Everything to draw in one frame. */
 export interface Frame {
   /** Color behind everything, `#rrggbb`: the scene's background. */
   readonly background: string;
-  /** Sprites from back to front: by layer, then by creation order. */
-  readonly sprites: readonly DrawnSprite[];
+  /** Sprites and texts from back to front: by layer, then by creation order. */
+  readonly items: readonly DrawnItem[];
 }
 
 /** The graphics API a backend uses. */
@@ -67,13 +86,20 @@ interface Point {
   y: number;
 }
 
-/** What a tick left of one drawn entity. Reused from tick to tick, to spare allocations. */
+/**
+ * What a tick left of one drawn entity: a sprite, or a text with the label fields. Reused
+ * from tick to tick, to spare allocations.
+ */
 interface Captured {
   x: number;
   y: number;
+  kind: "sprite" | "label";
   image: string;
   cell: number | null;
   flipX: boolean;
+  text: string;
+  size: number;
+  color: string;
   layer: number;
   /** The capture that last saw the entity: older entries are gone and get dropped. */
   seen: number;
@@ -128,25 +154,47 @@ export class Renderer {
     const { entities, order } = next;
     order.length = 0;
     const { world } = this.game;
-    world.each([Sprite, Position], (entity, sprite, position) => {
+    // An entity with a sprite shows it; one with a label and no sprite shows its text.
+    world.each([Position], (entity, position) => {
+      const sprite = world.get(entity, Sprite);
+      const label = sprite === undefined ? world.get(entity, Label) : undefined;
+      if (sprite === undefined && label === undefined) return;
       const layer = world.get(entity, SceneInstance)?.layer ?? 0;
       if (!Number.isInteger(layer) || layer < 0) {
         throw new RangeError(`Entity ${entity} is on layer ${layer}: a layer is an index from 0`);
       }
-      const known = entities.get(entity);
+      let known = entities.get(entity);
       if (known === undefined) {
-        const { x, y } = position;
-        const { image, cell, flipX } = sprite;
-        entities.set(entity, { x, y, image, cell, flipX, layer, seen });
-      } else {
-        known.x = position.x;
-        known.y = position.y;
+        known = {
+          x: 0,
+          y: 0,
+          kind: "sprite",
+          image: "",
+          cell: null,
+          flipX: false,
+          text: "",
+          size: 0,
+          color: "",
+          layer,
+          seen,
+        };
+        entities.set(entity, known);
+      }
+      known.x = position.x;
+      known.y = position.y;
+      if (sprite !== undefined) {
+        known.kind = "sprite";
         known.image = sprite.image;
         known.cell = sprite.cell;
         known.flipX = sprite.flipX;
-        known.layer = layer;
-        known.seen = seen;
+      } else if (label !== undefined) {
+        known.kind = "label";
+        known.text = label.text;
+        known.size = label.size;
+        known.color = label.color;
       }
+      known.layer = layer;
+      known.seen = seen;
       order.push(entity);
     });
     if (entities.size !== order.length) {
@@ -161,7 +209,8 @@ export class Renderer {
 
   /**
    * Draws the game between the previous and the last tick: `alpha` 0 draws the previous
-   * state, 1 the last one. In pixel mode, sprites land on whole game pixels.
+   * state, 1 the last one. In pixel mode, sprites and texts land on whole game pixels.
+   * Layers fixed to the screen do not follow the camera.
    */
   draw(alpha: number): Frame {
     const amount = Math.min(Math.max(alpha, 0), 1);
@@ -170,6 +219,7 @@ export class Renderer {
     const scene = sceneId === undefined ? undefined : world.get(sceneId, Scene);
     const sceneWidth = scene?.width ?? this.width;
     const sceneHeight = scene?.height ?? this.height;
+    const following = scene?.layersFollowCamera;
     const pixel = this.pixel;
     const from = this.previous.camera;
     const to = this.current.camera ?? from;
@@ -194,7 +244,7 @@ export class Renderer {
       starts[layer] = offset;
       offset += count;
     }
-    const sprites = new Array<DrawnSprite>(order.length);
+    const items = new Array<DrawnItem>(order.length);
     for (const entity of order) {
       const now = entities.get(entity) as Captured;
       const before = previous.get(entity);
@@ -202,16 +252,31 @@ export class Renderer {
       const y = before === undefined ? now.y : mix(before.y, now.y, amount);
       const slot = starts[now.layer] as number;
       starts[now.layer] = slot + 1;
-      sprites[slot] = {
-        entity,
-        image: now.image,
-        cell: now.cell,
-        flipX: now.flipX,
-        x: snap(x, pixel) - left,
-        y: snap(y, pixel) - top,
-      };
+      const fixed = following?.[now.layer] === false;
+      const screenX = snap(x, pixel) - (fixed ? 0 : left);
+      const screenY = snap(y, pixel) - (fixed ? 0 : top);
+      items[slot] =
+        now.kind === "sprite"
+          ? {
+              kind: "sprite",
+              entity,
+              image: now.image,
+              cell: now.cell,
+              flipX: now.flipX,
+              x: screenX,
+              y: screenY,
+            }
+          : {
+              kind: "label",
+              entity,
+              text: now.text,
+              size: now.size,
+              color: now.color,
+              x: screenX,
+              y: screenY,
+            };
     }
-    const frame: Frame = { background: scene?.backgroundColor ?? "#000000", sprites };
+    const frame: Frame = { background: scene?.backgroundColor ?? "#000000", items };
     this.backend.draw(frame);
     return frame;
   }

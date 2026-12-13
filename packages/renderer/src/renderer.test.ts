@@ -3,6 +3,7 @@ import {
   createGame,
   type Game,
   type GameData,
+  Label,
   type ObjectType,
   Position,
   SceneInstance,
@@ -124,9 +125,9 @@ describe("Renderer", () => {
     expect(frame).toBe(backend.frames[0]);
     expect(frame).toEqual({
       background: "#336699",
-      sprites: [
-        { entity: 3, image: "tiles.png", cell: 3, flipX: false, x: 0, y: 100 },
-        { entity: 2, image: "hero.png", cell: null, flipX: false, x: 10, y: 20 },
+      items: [
+        { kind: "sprite", entity: 3, image: "tiles.png", cell: 3, flipX: false, x: 0, y: 100 },
+        { kind: "sprite", entity: 2, image: "hero.png", cell: null, flipX: false, x: 10, y: 20 },
       ],
     });
     expect(renderer.backendName).toBe("webgl2");
@@ -137,7 +138,7 @@ describe("Renderer", () => {
     const renderer = new Renderer({ game, data: data("smooth", 320), backend: new FakeBackend() });
     game.step();
     renderer.capture();
-    const hero = (frame: Frame) => frame.sprites.find((sprite) => sprite.entity === 2)?.x;
+    const hero = (frame: Frame) => frame.items.find((sprite) => sprite.entity === 2)?.x;
     expect(hero(renderer.draw(0))).toBeCloseTo(10);
     expect(hero(renderer.draw(0.5))).toBeCloseTo(15.2);
     expect(hero(renderer.draw(1))).toBeCloseTo(20.4);
@@ -151,7 +152,7 @@ describe("Renderer", () => {
     game.step();
     renderer.capture();
     const xs = [0, 0.25, 0.5, 1].map(
-      (alpha) => renderer.draw(alpha).sprites.find((sprite) => sprite.entity === 2)?.x,
+      (alpha) => renderer.draw(alpha).items.find((sprite) => sprite.entity === 2)?.x,
     );
     expect(xs).toEqual([10, 13, 15, 20]);
   });
@@ -159,7 +160,7 @@ describe("Renderer", () => {
   it("follows the camera, kept inside the scene", () => {
     const game = movingGame(data("pixel"));
     const renderer = new Renderer({ game, data: data("pixel"), backend: new FakeBackend() });
-    const tile = (frame: Frame) => frame.sprites.find((sprite) => sprite.entity === 3)?.x;
+    const tile = (frame: Frame) => frame.items.find((sprite) => sprite.entity === 3)?.x;
     for (let tick = 0; tick < 30; tick++) {
       game.step();
       renderer.capture();
@@ -182,7 +183,8 @@ describe("Renderer", () => {
     game.world.add(entity, Sprite, { image: "hero.png", cell: null, flipX: true });
     game.step();
     renderer.capture();
-    expect(renderer.draw(0.5).sprites.find((sprite) => sprite.entity === entity)).toEqual({
+    expect(renderer.draw(0.5).items.find((sprite) => sprite.entity === entity)).toEqual({
+      kind: "sprite",
       entity,
       image: "hero.png",
       cell: null,
@@ -200,7 +202,7 @@ describe("Renderer", () => {
     renderer.capture();
     const frame = renderer.draw(1);
     expect(frame.background).toBe("#000000");
-    expect(frame.sprites.map((sprite) => sprite.entity)).toEqual([3]);
+    expect(frame.items.map((sprite) => sprite.entity)).toEqual([3]);
   });
 
   it("draws the captured state only, and drops a sprite removed at the next capture", () => {
@@ -211,9 +213,47 @@ describe("Renderer", () => {
     game.world.add(3, Sprite, { image: "other.png", cell: 1, flipX: true });
     expect(renderer.draw(1)).toEqual(before);
     renderer.capture();
-    expect(renderer.draw(1).sprites).toEqual([
+    expect(renderer.draw(1).items).toEqual([
       expect.objectContaining({ entity: 3, image: "other.png", cell: 1, flipX: true }),
     ]);
+  });
+
+  it("draws labels with sprites, by layer, and keeps fixed layers on the screen", () => {
+    const fixed = data("pixel");
+    const scene = fixed.scenes[0] as GameData["scenes"][number];
+    const layers = scene.definition.layers.map((layer, index) =>
+      index === 1 ? { ...layer, followsCamera: false } : layer,
+    );
+    const gameData = {
+      ...fixed,
+      scenes: [{ ...scene, definition: { ...scene.definition, layers } }],
+    };
+    const game = movingGame(gameData);
+    const score = game.world.create();
+    game.world.add(score, Position, { x: 4, y: 2 });
+    game.world.add(score, SceneInstance, { id: "s", objectId: "score", layer: 0 });
+    game.world.add(score, Label, { text: "Score: 0", size: 8, color: "#ffffff" });
+    const renderer = new Renderer({ game, data: gameData, backend: new FakeBackend() });
+    for (let tick = 0; tick < 30; tick++) {
+      game.step();
+      renderer.capture();
+    }
+    game.world.add(score, Label, { text: "Score: 10", size: 8, color: "#ffffff" });
+    renderer.capture();
+    const { items } = renderer.draw(1);
+    expect(items.map((item) => item.entity)).toEqual([3, score, 2]);
+    // The hero is at 322, so the screen starts at 162: the label scrolls with its layer,
+    // while the hero's layer is fixed to the screen.
+    expect(items[1]).toEqual({
+      kind: "label",
+      entity: score,
+      text: "Score: 10",
+      size: 8,
+      color: "#ffffff",
+      x: 4 - 162,
+      y: 2,
+    });
+    expect(items[2]).toMatchObject({ kind: "sprite", x: 322, y: 20 });
   });
 
   it("refuses a layer that is not an index", () => {
