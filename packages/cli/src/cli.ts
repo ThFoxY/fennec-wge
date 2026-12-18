@@ -15,7 +15,11 @@ import {
   sortProblems,
   toPrintable,
 } from "@fennec-wge/format";
-import { CORE_EVENT_PROVIDERS, CORE_OBJECT_TYPES } from "@fennec-wge/plugins-core";
+import {
+  CORE_BEHAVIOR_TYPES,
+  CORE_EVENT_PROVIDERS,
+  CORE_OBJECT_TYPES,
+} from "@fennec-wge/plugins-core";
 import { checkObjectProperties } from "@fennec-wge/runtime";
 import { applyChanges } from "./apply-changes.ts";
 import { ProjectFolderError } from "./file-system.ts";
@@ -33,13 +37,13 @@ export const EXIT_CODES = {
   internal: 3,
 } as const;
 
-/** Prefix of the built-in object types, which all come with the CLI. */
+/** Prefix of the built-in object and behavior types, which all come with the CLI. */
 const BUILT_IN_PREFIX = "fennec.";
 
 /**
- * Checks object properties with the built-in plugins; other types are not checked yet. A
- * type in the built-in namespace that no built-in has is a typo, reported here rather
- * than when the game starts.
+ * Checks object and behavior properties with the built-in plugins; other types are not
+ * checked yet. A type in the built-in namespace that no built-in has is a typo, reported
+ * here rather than when the game starts.
  */
 const checkProperties: PropertiesCheck = (object, images) => {
   const known = CORE_OBJECT_TYPES.some((objectType) => objectType.type === object.type);
@@ -53,13 +57,30 @@ const checkProperties: PropertiesCheck = (object, images) => {
       },
     ];
   }
-  return checkObjectProperties(CORE_OBJECT_TYPES, object, images);
+  const typos = (object.behaviors ?? []).flatMap((behavior, index) =>
+    behavior.type.startsWith(BUILT_IN_PREFIX) &&
+    !CORE_BEHAVIOR_TYPES.some((behaviorType) => behaviorType.type === behavior.type)
+      ? [
+          {
+            path: [],
+            behavior: index,
+            code: "invalid-value" as const,
+            message: `There is no built-in behavior type "${behavior.type}". The built-in types are ${CORE_BEHAVIOR_TYPES.map((behaviorType) => behaviorType.type).join(", ")}`,
+          },
+        ]
+      : [],
+  );
+  return [
+    ...typos,
+    ...checkObjectProperties(CORE_OBJECT_TYPES, object, images, CORE_BEHAVIOR_TYPES),
+  ];
 };
 
 /** Checks event sheets with the built-in objects and providers (docs/adr/0055). */
 const checkEvents = createEventsCheck({
   objectTypes: CORE_OBJECT_TYPES,
   providers: CORE_EVENT_PROVIDERS,
+  behaviorTypes: CORE_BEHAVIOR_TYPES,
 });
 
 /** Where to report a bug. */
@@ -173,7 +194,8 @@ function check(
   printProblem: (problem: Problem) => void,
 ): number {
   const read = readProjectFolder(folder, { name });
-  const loaded = loadProject(read.files, { checkProperties, checkEvents });
+  const { imageHeaders } = read;
+  const loaded = loadProject(read.files, { checkProperties, checkEvents, imageHeaders });
   const problems = sortProblems([...read.problems, ...loaded.problems]);
   for (const problem of problems) printProblem(problem);
   io.stdout(summarize(problems, read.files.size));
@@ -189,7 +211,8 @@ function format(
   printProblem: (problem: Problem) => void,
 ): number {
   const read = readProjectFolder(folder, { name });
-  const result = formatProject(read.files, { checkProperties, checkEvents });
+  const { imageHeaders } = read;
+  const result = formatProject(read.files, { checkProperties, checkEvents, imageHeaders });
   const problems = sortProblems([...read.problems, ...result.problems]);
   if (!result.ok || hasErrors(read.problems)) {
     for (const problem of problems) printProblem(problem);
