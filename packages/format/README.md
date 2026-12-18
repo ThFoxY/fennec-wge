@@ -31,8 +31,10 @@ if (project !== undefined) {
   throwing.
 - `saveProject` writes canonical files; `formatProject` plans what `fennec format` changes.
 - `createId` makes a new random ID for a new entity.
-- Images are listed in the file map with any text (they are not read); each needs a
-  settings file beside it ([ADR-0048](../../docs/adr/0048-image-settings-files.md)).
+- Images are listed in the file map with any text; each needs a settings file beside it
+  ([ADR-0048](../../docs/adr/0048-image-settings-files.md)). The `imageHeaders` option
+  gives their first bytes (`IMAGE_HEADER_BYTES`), from which `readImageSize` reads each
+  plain image's size for collisions ([ADR-0061](../../docs/adr/0061-image-rectangle-collisions.md)).
 - The `checkProperties` option checks object properties with plugins, such as
   `checkObjectProperties` from `@fennec-wge/runtime`, without this package depending on
   them.

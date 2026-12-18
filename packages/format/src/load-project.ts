@@ -11,6 +11,7 @@ import {
   type PropertiesCheck,
 } from "./check-project.ts";
 import { GENERATED_FILES } from "./generated-files.ts";
+import { readImageSize } from "./image-size.ts";
 import {
   JsonParseError,
   parseJson,
@@ -87,6 +88,12 @@ export interface LoadOptions extends MigrateOptions {
    * Without it, event sheets are kept as they are.
    */
   readonly checkEvents?: EventsCheck;
+  /**
+   * The first bytes of image files, by path: at least `IMAGE_HEADER_BYTES`, or the whole
+   * file when it is shorter. Each image they give gets its width and height, which
+   * collisions need (docs/adr/0061); an image whose size cannot be read is a problem.
+   */
+  readonly imageHeaders?: ReadonlyMap<string, Uint8Array>;
 }
 
 /** Result of loading a project. */
@@ -195,6 +202,9 @@ export function loadProject(files: ProjectFiles, options: LoadOptions = {}): Loa
   if (located === undefined || problems.hasBlockingErrors()) return done();
 
   let project = toProject(located, documents);
+  if (options.imageHeaders !== undefined) {
+    project = measureImages(project, options.imageHeaders, problems);
+  }
   checkConsistency(located, problems);
   if (options.checkProperties !== undefined) {
     checkProperties(located, options.checkProperties, problems);
@@ -206,6 +216,29 @@ export function loadProject(files: ProjectFiles, options: LoadOptions = {}): Loa
     problems.addAll(checkCanonicalForm(project, files));
   }
   return done(project);
+}
+
+/** Gives each image whose header is known its size. */
+function measureImages(
+  project: Project,
+  headers: ReadonlyMap<string, Uint8Array>,
+  problems: ProblemList,
+): Project {
+  const images = project.images.map((image) => {
+    const header = headers.get(image.path);
+    if (header === undefined) return image;
+    const size = readImageSize(header);
+    if (size !== undefined) return { ...image, ...size };
+    problems.add(
+      createProblem(
+        "unreadable-file",
+        { file: image.path },
+        "Fennec cannot read this image's size in its first 64 KiB: it must be a PNG, JPEG or WebP file that gives its size there",
+      ),
+    );
+    return image;
+  });
+  return { ...project, images };
 }
 
 function parseFiles(files: ProjectFiles): ParsedFiles {
