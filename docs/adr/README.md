@@ -73,3 +73,6 @@ Use [the template](template.md), or the `new-adr` agent skill.
 | [0058](0058-text-and-fixed-layers.md)               | Draw text with the system font, and fix layers to the screen                                           | Proposed |
 | [0059](0059-or-lines-and-for-each-loops.md)         | Join conditions with `or` lines and repeat events with `for each`                                                | Proposed |
 | [0060](0060-event-functions.md)                     | Declare typed event functions, in a sheet or shared by every scene                                               | Proposed |
+| [0061](0061-image-rectangle-collisions.md)          | Collide the rectangles of the images shown, found with a spatial grid                                             | Proposed |
+| [0062](0062-behaviors-on-objects.md)                | Give objects a list of behaviors, each from a behavior type                                                       | Proposed |
+| [0063](0063-solid-eight-direction-and-platform-movement.md) | Move 8-direction and platform characters against solids, one axis at a time                               | Proposed |
