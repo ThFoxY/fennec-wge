@@ -1,4 +1,15 @@
 {
+  "behaviors": [
+    {
+      "name": "EightDirection",
+      "properties": {
+        "acceleration": 900,
+        "deceleration": 900,
+        "maxSpeed": 90
+      },
+      "type": "fennec.eight-direction"
+    }
+  ],
   "folder": "Characters",
   "id": "yqel1haky6dh",
   "name": "Fennec",

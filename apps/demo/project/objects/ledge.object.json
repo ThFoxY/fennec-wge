@@ -1,0 +1,18 @@
+{
+  "behaviors": [
+    {
+      "name": "Solid",
+      "properties": {},
+      "type": "fennec.solid"
+    }
+  ],
+  "folder": "Scenery",
+  "id": "x84naqtw1x7o",
+  "name": "Ledge",
+  "properties": {
+    "cell": 0,
+    "image": "assets/tiles/desert.png"
+  },
+  "type": "fennec.backdrop",
+  "variables": {}
+}

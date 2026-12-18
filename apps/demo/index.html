@@ -23,6 +23,12 @@
         margin: 0 0 16px;
         color: #b5b2ad;
       }
+      nav {
+        margin: 0 0 16px;
+      }
+      a {
+        color: #8fd3f4;
+      }
       kbd {
         border: 1px solid #555;
         border-radius: 4px;
@@ -66,8 +72,12 @@
     <p>
       One game, drawn twice: with WebGPU on the left and WebGL2 on the right. Walk with the
       arrow keys, or <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> by position
-      (<kbd>Z</kbd> <kbd>Q</kbd> <kbd>S</kbd> <kbd>D</kbd> on an AZERTY keyboard).
+      (<kbd>Z</kbd> <kbd>Q</kbd> <kbd>S</kbd> <kbd>D</kbd> on an AZERTY keyboard). In the
+      cliffs, jump with <kbd>Space</kbd>, <kbd>↑</kbd> or <kbd>W</kbd>.
     </p>
+    <nav>
+      Scene: <a href="?">Desert (8 directions)</a> · <a href="?scene=cliffs">Cliffs (platform)</a>
+    </nav>
     <main>
       <section data-view="webgpu" data-status="loading">
         <h2>WebGPU</h2>

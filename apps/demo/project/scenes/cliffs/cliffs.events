@@ -1,0 +1,33 @@
+# The climber's platform behavior runs, jumps and stops at the ledges, which are solid:
+# arrows or A and D to run, Space, Up or W to jump. The events only pick its animation
+# and keep the camera on it.
+
+event q58tn3kzmcev "Stand"
+  when Climber.Platform.isOnFloor()
+  when not Climber.Platform.isMoving()
+  do Climber.playAnimation("idle")
+
+event rxt8rsm1m5b4 "Run"
+  when Climber.Platform.isOnFloor()
+  when Climber.Platform.isMoving()
+  do Climber.playAnimation("run")
+
+event h72r8iw7oi6d "Jump"
+  when Climber.Platform.isJumping()
+  do Climber.playAnimation("jump")
+
+event 6h9erd9v5bdr "Fall"
+  when Climber.Platform.isFalling()
+  do Climber.playAnimation("fall")
+
+event mmmw1y4h2sew "Face left"
+  when Climber.Platform.speedX() < 0
+  do Climber.setFlipped(true)
+
+event 2623y8sh22ss "Face right"
+  when Climber.Platform.speedX() > 0
+  do Climber.setFlipped(false)
+
+# The climber is 16 pixels square: the camera centers on its middle.
+event scmnf9pg89ah "Follow the climber"
+  do Climber.centerCamera(8, 8)
