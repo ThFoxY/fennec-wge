@@ -126,7 +126,8 @@ function formatCall(call: CallNode): string {
       `A condition, an action or a value has a camelCase name, not ${JSON.stringify(call.member)}`,
     );
   }
-  return `${formatOwner(call.owner)}.${call.member}(${formatArguments(call.arguments)})`;
+  const behavior = call.behavior === undefined ? "" : `.${call.behavior.name}`;
+  return `${formatOwner(call.owner)}${behavior}.${call.member}(${formatArguments(call.arguments)})`;
 }
 
 /** Writes an expression: one space around binary operators, none inside parentheses. */

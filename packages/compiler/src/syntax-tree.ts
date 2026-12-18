@@ -32,6 +32,8 @@ export interface CallNode {
   /** True when the owner was written in quotes: it is then always an object. */
   readonly quoted: boolean;
   readonly at: SourcePosition;
+  /** The behavior whose member this is, as in `Fennec.Platform.jump()` (docs/adr/0062). */
+  readonly behavior?: { readonly name: string; readonly at: SourcePosition };
   readonly member: string;
   readonly memberAt: SourcePosition;
   readonly arguments: readonly ExpressionNode[];

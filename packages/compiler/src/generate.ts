@@ -107,14 +107,25 @@ export function generateModule(sheet: EventSheet, check: NameCheck, source: stri
     const resolved = resolve(call);
     const owner =
       resolved.kind === "global" ? jsString(resolved.provider) : objectConstant(resolved.object);
-    const key = `${kind} ${owner} ${call.member}`;
+    const behavior = resolved.kind === "instance" ? resolved.behavior : undefined;
+    const key = `${kind} ${owner} ${behavior ?? ""} ${call.member}`;
     let name = handles.get(key);
     if (name === undefined) {
       const ownerName = resolved.kind === "global" ? resolved.provider : resolved.object.name;
-      name = names.claim(identifierFrom(ownerName) + capitalize(call.member));
+      name = names.claim(identifierFrom(ownerName) + (behavior ?? "") + capitalize(call.member));
       handles.set(key, name);
-      const method = (resolved.kind === "global" ? "global" : "instance") + kind;
-      declarations.push(`const ${name} = library.${method}(${owner}, ${jsString(call.member)});`);
+      const method =
+        resolved.kind === "global"
+          ? `global${kind}`
+          : resolved.pair === true
+            ? "pairCondition"
+            : `instance${kind}`;
+      const args = [
+        owner,
+        jsString(call.member),
+        ...(behavior === undefined ? [] : [jsString(behavior)]),
+      ];
+      declarations.push(`const ${name} = library.${method}(${args.join(", ")});`);
     }
     return name;
   };
@@ -223,6 +234,13 @@ export function generateModule(sheet: EventSheet, check: NameCheck, source: stri
         return `${not}${name}.test(game, ${argumentList(test, { pick, subject: undefined })})`;
       }
       const object = objectConstant(resolved.object);
+      if (resolved.pair === true) {
+        // The first argument names the other object; the others are computed once.
+        const [other, ...rest] = test.arguments;
+        const place: Place = { pick, subject: undefined };
+        const args = `[${rest.map((argument) => expression(argument, place)).join(", ")}]`;
+        return `${pick}.filterPair(${object}, ${objectConstant(objectOf(other as ExpressionNode))}, ${name}, ${args}, ${item.negated})`;
+      }
       if (isConstant(test)) {
         return `${pick}.filter(${object}, ${name}, ${argumentList(test, { pick, subject: undefined })}, ${item.negated})`;
       }

@@ -9,7 +9,7 @@ import {
   type Problem,
   SHARED_FUNCTIONS_PATH,
 } from "@fennec-wge/format";
-import type { EventProvider, ObjectType } from "@fennec-wge/runtime";
+import type { BehaviorType, EventProvider, ObjectType } from "@fennec-wge/runtime";
 import { checkNames, type EventSheetContext, type NameCheckOptions } from "./check-names.ts";
 import { addEventIds, formatEventSheet } from "./format-sheet.ts";
 import { generateModule } from "./generate.ts";
@@ -102,6 +102,7 @@ export function checkEventSheet(
 /** The plugins event sheets may use. */
 export interface EventPlugins {
   readonly objectTypes: readonly ObjectType[];
+  readonly behaviorTypes?: readonly BehaviorType[];
   readonly providers: readonly EventProvider[];
 }
 
