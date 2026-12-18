@@ -3,9 +3,17 @@
  * entities and components, a seeded random generator, keyboard input, state hashing, a
  * headless mode and a browser host. The same seed and inputs always give the same game.
  * It also starts a game from a project's scene, with object types given by plugins, and
- * runs its compiled event sheet. See docs/adr/0041 to 0046, 0050 and 0054 to 0060.
+ * runs its compiled event sheet, with behaviors and collisions. See docs/adr/0041 to 0046,
+ * 0050, 0054 to 0062.
  */
 export { hashValue, type PlainValue } from "./canonical-encoding.ts";
+export {
+  overlappingPairs,
+  overlaps,
+  type Rectangle,
+  rectangleOf,
+  SpatialGrid,
+} from "./collisions.ts";
 export {
   EventLibrary,
   type EventMemberInfo,
@@ -20,6 +28,7 @@ export {
   type InstanceCondition,
   type InstanceValue,
   MAX_CALL_DEPTH,
+  type PairCondition,
   type ParameterInfo,
   type ParameterType,
   Picking,
@@ -28,6 +37,7 @@ export {
 export { FixedTimestep, MAX_TICKS_PER_FRAME } from "./fixed-timestep.ts";
 export { Game, type GameOptions, type System, TICK_RATE, TICK_SECONDS } from "./game.ts";
 export type {
+  GameBehavior,
   GameData,
   GameImage,
   GameInstance,
@@ -53,6 +63,7 @@ export {
 export { checkInputEvent, type InputEvent, type KeyInputEvent } from "./input.ts";
 export { Keyboard, type KeyboardState, normalizeCharacter } from "./keyboard.ts";
 export {
+  type BehaviorType,
   checkObjectProperties,
   type ObjectType,
   type ObjectTypeContext,

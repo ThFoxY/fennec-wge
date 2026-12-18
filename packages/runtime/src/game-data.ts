@@ -44,6 +44,9 @@ export interface ImageSettings {
 export interface GameImage {
   readonly path: string;
   readonly settings: ImageSettings;
+  /** Size in pixels, read from the file: collisions need it for a plain image. */
+  readonly width?: number;
+  readonly height?: number;
 }
 
 /** A variable's value; its type is the type of its initial value (docs/adr/0056). */
@@ -62,6 +65,18 @@ export interface GameObject {
   readonly properties: Readonly<Record<string, JsonValue>>;
   /** Variables each instance starts with. */
   readonly variables?: GameVariables;
+  /** Its behaviors, in the order the user chose (docs/adr/0062). None when left out. */
+  readonly behaviors?: readonly GameBehavior[];
+}
+
+/** A behavior of an object, such as `fennec.platform` (docs/adr/0062). */
+export interface GameBehavior {
+  /** PascalCase, unique in its object. */
+  readonly name: string;
+  /** Type of the behavior, given by a plugin. */
+  readonly type: string;
+  /** Settings of the behavior, checked by its plugin. */
+  readonly properties: Readonly<Record<string, JsonValue>>;
 }
 
 /** An instance of an object, placed in a scene. */

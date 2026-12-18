@@ -4,10 +4,11 @@
  * docs/adr/0054).
  */
 
+import { setCollisionImages } from "./collisions.ts";
 import { EventLibrary, type EventProvider, type EventSystemFactory } from "./events.ts";
 import { Game, type System } from "./game.ts";
 import type { GameData, GameObject, GameScene, ImageSettings } from "./game-data.ts";
-import type { ObjectType, PropertyIssue } from "./object-type.ts";
+import type { BehaviorType, ObjectType, PropertyIssue } from "./object-type.ts";
 import {
   Camera,
   GameVariablesHolder,
@@ -44,6 +45,8 @@ export interface CreateGameOptions {
   readonly data: GameData;
   /** The object types the game may use, from plugins. */
   readonly objectTypes: readonly ObjectType[];
+  /** The behavior types objects may have, from plugins (docs/adr/0062). */
+  readonly behaviorTypes?: readonly BehaviorType[];
   /** The random generator's seed: an integer from 0 to 2^32 − 1. */
   readonly seed: number;
   /** ID of the scene to start; the project's start scene by default. */
@@ -58,13 +61,20 @@ export interface CreateGameOptions {
 
 /**
  * Creates a game that starts in a scene of a project. Every object of the project must have
- * a type among `objectTypes`, with valid properties. Each tick runs the event sheet, then
- * the game's own systems, then the systems of each object type, in the order of
- * `objectTypes`.
+ * a type among `objectTypes`, and every behavior a type among `behaviorTypes`, with valid
+ * properties. Each tick runs the systems of each behavior type, in the order of
+ * `behaviorTypes`, then the event sheet, then the game's own systems, then the systems of
+ * each object type, in the order of `objectTypes`.
  */
 export function createGame(options: CreateGameOptions): Game {
   const { data } = options;
   const types = typesByName(options.objectTypes);
+  const behaviorTypes = typesByName(options.behaviorTypes ?? [], "behavior type");
+  const behaviorsByType = new Map<string, Map<string, unknown>>(
+    (options.behaviorTypes ?? []).map((behaviorType) => [behaviorType.type, new Map()]),
+  );
+  /** Each object's behaviors with their parsed properties, in the object's order. */
+  const behaviors = new Map<string, { type: BehaviorType; properties: unknown }[]>();
   const images = new Map<string, ImageSettings>(
     data.images.map((image) => [image.path, image.settings]),
   );
@@ -88,6 +98,28 @@ export function createGame(options: CreateGameOptions): Game {
     }
     parsed.set(object.id, result.properties);
     byType.get(object.type)?.set(object.id, result.properties);
+    const own: { type: BehaviorType; properties: unknown }[] = [];
+    for (const behavior of object.behaviors ?? []) {
+      const behaviorType = behaviorTypes.get(behavior.type);
+      if (behaviorType === undefined) {
+        errors.push(
+          `The behavior ${behavior.name} of "${object.name}" has the type ${behavior.type}, which no plugin gives. Known behavior types: ${[...behaviorTypes.keys()].join(", ") || "none"}`,
+        );
+        continue;
+      }
+      const behaviorResult = behaviorType.parse(behavior.properties, { images });
+      if (!behaviorResult.ok) {
+        errors.push(
+          ...behaviorResult.issues.map((issue) =>
+            describeIssue(object, issue, `behaviors.${behavior.name}.properties`),
+          ),
+        );
+        continue;
+      }
+      own.push({ type: behaviorType, properties: behaviorResult.properties });
+      behaviorsByType.get(behavior.type)?.set(object.id, behaviorResult.properties);
+    }
+    behaviors.set(object.id, own);
   }
   if (errors.length > 0) {
     throw new GameDataError(`The project cannot start:\n- ${errors.join("\n- ")}`);
@@ -101,34 +133,49 @@ export function createGame(options: CreateGameOptions): Game {
   const typeSystems = options.objectTypes.flatMap(
     (objectType) => objectType.systems?.(byType.get(objectType.type) ?? new Map()) ?? [],
   );
+  const behaviorSystems = (options.behaviorTypes ?? []).flatMap(
+    (behaviorType) =>
+      behaviorType.systems?.(behaviorsByType.get(behaviorType.type) ?? new Map()) ?? [],
+  );
   const events =
     options.events === undefined
       ? []
       : [
           options.events(
-            new EventLibrary(data.objects, options.objectTypes, options.providers ?? []),
+            new EventLibrary(
+              data.objects,
+              options.objectTypes,
+              options.providers ?? [],
+              options.behaviorTypes ?? [],
+            ),
           ),
         ];
   return new Game({
     seed: options.seed,
-    systems: [...events, ...(options.systems ?? []), ...typeSystems],
-    setup: (game) => startScene(game.world, data, scene, types, parsed),
+    systems: [...behaviorSystems, ...events, ...(options.systems ?? []), ...typeSystems],
+    setup: (game) => {
+      setCollisionImages(game.world, data.images);
+      startScene(game.world, data, scene, types, parsed, behaviors);
+    },
   });
 }
 
-function typesByName(objectTypes: readonly ObjectType[]): Map<string, ObjectType> {
-  const types = new Map<string, ObjectType>();
-  for (const objectType of objectTypes) {
-    if (types.has(objectType.type)) {
-      throw new TypeError(`Two object types are named ${objectType.type}: give each its own name`);
+function typesByName<T extends { readonly type: string }>(
+  list: readonly T[],
+  kind = "object type",
+): Map<string, T> {
+  const types = new Map<string, T>();
+  for (const item of list) {
+    if (types.has(item.type)) {
+      throw new TypeError(`Two ${kind}s are named ${item.type}: give each its own name`);
     }
-    types.set(objectType.type, objectType);
+    types.set(item.type, item);
   }
   return types;
 }
 
-function describeIssue(object: GameObject, issue: PropertyIssue): string {
-  const path = ["properties", ...issue.path]
+function describeIssue(object: GameObject, issue: PropertyIssue, start = "properties"): string {
+  const path = [start, ...issue.path]
     .map((key, index) => (typeof key === "number" ? `[${key}]` : index === 0 ? key : `.${key}`))
     .join("");
   return `The object "${object.name}" (${object.type}): ${path}: ${issue.message}`;
@@ -144,6 +191,7 @@ function startScene(
   scene: GameScene,
   types: ReadonlyMap<string, ObjectType>,
   parsed: ReadonlyMap<string, unknown>,
+  behaviors: ReadonlyMap<string, readonly { type: BehaviorType; properties: unknown }[]>,
 ): void {
   const { definition } = scene;
   const { width, height } = data.manifest.settings;
@@ -176,6 +224,9 @@ function startScene(
     }
     // Every object was parsed above, and has a type, or createGame threw.
     (types.get(object.type) as ObjectType).create(world, entity, parsed.get(object.id));
+    for (const behavior of behaviors.get(object.id) ?? []) {
+      behavior.type.create(world, entity, behavior.properties);
+    }
   }
   const game = world.create();
   world.add(game, GameVariablesHolder, {});

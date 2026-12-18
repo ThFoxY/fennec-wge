@@ -2,13 +2,14 @@
 
 The deterministic core of a Fennec game: a fixed 60-tick loop, entities and components,
 systems in a declared order, a seeded random generator, keyboard input, a state hash, a
-headless mode, a browser host, and games started from a project with object type plugins. The same seed and inputs always give the same game. It
+headless mode, a browser host, games started from a project with object and behavior type
+plugins, and collisions. The same seed and inputs always give the same game. It
 runs in the browser, in the desktop player and headless in Node.js.
 
 |                       |                                                                            |
 | --------------------- | -------------------------------------------------------------------------- |
 | Layer                 | Runtime (see [ARCHITECTURE.md](../../ARCHITECTURE.md))                     |
-| Status                | Game loop (M2); scenes and object types (M3); replay comes in M7           |
+| Status                | Game loop (M2); scenes and object types (M3); behaviors and collisions (M6); replay comes in M7 |
 | Internal dependencies | none                                                                       |
 | Reference             | [Runtime](../../docs/reference/runtime.md), ADR-0041 to ADR-0045, ADR-0050 |
 

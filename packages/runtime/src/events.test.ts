@@ -6,9 +6,10 @@ import {
   type InstanceAction,
   type InstanceCondition,
   MAX_CALL_DEPTH,
+  type PairCondition,
 } from "./events.ts";
 import type { GameData } from "./game-data.ts";
-import type { ObjectType } from "./object-type.ts";
+import type { BehaviorType, ObjectType } from "./object-type.ts";
 import { createGame, Position } from "./scene.ts";
 
 /** Is the instance at least as far right as the given x? */
@@ -28,11 +29,28 @@ const MOVE_RIGHT: InstanceAction = {
   },
 };
 
+/** Pairs of instances at most `distance` apart along x. */
+const NEAR_X: PairCondition = {
+  description: "Is an instance of the other object this close along x?",
+  parameters: [
+    { name: "other", type: "object", description: "The other object." },
+    { name: "distance", type: "number", description: "The largest distance." },
+  ],
+  pairs: function* (game, owners, others, [distance]) {
+    const x = (entity: number) => game.world.get(entity, Position)?.x ?? 0;
+    for (const owner of owners) {
+      for (const other of others) {
+        if (Math.abs(x(owner) - x(other)) <= (distance as number)) yield [owner, other];
+      }
+    }
+  },
+};
+
 const DOT: ObjectType<null> = {
   type: "test.dot",
   parse: () => ({ ok: true, properties: null }),
   create: () => {},
-  conditions: { atLeastX: AT_LEAST_X },
+  conditions: { atLeastX: AT_LEAST_X, nearX: NEAR_X },
   actions: {
     moveRight: MOVE_RIGHT,
     destroy: {
@@ -516,5 +534,68 @@ describe("values and variables", () => {
     });
     game.step();
     expect(visited).toEqual([2, 3, -2, -3]);
+  });
+});
+
+describe("pair conditions and behaviors", () => {
+  const DOT_ID = "dot000000001";
+  const OTHER_ID = "dot000000002";
+
+  it("picks both sides of the pairs, or with not the instances in none", () => {
+    const seen: (readonly number[] | boolean)[] = [];
+    const game = gameWith((library) => {
+      const near = library.pairCondition(DOT_ID, "nearX");
+      return (current) => {
+        const tick = library.startTick(current);
+        const both = tick.child();
+        seen.push(both.filterPair(DOT_ID, OTHER_ID, near, [5], false));
+        seen.push(both.instances(DOT_ID), both.instances(OTHER_ID));
+        const alone = tick.child();
+        seen.push(alone.filterPair(DOT_ID, OTHER_ID, near, [5], true));
+        seen.push(alone.instances(DOT_ID), alone.instances(OTHER_ID));
+        const same = tick.child();
+        seen.push(same.filterPair(DOT_ID, DOT_ID, near, [10], false), same.instances(DOT_ID));
+        seen.push(tick.child().filterPair(DOT_ID, OTHER_ID, near, [1], false));
+      };
+    });
+    game.step();
+    // Dots at x 0, 10 and 20 are entities 2, 3 and 4; the Other, at x 5, is 5.
+    expect(seen).toEqual([true, [2, 3], [5], true, [4], [5], true, [2, 3, 4], false]);
+  });
+
+  it("finds members of an object's behaviors, and tells pair conditions apart", () => {
+    const WINGS: BehaviorType<null> = {
+      type: "test.wings",
+      parse: () => ({ ok: true, properties: null }),
+      create: () => {},
+      conditions: { flying: AT_LEAST_X, near: NEAR_X },
+      actions: { flap: MOVE_RIGHT },
+      values: DOT.values ?? {},
+    };
+    const objects = DATA.objects.map((object) =>
+      object.id === DOT_ID
+        ? { ...object, behaviors: [{ name: "Wings", type: "test.wings", properties: {} }] }
+        : object,
+    );
+    const library = new EventLibrary(objects, [DOT, GHOST], [CLOCK], [WINGS]);
+    expect(library.instanceCondition(DOT_ID, "flying", "Wings")).toBe(AT_LEAST_X);
+    expect(library.pairCondition(DOT_ID, "near", "Wings")).toBe(NEAR_X);
+    expect(library.instanceAction(DOT_ID, "flap", "Wings")).toBe(MOVE_RIGHT);
+    expect(library.instanceValue(DOT_ID, "x", "Wings")).toBe(DOT.values?.["x"]);
+    expect(() => library.instanceCondition(DOT_ID, "near", "Wings")).toThrow(
+      'The behavior Wings of "Dot"\'s condition "near" tests pairs',
+    );
+    expect(() => library.pairCondition(DOT_ID, "atLeastX")).toThrow(
+      'The object "Dot"\'s condition "atLeastX" does not test pairs',
+    );
+    expect(() => library.instanceAction(DOT_ID, "flap", "Fins")).toThrow(
+      'The object "Dot" has no behavior named Fins that a plugin gives',
+    );
+    expect(() =>
+      new EventLibrary(objects, [DOT], []).instanceAction(DOT_ID, "flap", "Wings"),
+    ).toThrow(EventSheetError);
+    expect(() => library.instanceAction(DOT_ID, "fly", "Wings")).toThrow(
+      'The behavior Wings of "Dot" has no action named "fly"',
+    );
   });
 });
