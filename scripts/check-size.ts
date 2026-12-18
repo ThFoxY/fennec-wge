@@ -13,6 +13,8 @@ export interface Budget {
   /** Folder of built JavaScript, relative to the repository root. */
   path: string;
   maxGzipBytes: number;
+  /** Why the budget is what it is, when it was raised. */
+  reason?: string;
 }
 
 /** Gzip size of every .js file under `dir`, summed. Source maps are not counted. */

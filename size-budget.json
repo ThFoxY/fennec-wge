@@ -13,7 +13,8 @@
     {
       "name": "@fennec-wge/plugins-core",
       "path": "packages/plugins-core/dist",
-      "maxGzipBytes": 10240
+      "maxGzipBytes": 14336,
+      "reason": "Raised from 10 KiB to 14 KiB in M6 for the Solid, 8-direction and platform behaviors; collision detection itself is in the runtime (docs/adr/0061, docs/adr/0063)"
     }
   ]
 }
