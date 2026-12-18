@@ -90,7 +90,7 @@ jobs:
 
       - name: Keep the traces and screenshots of a failed run
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-test-results
           path: apps/demo/test-results/
