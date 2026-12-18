@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { GameData } from "./game-data.ts";
-import { checkObjectProperties, type ObjectType } from "./object-type.ts";
+import type { GameData, ImageSettings } from "./game-data.ts";
+import { type BehaviorType, checkObjectProperties, type ObjectType } from "./object-type.ts";
 import {
   Camera,
   createGame,
@@ -309,5 +309,125 @@ describe("checkObjectProperties", () => {
   it("skips an object whose type is unknown", () => {
     const object = { id: "o", name: "Label", type: "test.text", properties: {} };
     expect(checkObjectProperties([BOX], object, images)).toEqual([]);
+  });
+});
+
+describe("behaviors", () => {
+  const Steps = defineComponent<{ steps: number; log: string[] }>("test.steps");
+  const log: string[] = [];
+  /** A test behavior: counts ticks, by a step its properties give. */
+  const STEPPER: BehaviorType<{ step: number }> = {
+    type: "test.stepper",
+    parse(properties) {
+      const step = properties["step"] ?? 1;
+      return typeof step === "number"
+        ? { ok: true, properties: { step } }
+        : {
+            ok: false,
+            issues: [{ path: ["step"], message: "Expected a number", code: "invalid-value" }],
+          };
+    },
+    create(world, entity) {
+      log.push(`create stepper ${entity}`);
+      world.add(entity, Steps, { steps: 0, log: [] });
+    },
+    systems: (objects) => [
+      {
+        name: "test.stepper.step",
+        run: (game) => {
+          log.push("behavior system");
+          for (const entity of game.world.query(Steps, SceneInstance)) {
+            const objectId = game.world.get(entity, SceneInstance)?.objectId ?? "";
+            const steps = game.world.get(entity, Steps);
+            if (steps !== undefined) steps.steps += objects.get(objectId)?.step ?? 0;
+          }
+        },
+      },
+    ],
+  };
+  const MARKER: BehaviorType<null> = {
+    type: "test.marker",
+    parse: () => ({ ok: true, properties: null }),
+    create: (_world, entity) => {
+      log.push(`create marker ${entity}`);
+    },
+  };
+  const WITH_BEHAVIORS: GameData = {
+    ...DATA,
+    objects: [
+      {
+        ...(DATA.objects[0] as GameData["objects"][number]),
+        behaviors: [
+          { name: "Marker", type: "test.marker", properties: {} },
+          { name: "Stepper", type: "test.stepper", properties: { step: 3 } },
+        ],
+      },
+    ],
+  };
+
+  it("creates each behavior in the object's order, and runs behavior systems before events", () => {
+    log.length = 0;
+    const game = createGame({
+      data: WITH_BEHAVIORS,
+      objectTypes: [BOX],
+      behaviorTypes: [STEPPER, MARKER],
+      seed: 1,
+      events: () => ({ name: "events", run: () => log.push("events") }),
+      systems: [{ name: "game", run: () => log.push("game system") }],
+    });
+    expect(log).toEqual([
+      "create marker 2",
+      "create stepper 2",
+      "create marker 3",
+      "create stepper 3",
+    ]);
+    log.length = 0;
+    game.step();
+    expect(log).toEqual(["behavior system", "events", "game system"]);
+    expect(game.world.get(2, Steps)?.steps).toBe(3);
+  });
+
+  it("refuses a behavior with no type, or with bad properties", () => {
+    const broken: GameData = {
+      ...DATA,
+      objects: [
+        {
+          ...(DATA.objects[0] as GameData["objects"][number]),
+          behaviors: [
+            { name: "Stepper", type: "test.stepper", properties: { step: "x" } },
+            { name: "Wings", type: "test.wings", properties: {} },
+          ],
+        },
+      ],
+    };
+    expect(() =>
+      createGame({ data: broken, objectTypes: [BOX], behaviorTypes: [STEPPER], seed: 1 }),
+    ).toThrow(
+      'The project cannot start:\n- The object "Box" (test.box): behaviors.Stepper.properties.step: Expected a number\n- The behavior Wings of "Box" has the type test.wings, which no plugin gives. Known behavior types: test.stepper',
+    );
+    expect(() => createGame({ data: broken, objectTypes: [BOX], seed: 1 })).toThrow(
+      "Known behavior types: none",
+    );
+    expect(() =>
+      createGame({ data: DATA, objectTypes: [BOX], behaviorTypes: [STEPPER, STEPPER], seed: 1 }),
+    ).toThrow("Two behavior types are named test.stepper");
+  });
+
+  it("are checked with the object, each issue with its behavior's index", () => {
+    const images = new Map<string, ImageSettings>();
+    const object = {
+      id: "o",
+      name: "Box",
+      type: "test.box",
+      properties: { size: "x" },
+      behaviors: [
+        { name: "Other", type: "test.other", properties: {} },
+        { name: "Stepper", type: "test.stepper", properties: { step: false } },
+      ],
+    };
+    expect(checkObjectProperties([BOX], object, images, [STEPPER])).toEqual([
+      { path: ["size"], message: "Expected a number", code: "invalid-value" },
+      { path: ["step"], message: "Expected a number", code: "invalid-value", behavior: 1 },
+    ]);
   });
 });

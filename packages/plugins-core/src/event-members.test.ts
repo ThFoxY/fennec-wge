@@ -75,7 +75,8 @@ function act(game: Game, entity: number, name: string, args: readonly EventValue
 }
 
 function test(game: Game, entity: number, name: string, args: readonly EventValue[]): boolean {
-  return CONDITIONS[name]?.test(game, entity, args) ?? false;
+  const condition = CONDITIONS[name];
+  return condition !== undefined && "test" in condition && condition.test(game, entity, args);
 }
 
 const key = (type: "down" | "up", code: string, character: string): InputEvent => ({

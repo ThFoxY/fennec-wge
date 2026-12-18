@@ -1,6 +1,7 @@
 /**
- * One view of the render demo, M3's acceptance test: the demo project, drawn with the
- * graphics API that the page's `backend` query parameter names (`webgpu` or `webgl2`).
+ * One view of the render demo: the demo project, drawn with the graphics API that the
+ * frame's `backend` query parameter names (`webgpu` or `webgl2`). The page's `scene`
+ * parameter picks the scene: `cliffs`, or the desert by default.
  *
  * Each view runs in its own frame because PixiJS keeps some state per module (its default
  * batch shader), sized for the first renderer made: a WebGL2 and a WebGPU renderer cannot
@@ -9,7 +10,7 @@
  * Its state is written on its `[data-view]` element in that page, for the end-to-end test.
  */
 import { formatProblem, hasErrors, loadProject } from "@fennec-wge/format";
-import { CORE_OBJECT_TYPES } from "@fennec-wge/plugins-core";
+import { CORE_BEHAVIOR_TYPES, CORE_OBJECT_TYPES, PlatformState } from "@fennec-wge/plugins-core";
 import { type BackendName, Renderer } from "@fennec-wge/renderer";
 import { BackendUnavailableError, createPixiBackend } from "@fennec-wge/renderer/pixi";
 import {
@@ -23,8 +24,9 @@ import {
   startBrowserHost,
   Variables,
 } from "@fennec-wge/runtime";
-import { createEventSystem } from "../project/scenes/desert/desert.events";
-import { createDesertGame } from "./desert-walk.ts";
+import { createEventSystem as createCliffsEvents } from "../project/scenes/cliffs/cliffs.events";
+import { createEventSystem as createDesertEvents } from "../project/scenes/desert/desert.events";
+import { createDemoGame } from "./demo-game.ts";
 
 const PROJECT_PREFIX = "../project/";
 
@@ -48,9 +50,20 @@ function projectFiles(): Map<string, string> {
   return files;
 }
 
-function loadDemo(): GameData {
+/** The first bytes of each image, where its size is written, which collisions need. */
+async function imageHeaders(): Promise<Map<string, Uint8Array>> {
+  const entries = Object.entries(imageUrls).map(async ([path, url]) => {
+    const bytes = await (await fetch(url)).arrayBuffer();
+    return [path.slice(PROJECT_PREFIX.length), new Uint8Array(bytes)] as const;
+  });
+  return new Map(await Promise.all(entries));
+}
+
+async function loadDemo(): Promise<GameData> {
   const { project, problems } = loadProject(projectFiles(), {
-    checkProperties: (object, images) => checkObjectProperties(CORE_OBJECT_TYPES, object, images),
+    checkProperties: (object, images) =>
+      checkObjectProperties(CORE_OBJECT_TYPES, object, images, CORE_BEHAVIOR_TYPES),
+    imageHeaders: await imageHeaders(),
   });
   if (project === undefined || hasErrors(problems)) {
     throw new Error(`The demo project has errors:\n${problems.map(formatProblem).join("\n")}`);
@@ -87,7 +100,7 @@ async function runView(
   preference: BackendName,
   show: (state: string, message: string) => void,
 ): Promise<void> {
-  const data = loadDemo();
+  const data = await loadDemo();
   const canvas = document.createElement("canvas");
   document.body.append(canvas);
   const backend = await createPixiBackend({
@@ -97,9 +110,17 @@ async function runView(
     imageUrl: (path) => imageUrls[`${PROJECT_PREFIX}${path}`] ?? path,
   });
 
-  const game = createDesertGame(data, createEventSystem);
+  const cliffs = sceneAsked() === "cliffs";
+  const sceneId = data.scenes.find(
+    (scene) => scene.definition.name === (cliffs ? "Cliffs" : "Desert"),
+  )?.definition.id;
+  const game = createDemoGame(data, cliffs ? createCliffsEvents : createDesertEvents, {
+    ...(sceneId === undefined ? {} : { sceneId }),
+  });
   const renderer = new Renderer({ game, data, backend });
-  const fennecId = data.objects.find((object) => object.name === "Fennec")?.id;
+  const fennecId = data.objects.find(
+    (object) => object.name === (cliffs ? "Climber" : "Fennec"),
+  )?.id;
   const fennec = game.world
     .query(SceneInstance)
     .find((entity) => game.world.get(entity, SceneInstance)?.objectId === fennecId);
@@ -129,8 +150,16 @@ async function runView(
       if (fennec === undefined) return;
       view.dataset["fennecCell"] = String(game.world.get(fennec, Sprite)?.cell);
       view.dataset["fennecX"] = String(game.world.get(fennec, Position)?.x);
+      view.dataset["fennecY"] = String(game.world.get(fennec, Position)?.y);
+      const platform = game.world.get(fennec, PlatformState);
+      if (platform !== undefined) view.dataset["onFloor"] = String(platform.onFloor);
     },
   });
+}
+
+/** The scene the page asks for, as in `index.html?scene=cliffs`. */
+function sceneAsked(): string | null {
+  return new URLSearchParams(window.parent.location.search).get("scene");
 }
 
 /**

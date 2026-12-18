@@ -41,6 +41,9 @@ export interface ProjectImage {
   /** Path of the image file, such as `assets/sprites/hero.png`. */
   readonly path: string;
   readonly settings: ImageSettings;
+  /** Size in pixels, read from the file when `loadProject` is given its header. */
+  readonly width?: number;
+  readonly height?: number;
 }
 
 /** A whole game project, in memory. */

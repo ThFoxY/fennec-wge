@@ -45,6 +45,8 @@ export interface LocatedProject {
 export interface PropertyIssue {
   /** Keys from `properties` down to the value, such as `["animations", "run", "fps"]`. */
   readonly path: readonly (string | number)[];
+  /** Index of the behavior whose properties are wrong; none for the object's own. */
+  readonly behavior?: number;
   readonly message: string;
   /** `broken-reference` for a reference to something missing, such as an image. */
   readonly code: "invalid-value" | "broken-reference";
@@ -200,7 +202,7 @@ function checkReferences(project: LocatedProject, problems: ProblemList): void {
   }
 }
 
-/** Asks the plugin of each object to check its properties. */
+/** Asks the plugins of each object to check its properties and its behaviors'. */
 export function checkProperties(
   project: LocatedProject,
   check: PropertiesCheck,
@@ -215,7 +217,11 @@ export function checkProperties(
     const properties = JSON.stringify(object.value.properties);
     if (unsettled.some((path) => properties.includes(path))) continue;
     for (const issue of check(object.value, images)) {
-      const keys = ["properties", ...issue.path];
+      const keys = [
+        ...(issue.behavior === undefined ? [] : ["behaviors", issue.behavior]),
+        "properties",
+        ...issue.path,
+      ];
       const position = findPosition(object.positions, keys);
       problems.add(
         createProblem(

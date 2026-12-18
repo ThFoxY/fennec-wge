@@ -10,6 +10,8 @@ import {
   type InstanceAction,
   type InstanceCondition,
   type InstanceValue,
+  overlappingPairs,
+  type PairCondition,
   Position,
   Scene,
   sceneEntity,
@@ -56,7 +58,13 @@ function compareAxis(axis: "x" | "y"): InstanceCondition {
 }
 
 /** Conditions every instance with a position has. */
-export const POSITION_CONDITIONS: Readonly<Record<string, InstanceCondition>> = {
+export const POSITION_CONDITIONS: Readonly<Record<string, InstanceCondition | PairCondition>> = {
+  collidesWith: {
+    description:
+      "Does the instance touch an instance of the other object? Their pictures' rectangles overlap; touching edges do not count. Picks the instances of both objects.",
+    parameters: [objectParameter("other", "The other object; its picked instances count.")],
+    pairs: (game, owners, others) => overlappingPairs(game.world, owners, others),
+  },
   compareX: compareAxis("x"),
   compareY: compareAxis("y"),
   isNear: {

@@ -5,7 +5,7 @@
  * Safety rules: the walk goes only as deep as the format allows and never follows a symbolic
  * link or junction, so a project cannot make Fennec read files outside it or loop forever;
  * the number of entries and the size of files are capped; files the format does not use are
- * listed but never read. Images are listed but never read either: only their settings.
+ * listed but never read. Of an image, only its first bytes are read, for its size.
  */
 import {
   closeSync,
@@ -15,6 +15,7 @@ import {
   opendirSync,
   openSync,
   readFileSync,
+  readSync,
   statSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
@@ -23,6 +24,7 @@ import {
   classifyPath,
   createProblem,
   GENERATED_FILES,
+  IMAGE_HEADER_BYTES,
   MANIFEST_PATH,
   MAX_JSON_LENGTH,
   type Problem,
@@ -39,6 +41,8 @@ export interface ReadResult {
    * files in `assets/`, such as sounds, are left out.
    */
   readonly files: Map<string, string>;
+  /** The first bytes of each image, by project path, where its size is written. */
+  readonly imageHeaders: Map<string, Uint8Array>;
   readonly problems: readonly Problem[];
 }
 
@@ -90,8 +94,8 @@ export interface ReadOptions {
 
 /**
  * Reads the project files of a folder: `fennec.json`, the generated Git files, the files
- * in `objects/` and `scenes/`, and the image settings files in `assets/`. Images are only
- * listed. Names must match exactly, with the same case on every OS.
+ * in `objects/` and `scenes/`, the image settings files in `assets/`, and the first bytes
+ * of each image. Names must match exactly, with the same case on every OS.
  * Symbolic links are reported, never followed. Files that are not valid UTF-8 are reported
  * and loaded with replacement characters, so the other checks stay accurate.
  */
@@ -152,6 +156,7 @@ export function readProjectFolder(folder: string, options: ReadOptions = {}): Re
   }
 
   const files = new Map<string, string>();
+  const imageHeaders = new Map<string, Uint8Array>();
   const strict = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const lenient = new TextDecoder("utf-8", { ignoreBOM: true });
   let budget = limits.maxTotalSize;
@@ -160,6 +165,11 @@ export function readProjectFolder(folder: string, options: ReadOptions = {}): Re
     if (kind === "other") continue;
     if (kind === "unknown" || kind === "image") {
       files.set(path, "");
+      if (kind === "image") {
+        const header = readProjectFile(root, path, limits, budget, IMAGE_HEADER_BYTES);
+        budget -= header.length;
+        imageHeaders.set(path, header);
+      }
       continue;
     }
     const bytes = readProjectFile(root, path, limits, budget);
@@ -174,7 +184,7 @@ export function readProjectFolder(folder: string, options: ReadOptions = {}): Re
       );
     }
   }
-  return { files, problems: problems.toArray() };
+  return { files, imageHeaders, problems: problems.toArray() };
 }
 
 /**
@@ -206,8 +216,17 @@ function folderLister(root: string, maxEntries: number): (path: string) => Diren
   };
 }
 
-/** Reads a file without following a link, refusing files over the size limits. */
-function readProjectFile(root: string, path: string, limits: ReadLimits, budget: number): Buffer {
+/**
+ * Reads a file without following a link, refusing files over the size limits. With `head`,
+ * reads only its first `head` bytes, and the size limits apply to those.
+ */
+function readProjectFile(
+  root: string,
+  path: string,
+  limits: ReadLimits,
+  budget: number,
+  head?: number,
+): Buffer {
   return fileSystem(`read ${path}`, () => {
     const descriptor = openSync(join(root, ...path.split("/")), constants.O_RDONLY | NO_FOLLOW);
     try {
@@ -215,17 +234,20 @@ function readProjectFile(root: string, path: string, limits: ReadLimits, budget:
       if (!stats.isFile()) {
         throw new ProjectFolderError(`Cannot read ${path}: it is not a regular file`);
       }
-      if (stats.size > limits.maxFileSize) {
+      const size = Math.min(stats.size, head ?? stats.size);
+      if (size > limits.maxFileSize) {
         throw new ProjectFolderError(
           `Cannot read ${path}: it is larger than ${formatSize(limits.maxFileSize)}, the limit for a project file`,
         );
       }
-      if (stats.size > budget) {
+      if (size > budget) {
         throw new ProjectFolderError(
           `Cannot read ${path}: the project files are larger than ${formatSize(limits.maxTotalSize)} in all`,
         );
       }
-      return readFileSync(descriptor);
+      if (head === undefined) return readFileSync(descriptor);
+      const bytes = Buffer.alloc(size);
+      return bytes.subarray(0, readSync(descriptor, bytes, 0, size, 0));
     } finally {
       closeSync(descriptor);
     }

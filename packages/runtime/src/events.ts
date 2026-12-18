@@ -5,7 +5,7 @@
  */
 import type { Game, System } from "./game.ts";
 import type { GameObject, VariableValue } from "./game-data.ts";
-import type { ObjectType } from "./object-type.ts";
+import type { BehaviorType, ObjectType } from "./object-type.ts";
 import { SceneInstance, Variables } from "./scene-components.ts";
 import { gameVariablesEntity, sceneEntity } from "./scene-entities.ts";
 import type { Entity } from "./world.ts";
@@ -48,6 +48,24 @@ export interface InstanceCondition extends EventMemberInfo {
 }
 
 /** An action on each picked instance of an object. */
+/**
+ * A condition on pairs of instances of two objects, such as `Fennec.collidesWith(Gem)`
+ * (docs/adr/0061). Its first parameter is the other object; `args` are the values of the
+ * others. It picks both sides: the instances of each object that are in a pair.
+ */
+export interface PairCondition extends EventMemberInfo {
+  /**
+   * The pairs that hold among picked instances: one of `owners` with one of `others`, in
+   * creation order of `owners`. Pairs of an instance with itself are ignored.
+   */
+  readonly pairs: (
+    game: Game,
+    owners: readonly Entity[],
+    others: readonly Entity[],
+    args: readonly EventValue[],
+  ) => Iterable<readonly [Entity, Entity]>;
+}
+
 export interface InstanceAction extends EventMemberInfo {
   /** Acts on one instance. Arguments match `parameters`. */
   readonly run: (game: Game, entity: Entity, args: readonly EventValue[]) => void;
@@ -116,15 +134,18 @@ const PROVIDER_NAME = /^[A-Z][A-Za-z0-9]*$/;
 export class EventLibrary {
   private readonly objects: ReadonlyMap<string, GameObject>;
   private readonly types: ReadonlyMap<string, ObjectType>;
+  private readonly behaviorTypes: ReadonlyMap<string, BehaviorType>;
   private readonly providers: ReadonlyMap<string, EventProvider>;
 
   constructor(
     objects: readonly GameObject[],
     objectTypes: readonly ObjectType[],
     providers: readonly EventProvider[],
+    behaviorTypes: readonly BehaviorType[] = [],
   ) {
     this.objects = new Map(objects.map((object) => [object.id, object]));
     this.types = new Map(objectTypes.map((objectType) => [objectType.type, objectType]));
+    this.behaviorTypes = new Map(behaviorTypes.map((behavior) => [behavior.type, behavior]));
     const byName = new Map<string, EventProvider>();
     for (const provider of providers) {
       if (!PROVIDER_NAME.test(provider.name)) {
@@ -155,10 +176,10 @@ export class EventLibrary {
     return member(this.provider(provider).values, name, `${provider} has no value`);
   }
 
-  /** The value `name` of the object with this ID. */
-  instanceValue(objectId: string, name: string): InstanceValue {
-    const { object, type } = this.objectType(objectId);
-    return member(type.values, name, `The object "${object.name}" has no value`);
+  /** The value `name` of the object with this ID, or of its behavior so named. */
+  instanceValue(objectId: string, name: string, behavior?: string): InstanceValue {
+    const { owner, type } = this.memberOwner(objectId, behavior);
+    return member(type.values, name, `${owner} has no value`);
   }
 
   /** The variables of an instance, to read and change. */
@@ -176,16 +197,34 @@ export class EventLibrary {
     return variablesOf(game, gameVariablesEntity(game.world), "the game");
   }
 
-  /** The condition `name` of the object with this ID. */
-  instanceCondition(objectId: string, name: string): InstanceCondition {
-    const { object, type } = this.objectType(objectId);
-    return member(type.conditions, name, `The object "${object.name}" has no condition`);
+  /** The condition `name` of the object with this ID, or of its behavior so named. */
+  instanceCondition(objectId: string, name: string, behavior?: string): InstanceCondition {
+    const { owner, type } = this.memberOwner(objectId, behavior);
+    const found = member(type.conditions, name, `${owner} has no condition`);
+    if ("pairs" in found) {
+      throw new EventSheetError(
+        `${owner}'s condition "${name}" tests pairs. Compile the event sheet again`,
+      );
+    }
+    return found;
   }
 
-  /** The action `name` of the object with this ID. */
-  instanceAction(objectId: string, name: string): InstanceAction {
-    const { object, type } = this.objectType(objectId);
-    return member(type.actions, name, `The object "${object.name}" has no action`);
+  /** The pair condition `name` of the object with this ID, or of its behavior so named. */
+  pairCondition(objectId: string, name: string, behavior?: string): PairCondition {
+    const { owner, type } = this.memberOwner(objectId, behavior);
+    const found = member(type.conditions, name, `${owner} has no condition`);
+    if (!("pairs" in found)) {
+      throw new EventSheetError(
+        `${owner}'s condition "${name}" does not test pairs. Compile the event sheet again`,
+      );
+    }
+    return found;
+  }
+
+  /** The action `name` of the object with this ID, or of its behavior so named. */
+  instanceAction(objectId: string, name: string, behavior?: string): InstanceAction {
+    const { owner, type } = this.memberOwner(objectId, behavior);
+    return member(type.actions, name, `${owner} has no action`);
   }
 
   /**
@@ -213,6 +252,23 @@ export class EventLibrary {
       );
     }
     return provider;
+  }
+
+  /** What declares an instance member: the object's type, or the type of its behavior. */
+  private memberOwner(
+    objectId: string,
+    behavior: string | undefined,
+  ): { owner: string; type: ObjectType | BehaviorType } {
+    const { object, type } = this.objectType(objectId);
+    if (behavior === undefined) return { owner: `The object "${object.name}"`, type };
+    const found = object.behaviors?.find((candidate) => candidate.name === behavior);
+    const behaviorType = found === undefined ? undefined : this.behaviorTypes.get(found.type);
+    if (behaviorType === undefined) {
+      throw new EventSheetError(
+        `The object "${object.name}" has no behavior named ${behavior} that a plugin gives. Compile the event sheet again`,
+      );
+    }
+    return { owner: `The behavior ${behavior} of "${object.name}"`, type: behaviorType };
   }
 
   private objectType(objectId: string): { object: GameObject; type: ObjectType } {
@@ -464,6 +520,48 @@ export class Picking {
   ): VariableValue {
     const entity = this.first(objectId);
     return entity === undefined ? fallback : value.get(this.game, entity, args);
+  }
+
+  /**
+   * For a pair condition (docs/adr/0061): keeps the instances of an object that are in a
+   * pair with a picked instance of the other, and the instances of the other in those
+   * pairs. When `negated`, keeps the instances in no pair, and leaves the other alone.
+   * Returns false when no instance of the object is left.
+   */
+  filterPair(
+    objectId: string,
+    otherId: string,
+    condition: PairCondition,
+    args: readonly EventValue[],
+    negated: boolean,
+  ): boolean {
+    const owners = this.instances(objectId);
+    const others = this.instances(otherId);
+    const pairedOwners = new Set<Entity>();
+    const pairedOthers = new Set<Entity>();
+    for (const [owner, other] of condition.pairs(this.game, owners, others, args)) {
+      if (owner === other) continue;
+      pairedOwners.add(owner);
+      pairedOthers.add(other);
+    }
+    if (negated) {
+      const kept = owners.filter((entity) => !pairedOwners.has(entity));
+      this.picked.set(objectId, kept);
+      return kept.length > 0;
+    }
+    if (objectId === otherId) {
+      // One object on both sides, such as balls that touch: each instance in a pair stays.
+      const kept = owners.filter((entity) => pairedOwners.has(entity) || pairedOthers.has(entity));
+      this.picked.set(objectId, kept);
+      return kept.length > 0;
+    }
+    const kept = owners.filter((entity) => pairedOwners.has(entity));
+    this.picked.set(objectId, kept);
+    this.picked.set(
+      otherId,
+      others.filter((entity) => pairedOthers.has(entity)),
+    );
+    return kept.length > 0;
   }
 
   /**

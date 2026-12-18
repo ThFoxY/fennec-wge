@@ -26,6 +26,8 @@ export class LineError extends Error {
 const WORD = /[\p{L}_][\p{L}\p{N}_]*/uy;
 /** Condition, action and value names are camelCase (docs/adr/0055), so they make valid code. */
 const MEMBER = /^[a-z][A-Za-z0-9]*$/;
+/** A behavior's name, between an object and a member: `Fennec.Platform.jump()`. */
+const BEHAVIOR = /^[A-Z][A-Za-z0-9]*$/;
 /** Variable names start with a letter (docs/adr/0056). */
 const VARIABLE = /^\p{L}[\p{L}\p{N}_]*$/u;
 const NUMBER = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
@@ -229,6 +231,9 @@ function readMember(
     );
   }
   const scope = !quoted && (owner === "game" || owner === "scene") ? owner : undefined;
+  if (scope === undefined && reader.peek() === "." && BEHAVIOR.test(member)) {
+    return readBehaviorMember(reader, owner, quoted, at, { name: member, at: memberAt });
+  }
   const before = reader.save();
   reader.spaces();
   if (reader.peek() === "(") {
@@ -252,6 +257,34 @@ function readMember(
   return scope !== undefined
     ? { kind: "scopeVariable", scope, name: member, at, nameAt: memberAt }
     : { kind: "objectVariable", owner, quoted, at, name: member, nameAt: memberAt };
+}
+
+/** Reads `.member(…)` after `Owner.Behavior` (docs/adr/0062); the reader is on the dot. */
+function readBehaviorMember(
+  reader: LineReader,
+  owner: string,
+  quoted: boolean,
+  at: SourcePosition,
+  behavior: { readonly name: string; readonly at: SourcePosition },
+): ExpressionNode {
+  reader.next();
+  const memberAt = reader.position();
+  const member = reader.match(WORD);
+  if (member === undefined || !MEMBER.test(member)) {
+    throw new LineError(
+      memberAt.column,
+      `Expected a condition, an action or a value of ${behavior.name} after the dot: a camelCase name, such as ${owner}.${behavior.name}.isMoving()`,
+    );
+  }
+  reader.spaces();
+  if (reader.peek() !== "(") {
+    throw reader.error(
+      `A behavior has no variables: write ${member}() for its condition, action or value`,
+    );
+  }
+  const openAt = reader.position();
+  const args = readArguments(reader);
+  return { kind: "call", owner, quoted, at, behavior, member, memberAt, arguments: args, openAt };
 }
 
 /** Reads `(value, value)`; the reader is on `(`. */

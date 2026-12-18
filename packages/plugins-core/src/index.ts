@@ -1,13 +1,16 @@
 /**
  * @fennec-wge/plugins-core: Fennec's built-in objects, written with the public plugin API
  * like any plugin (docs/adr/0018, docs/adr/0050), with their conditions and actions for
- * event sheets, and the Keyboard and Scene providers (docs/adr/0055). Behaviors come later.
+ * event sheets, the Keyboard and Scene providers (docs/adr/0055), and the Solid,
+ * 8-direction and platform behaviors (docs/adr/0062, docs/adr/0063).
  */
-import type { EventProvider, ObjectType } from "@fennec-wge/runtime";
+import type { BehaviorType, EventProvider, ObjectType } from "@fennec-wge/runtime";
 import { ActiveObject } from "./active.ts";
 import { BackdropObject } from "./backdrop.ts";
+import { EightDirectionBehavior, PlatformBehavior } from "./character-behaviors.ts";
 import { KEYBOARD_EVENTS } from "./keyboard-events.ts";
 import { SCENE_EVENTS } from "./scene-events.ts";
+import { SolidBehavior } from "./solid-movement.ts";
 import { CounterObject, TextObject } from "./text.ts";
 
 export {
@@ -19,6 +22,14 @@ export {
   playAnimation,
 } from "./active.ts";
 export { BackdropObject, type BackdropProperties } from "./backdrop.ts";
+export {
+  EightDirectionBehavior,
+  type EightDirectionProperties,
+  EightDirectionState,
+  PlatformBehavior,
+  type PlatformProperties,
+  PlatformState,
+} from "./character-behaviors.ts";
 export { KEYBOARD_EVENTS } from "./keyboard-events.ts";
 export {
   COMPARISONS,
@@ -29,6 +40,7 @@ export {
 } from "./position-events.ts";
 export type { Picture } from "./properties.ts";
 export { SCENE_EVENTS } from "./scene-events.ts";
+export { Solid, SolidBehavior } from "./solid-movement.ts";
 export {
   CounterObject,
   type CounterProperties,
@@ -50,3 +62,10 @@ export const CORE_OBJECT_TYPES: readonly ObjectType[] = [
 
 /** Every built-in event provider. */
 export const CORE_EVENT_PROVIDERS: readonly EventProvider[] = [KEYBOARD_EVENTS, SCENE_EVENTS];
+
+/** Every built-in behavior type, in the order their systems run. */
+export const CORE_BEHAVIOR_TYPES: readonly BehaviorType[] = [
+  SolidBehavior,
+  EightDirectionBehavior,
+  PlatformBehavior,
+];

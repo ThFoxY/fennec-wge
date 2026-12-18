@@ -66,7 +66,8 @@ function addScore(points: number)
   then its sub-events. A function lists the same, with `return` lines among its actions.
 - **Owner:** an object's name, such as `Fennec`, or a built-in such as `Keyboard`. Write a
   name that is not a single word in quotes: `"Big coin".moveBy(1, 0)`. An object cannot
-  have a built-in's name in event sheets.
+  have a built-in's name in event sheets. A member of one of the object's
+  [behaviors](#behaviors) puts the behavior's name in between: `Fennec.Platform.isOnFloor()`.
 - **Values:** numbers (`90`, `-0.5`, `1e3`), strings in double quotes (`"run"`, with `\"`
   for a quote, `\\` for a backslash and `\n` for a new line), `true` and `false`, or an
   [expression](#variables-and-expressions).
@@ -255,6 +256,13 @@ corner of the instance.
 | `compareX(operator, value)` | the instance's x compares with the value: `"="`, `"!="`, `"<"`, `"<="`, `">"` or `">="` |
 | `compareY(operator, value)` | the same, for y                                                                         |
 | `isNear(object, distance)`  | another instance of the object is at most this many pixels away, top-left to top-left    |
+| `collidesWith(object)`      | the instance's picture overlaps a picked instance of the object; touching does not count |
+
+`collidesWith` picks the instances of both objects: in `when Gem.collidesWith(Fennec)`,
+the actions see the gems touched and the fennecs touching them. With `not`, it keeps the
+instances that touch none, and leaves the other object's picking alone. Test it outside a
+`for each` loop where you can: inside one, it is tested once per instance, which is slow
+with hundreds of instances (ROADMAP.md, Q13).
 
 | Value | Gives                  |
 | ----- | ---------------------- |
@@ -309,6 +317,45 @@ Besides the members of every object:
 | ----------------- | ------------------------------------------ |
 | `setValue(value)` | sets the number                            |
 | `add(amount)`     | adds to the number; a negative amount takes away |
+
+## Behaviors
+
+An object's [behaviors](project-format.md#behaviors) move its instances each tick, before
+the event sheet. Their members are written `Owner.Behavior.member(values)`, and pick
+instances like the object's own.
+
+```text
+event "Jump sound"
+  when Fennec.Platform.isJumping()
+  do Fennec.playAnimation("jump")
+
+event "Run with the mouse later"
+  when Keyboard.keyHeldByPosition("KeyL")
+  do Fennec.Platform.simulateControl("right")
+```
+
+8-direction and platform behaviors share these members:
+
+| Member                     | Kind      | Gives or does                                                                    |
+| -------------------------- | --------- | -------------------------------------------------------------------------------- |
+| `isMoving()`               | condition | the instance has a speed                                                         |
+| `speedX()`, `speedY()`     | value     | its speed in pixels per second, right and down positive                          |
+| `simulateControl(control)` | action    | acts as if `"left"`, `"right"`, `"up"`, `"down"` or `"jump"` were held next tick |
+| `setMaxSpeed(speed)`       | action    | changes the top speed                                                            |
+| `stop()`                   | action    | stops it at once                                                                 |
+
+The platform behavior adds:
+
+| Member                | Kind      | Gives or does                           |
+| --------------------- | --------- | --------------------------------------- |
+| `isOnFloor()`         | condition | the instance stands on a solid          |
+| `isJumping()`         | condition | it is in the air, going up              |
+| `isFalling()`         | condition | it is in the air, going down            |
+| `setJumpSpeed(speed)` | action    | changes the speed a jump starts with    |
+| `setGravity(gravity)` | action    | changes how much faster it falls each second |
+
+Behaviors do not animate: events choose the animation, as in the demo's
+`scenes/cliffs/cliffs.events`.
 
 ## Compiled code
 

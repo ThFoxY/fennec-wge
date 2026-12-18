@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -119,8 +120,8 @@ describe("fennec check", () => {
     expect(run(["check", folder])).toEqual({
       code: EXIT_CODES.problems,
       stdout: [
-        "objects/coin.object.json:20:22  error  broken-reference  properties.animations.spin.frames[3].image: There is no image assets/gem.png in the project. Images go in assets/",
-        'objects/ground.object.json:6:13  error  invalid-value  properties.cell: assets/tiles/desert.png is a grid of 4 cells: give "cell", a whole number from 0 to 3',
+        "objects/coin.object.json:21:22  error  broken-reference  properties.animations.spin.frames[3].image: There is no image assets/gem.png in the project. Images go in assets/",
+        'objects/ground.object.json:7:13  error  invalid-value  properties.cell: assets/tiles/desert.png is a grid of 4 cells: give "cell", a whole number from 0 to 3',
         "2 errors, 0 warnings.",
       ],
       stderr: [],
@@ -134,7 +135,7 @@ describe("fennec check", () => {
     expect(run(["check", folder])).toEqual({
       code: EXIT_CODES.problems,
       stdout: [
-        'objects/ground.object.json:5:17  error  invalid-value  properties: There is no built-in object type "fennec.backdrops". The built-in types are fennec.backdrop, fennec.active, fennec.text, fennec.counter',
+        'objects/ground.object.json:6:17  error  invalid-value  properties: There is no built-in object type "fennec.backdrops". The built-in types are fennec.backdrop, fennec.active, fennec.text, fennec.counter',
         "1 error, 0 warnings.",
       ],
       stderr: [],
@@ -156,7 +157,7 @@ describe("fennec check", () => {
     expect(run(["check", folder])).toEqual({
       code: EXIT_CODES.problems,
       stdout: [
-        'objects/score-display.object.json:7:3  error  json-syntax  Expected a key in double quotes, found character "}"',
+        'objects/score-display.object.json:8:3  error  json-syntax  Expected a key in double quotes, found character "}"',
         "1 error, 0 warnings.",
       ],
       stderr: [],
@@ -193,16 +194,39 @@ describe("fennec check", () => {
     ]);
   });
 
-  it("never reads images or other assets, only the settings of images", () => {
+  it("reads the size of images, and never reads other assets", () => {
     const folder = sampleCopy();
     mkdirSync(join(folder, "assets", "sounds"), { recursive: true });
     writeFileSync(join(folder, "assets", "sounds", "jump.ogg"), Buffer.from([0xff, 0xd8]));
-    writeFileSync(join(folder, "assets", "extra.png"), Buffer.from([0xff, 0xd8]));
+    copyFileSync(
+      join(folder, "assets", "sprites", "gem-0.png"),
+      join(folder, "assets", "extra.png"),
+    );
     expect(run(["check", folder]).stdout).toContain(
       "assets/extra.png  error  not-canonical  This image has no settings file, assets/extra.png.json. Run fennec format to create it: a plain image with the project's filtering",
     );
     expect(run(["format", folder]).code).toBe(EXIT_CODES.ok);
     expect(run(["check", folder]).code).toBe(EXIT_CODES.ok);
+    writeFileSync(join(folder, "assets", "extra.png"), Buffer.from([0xff, 0xd8]));
+    expect(run(["check", folder]).stdout).toEqual([
+      "assets/extra.png  error  unreadable-file  Fennec cannot read this image's size in its first 64 KiB: it must be a PNG, JPEG or WebP file that gives its size there",
+      "1 error, 0 warnings.",
+    ]);
+  });
+
+  it("checks behaviors, and reports a misspelled built-in behavior type", () => {
+    const folder = sampleCopy();
+    editFile(
+      folder,
+      "objects/player.object.json",
+      '"behaviors": []',
+      '"behaviors": [{ "name": "Platform", "type": "fennec.platform", "properties": { "gravity": -1 } }, { "name": "Wings", "type": "fennec.wings", "properties": {} }]',
+    );
+    expect(run(["check", folder]).stdout).toEqual([
+      "objects/player.object.json:2:93  error  invalid-value  behaviors[0].properties.gravity: Expected a number above 0 and at most 100000",
+      'objects/player.object.json:2:158  error  invalid-value  behaviors[1].properties: There is no built-in behavior type "fennec.wings". The built-in types are fennec.solid, fennec.eight-direction, fennec.platform',
+      "2 errors, 0 warnings.",
+    ]);
   });
 });
 

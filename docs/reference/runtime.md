@@ -184,18 +184,24 @@ another seed, and prints the three hashes: the first two match, the third differ
 [ADR-0054](../adr/0054-picking-semantics.md)):
 
 ```ts
-import { CORE_EVENT_PROVIDERS, CORE_OBJECT_TYPES } from "@fennec-wge/plugins-core";
+import {
+  CORE_BEHAVIOR_TYPES,
+  CORE_EVENT_PROVIDERS,
+  CORE_OBJECT_TYPES,
+} from "@fennec-wge/plugins-core";
 
 const game = createGame({
   data: project,
   objectTypes: CORE_OBJECT_TYPES,
+  behaviorTypes: CORE_BEHAVIOR_TYPES, // Solid, 8-direction, platform
   providers: CORE_EVENT_PROVIDERS, // Keyboard, Scene
   events: createEventSystem, // exported by the compiled event sheet; optional
   seed: 1,
 });
 ```
 
-It checks every object's properties with its type, and throws a `GameDataError` listing
+It checks every object's properties with its type, and each behavior's with its behavior
+type, and throws a `GameDataError` listing
 all the errors at once. Then it creates one entity for the scene (the start scene, or
 `sceneId`), and one entity per instance, in the scene file's order. Each instance has:
 
@@ -216,9 +222,9 @@ The scene entity has a `Scene` (its `id`, `width`, `height`, `backgroundColor` a
 project's resolution. Move the camera to scroll; `sceneEntity(world)` finds it. One more entity, marked
 `GameVariablesHolder`, holds the game's `Variables`; `gameVariablesEntity(world)` finds it.
 Variables are game state, in the state hash
-([ADR-0056](../adr/0056-typed-variables-in-three-scopes.md)). Each tick
-runs the event sheet first, then the systems given in `systems`, then the systems of the
-object types.
+([ADR-0056](../adr/0056-typed-variables-in-three-scopes.md)). Each tick runs the systems
+of the behavior types first, in the order of `behaviorTypes`, then the event sheet, then
+the systems given in `systems`, then the systems of the object types.
 
 An **object type** is a plugin: `{ type, parse, create, systems?, conditions?, actions?, values? }`.
 `parse` checks an object's properties and returns them typed, or a list of issues; `create`
@@ -227,6 +233,30 @@ every object of the type; `conditions`, `actions` and `values` are what event sh
 instances. `checkObjectProperties` runs `parse` for `fennec check`, so property
 errors show at their file and line. The built-in types are in `@fennec-wge/plugins-core`;
 see the [project format](./project-format.md#object-types) for their properties.
+
+A **behavior type** is a plugin of the same shape, `{ type, parse, create, systems?,
+conditions?, actions?, values? }`, for the [behaviors](./project-format.md#behaviors) an
+object lists ([ADR-0062](../adr/0062-behaviors-on-objects.md)). `create` runs for each
+instance after its object type's, once per behavior; event sheets reach its members
+through the behavior's name.
+
+## Collisions
+
+An instance's collision rectangle is the picture its `Sprite` shows, at its `Position`
+([ADR-0061](../adr/0061-image-rectangle-collisions.md)): a grid cell's size, or the
+`width` and `height` that `loadProject` read from a plain image's header. Instances without
+a sprite have none.
+
+| Function                                   | Gives                                                                 |
+| ------------------------------------------ | --------------------------------------------------------------------- |
+| `rectangleOf(world, entity)`               | its `Rectangle` (`x`, `y`, `width`, `height`), or undefined           |
+| `overlaps(a, b)`                           | whether two rectangles overlap; touching edges do not count           |
+| `new SpatialGrid(world, entities)`         | a grid of 64-pixel cells; `search(rectangle)` lists the entities near it, in creation order |
+| `overlappingPairs(world, owners, others)`  | each overlapping pair, in creation order, for a pair condition        |
+
+A **pair condition** (`PairCondition`) tests instances of two objects at once: `pairs(game,
+owners, others, args)` gives the pairs that match, and the event keeps the instances of
+both sides, as `collidesWith` does.
 
 ## Conditions and actions
 
@@ -244,6 +274,7 @@ gets the picked instances of the object named, as an array of entities.
 | `GlobalAction`      | an `EventProvider`'s `actions`    | `run(game, args)`                    |
 | `InstanceValue`     | an object type's `values`         | `get(game, entity, args) → value`    |
 | `GlobalValue`       | an `EventProvider`'s `values`     | `get(game, args) → value`            |
+| `PairCondition`     | an object type's `conditions`     | `pairs(game, owners, others, args)`  |
 
 A value also declares what it `returns`: `number`, `string` or `boolean`
 ([ADR-0057](../adr/0057-expressions-in-event-sheets.md)).

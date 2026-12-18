@@ -1,0 +1,26 @@
+{
+  "backgroundColor": "#8fd3f4",
+  "folder": "",
+  "height": 270,
+  "id": "db0kj0iuktl2",
+  "layers": [
+    {
+      "followsCamera": true,
+      "id": "8n10dtdkujci",
+      "name": "Sky"
+    },
+    {
+      "followsCamera": true,
+      "id": "4ckmp4j5ph17",
+      "name": "Ground"
+    },
+    {
+      "followsCamera": true,
+      "id": "muq3pz6rkunn",
+      "name": "Actors"
+    }
+  ],
+  "name": "Cliffs",
+  "variables": {},
+  "width": 640
+}

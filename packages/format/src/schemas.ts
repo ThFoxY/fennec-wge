@@ -56,7 +56,22 @@ export interface ObjectDefinition {
   readonly properties: Readonly<Record<string, JsonValue>>;
   /** Object variables: each instance gets its own copy. */
   readonly variables: Variables;
+  /** Behaviors, in the order the user chose (docs/adr/0062). */
+  readonly behaviors: readonly BehaviorDefinition[];
 }
+
+/** A behavior of an object, such as `fennec.platform` (docs/adr/0062). */
+export interface BehaviorDefinition {
+  /** PascalCase, unique in its object: event sheets write `Fennec.Platform.isOnFloor()`. */
+  readonly name: string;
+  /** Plugin type that implements the behavior. */
+  readonly type: string;
+  /** Settings defined by the behavior's plugin, validated by the plugin. */
+  readonly properties: Readonly<Record<string, JsonValue>>;
+}
+
+/** Most behaviors on one object. */
+export const MAX_BEHAVIORS = 32;
 
 /** A scene layer. Layers are drawn in array order, first at the back. */
 export interface Layer {
@@ -272,20 +287,68 @@ export const ProjectManifestSchema: v.GenericSchema<unknown, ProjectManifest> = 
   variables: VariablesSchema,
 });
 
+/** A plugin type: lower-case words separated by dots. */
+const PluginTypeSchema = v.pipe(
+  v.string(),
+  v.regex(
+    /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/,
+    'Expected a plugin type such as "fennec.active": lower-case words separated by dots',
+  ),
+);
+
+/** Behaviors: unique PascalCase names, and at most one of each type. */
+const BehaviorsSchema = v.pipe(
+  v.array(
+    jsonObject({
+      name: v.pipe(
+        v.string(),
+        v.regex(
+          /^[A-Z][A-Za-z0-9]*$/,
+          "Expected a behavior name in PascalCase, such as Platform: letters and digits, starting with a capital letter",
+        ),
+        v.maxLength(MAX_NAME_LENGTH, `Expected at most ${MAX_NAME_LENGTH} characters`),
+      ),
+      type: PluginTypeSchema,
+      properties: PropertiesSchema,
+    }),
+  ),
+  v.maxLength(MAX_BEHAVIORS, `Expected at most ${MAX_BEHAVIORS} behaviors`),
+  v.rawCheck(({ dataset, addIssue }) => {
+    if (!dataset.typed) return;
+    const names = new Set<string>();
+    const types = new Set<string>();
+    dataset.value.forEach((behavior, index) => {
+      const path = (key: string) =>
+        [
+          { type: "array", origin: "value", input: dataset.value, key: index, value: behavior },
+          { type: "object", origin: "value", input: behavior, key, value: behavior[key as "name"] },
+        ] as const;
+      if (names.has(behavior.name)) {
+        addIssue({
+          message: `Another behavior of this object is already named ${behavior.name}`,
+          path: [...path("name")],
+        });
+      } else if (types.has(behavior.type)) {
+        addIssue({
+          message: `This object already has a behavior of the type ${behavior.type}: an object has at most one of each type`,
+          path: [...path("type")],
+        });
+      }
+      names.add(behavior.name);
+      types.add(behavior.type);
+    });
+  }),
+);
+
 /** Schema of an object file. */
 export const ObjectDefinitionSchema: v.GenericSchema<unknown, ObjectDefinition> = jsonObject({
   id: IdSchema,
   name: NameSchema,
   folder: FolderSchema,
-  type: v.pipe(
-    v.string(),
-    v.regex(
-      /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/,
-      'Expected a plugin type such as "fennec.active": lower-case words separated by dots',
-    ),
-  ),
+  type: PluginTypeSchema,
   properties: PropertiesSchema,
   variables: VariablesSchema,
+  behaviors: BehaviorsSchema,
 });
 
 /** Schema of `scene.json`. */

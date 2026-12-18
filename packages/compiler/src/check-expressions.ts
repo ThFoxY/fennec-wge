@@ -5,8 +5,10 @@
  * reported with their line and column; an expression with a mistake has no type.
  */
 import type {
+  BehaviorType,
   EventMemberInfo,
   EventProvider,
+  GameBehavior,
   ObjectType,
   ParameterInfo,
   ValueType,
@@ -32,12 +34,16 @@ export interface EventSheetObject {
   readonly type: string;
   /** Its variables and their initial values: none when left out. */
   readonly variables?: Readonly<Record<string, VariableValue>>;
+  /** Its behaviors (docs/adr/0062): none when left out. */
+  readonly behaviors?: readonly GameBehavior[];
 }
 
 /** What an event sheet may use: the project's objects and variables, and the plugins. */
 export interface EventSheetContext {
   readonly objects: readonly EventSheetObject[];
   readonly objectTypes: readonly ObjectType[];
+  /** The behavior types objects may have (docs/adr/0062). */
+  readonly behaviorTypes?: readonly BehaviorType[];
   readonly providers: readonly EventProvider[];
   /** The game's variables, from `fennec.json`. */
   readonly gameVariables?: Readonly<Record<string, VariableValue>>;
@@ -48,7 +54,14 @@ export interface EventSheetContext {
 /** What a call refers to. */
 export type ResolvedCall =
   | { readonly kind: "global"; readonly provider: string }
-  | { readonly kind: "instance"; readonly object: EventSheetObject };
+  | {
+      readonly kind: "instance";
+      readonly object: EventSheetObject;
+      /** The behavior that declares the member, if any. */
+      readonly behavior?: string;
+      /** True for a condition on pairs, such as `collidesWith` (docs/adr/0061). */
+      readonly pair?: boolean;
+    };
 
 /** The kinds of plugin members. */
 export type MemberKind = "condition" | "action" | "value";
@@ -109,6 +122,7 @@ export class ExpressionChecker {
   shared = false;
   private readonly context: EventSheetContext;
   private readonly types: Map<string, ObjectType>;
+  private readonly behaviorTypes: Map<string, BehaviorType>;
   private readonly objects: Map<string, EventSheetObject>;
   private readonly providers: Map<string, EventProvider>;
   private readonly report: Report;
@@ -117,6 +131,9 @@ export class ExpressionChecker {
     this.context = context;
     this.report = report;
     this.types = new Map(context.objectTypes.map((type) => [type.type, type]));
+    this.behaviorTypes = new Map(
+      (context.behaviorTypes ?? []).map((behavior) => [behavior.type, behavior]),
+    );
     this.objects = new Map(context.objects.map((object) => [object.name, object]));
     this.providers = new Map(context.providers.map((provider) => [provider.name, provider]));
   }
@@ -143,7 +160,12 @@ export class ExpressionChecker {
     this.resolutions.calls.set(
       call,
       owner.object !== undefined
-        ? { kind: "instance", object: owner.object }
+        ? {
+            kind: "instance",
+            object: owner.object,
+            ...(call.behavior === undefined ? {} : { behavior: call.behavior.name }),
+            ...("pairs" in info ? { pair: true } : {}),
+          }
         : { kind: "global", provider: owner.label },
     );
     return info;
@@ -154,12 +176,15 @@ export class ExpressionChecker {
     const object = this.objects.get(call.owner);
     const provider = this.providers.get(call.owner);
     if (object !== undefined && provider !== undefined) return false;
+    const behavior = object?.behaviors?.find((candidate) => candidate.name === call.behavior?.name);
     const members =
-      object !== undefined
-        ? membersOf(this.types.get(object.type), kind)
-        : provider !== undefined
-          ? membersOf(provider, kind)
-          : undefined;
+      call.behavior !== undefined
+        ? membersOf(behavior && this.behaviorTypes.get(behavior.type), kind)
+        : object !== undefined
+          ? membersOf(this.types.get(object.type), kind)
+          : provider !== undefined
+            ? membersOf(provider, kind)
+            : undefined;
     return members !== undefined && Object.hasOwn(members, call.member);
   }
 
@@ -426,7 +451,7 @@ export class ExpressionChecker {
       this.report(
         call.openAt,
         "invalid-value",
-        `${call.owner}.${call.member} ${takes}, not ${call.arguments.length}`,
+        `${call.owner}${call.behavior === undefined ? "" : `.${call.behavior.name}`}.${call.member} ${takes}, not ${call.arguments.length}`,
       );
       return false;
     }
@@ -508,11 +533,20 @@ export class ExpressionChecker {
         );
         return undefined;
       }
+      if (call.behavior !== undefined) return this.behaviorOwner(object, call.behavior);
       return {
         object,
         label: `The object "${object.name}" (${object.type})`,
         members: (kind) => membersOf(type, kind),
       };
+    }
+    if (provider !== undefined && call.behavior !== undefined) {
+      this.report(
+        call.behavior.at,
+        "event-reference",
+        `${provider.name} is a built-in, which has no behaviors: write ${provider.name}.${call.member}()`,
+      );
+      return undefined;
     }
     if (provider !== undefined) {
       return {
@@ -523,6 +557,42 @@ export class ExpressionChecker {
     }
     this.report(call.at, "event-reference", this.unknownOwner(call.owner));
     return undefined;
+  }
+
+  /** The behavior a call names on an object, or undefined after reporting a mistake. */
+  private behaviorOwner(
+    object: EventSheetObject,
+    named: { readonly name: string; readonly at: SourcePosition },
+  ): Owner | undefined {
+    const behaviors = object.behaviors ?? [];
+    const behavior = behaviors.find((candidate) => candidate.name === named.name);
+    if (behavior === undefined) {
+      const known = behaviors.map((candidate) => candidate.name);
+      this.report(
+        named.at,
+        "event-reference",
+        `The object "${object.name}" has no behavior named ${named.name}. ${
+          known.length === 0
+            ? "It has no behaviors: add them in its .object.json"
+            : `Its behaviors: ${known.join(", ")}`
+        }`,
+      );
+      return undefined;
+    }
+    const type = this.behaviorTypes.get(behavior.type);
+    if (type === undefined) {
+      this.report(
+        named.at,
+        "event-reference",
+        `The behavior ${behavior.name} of "${object.name}" has the type ${behavior.type}, which no plugin gives here, so its conditions, actions and values are unknown`,
+      );
+      return undefined;
+    }
+    return {
+      object,
+      label: `The behavior ${behavior.name} of "${object.name}" (${behavior.type})`,
+      members: (kind) => membersOf(type, kind),
+    };
   }
 
   private reportMissingMember(call: CallNode, kind: MemberKind, owner: Owner): void {
@@ -571,7 +641,7 @@ interface Owner {
 }
 
 function membersOf(
-  owner: ObjectType | EventProvider | undefined,
+  owner: ObjectType | BehaviorType | EventProvider | undefined,
   kind: MemberKind,
 ): Readonly<Record<string, EventMemberInfo>> | undefined {
   if (owner === undefined) return undefined;

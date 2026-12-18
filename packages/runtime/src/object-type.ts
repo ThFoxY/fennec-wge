@@ -2,7 +2,7 @@
  * The plugin API for object types (docs/adr/0050). Built-in objects such as Active and
  * Backdrop use it, like any plugin will (docs/adr/0018).
  */
-import type { InstanceAction, InstanceCondition, InstanceValue } from "./events.ts";
+import type { InstanceAction, InstanceCondition, InstanceValue, PairCondition } from "./events.ts";
 import type { System } from "./game.ts";
 import type { GameObject, ImageSettings, JsonValue } from "./game-data.ts";
 import type { Entity, World } from "./world.ts";
@@ -11,6 +11,8 @@ import type { Entity, World } from "./world.ts";
 export interface PropertyIssue {
   /** Keys from `properties` down to the value, such as `["animations", "run", "fps"]`. */
   readonly path: readonly (string | number)[];
+  /** Index of the behavior whose properties are wrong; none for the object's own. */
+  readonly behavior?: number;
   /** What is wrong and how to fix it, as one sentence with no final period. */
   readonly message: string;
   /** `broken-reference` for a reference to something missing, such as an image. */
@@ -51,7 +53,7 @@ export interface ObjectType<Properties = unknown> {
    */
   systems?(objects: ReadonlyMap<string, Properties>): readonly System[];
   /** Conditions event sheets may test on instances of this type, by camelCase name. */
-  readonly conditions?: Readonly<Record<string, InstanceCondition>>;
+  readonly conditions?: Readonly<Record<string, InstanceCondition | PairCondition>>;
   /** Actions event sheets may run on instances of this type, by camelCase name. */
   readonly actions?: Readonly<Record<string, InstanceAction>>;
   /** Values event sheets may read from instances of this type, such as `x`. */
@@ -59,16 +61,53 @@ export interface ObjectType<Properties = unknown> {
 }
 
 /**
- * Checks an object's properties with the type that matches it. An object whose type is not
- * among `objectTypes` gets no issue: its plugin may simply not be loaded here.
+ * A type of behavior, given by a plugin (docs/adr/0062): logic added to the instances of
+ * the objects that have it. Declared like an object type.
+ */
+export interface BehaviorType<Properties = unknown> {
+  /** The type's name in project files: lower-case words separated by dots. */
+  readonly type: string;
+  /** Reads and checks a behavior's properties, like `ObjectType.parse`. */
+  parse(
+    properties: Readonly<Record<string, JsonValue>>,
+    context: ObjectTypeContext,
+  ): ParseResult<Properties>;
+  /** Gives a new instance of an object that has the behavior its components. */
+  create(world: World, entity: Entity, properties: Properties): void;
+  /**
+   * The systems of this type, given the properties of the behavior on each object that has
+   * it, by object ID. They run each tick before the event sheet.
+   */
+  systems?(objects: ReadonlyMap<string, Properties>): readonly System[];
+  /** Conditions event sheets may test, as `Object.Behavior.condition()`. */
+  readonly conditions?: Readonly<Record<string, InstanceCondition | PairCondition>>;
+  /** Actions event sheets may run, as `Object.Behavior.action()`. */
+  readonly actions?: Readonly<Record<string, InstanceAction>>;
+  /** Values event sheets may read, as `Object.Behavior.value()`. */
+  readonly values?: Readonly<Record<string, InstanceValue>>;
+}
+
+/**
+ * Checks an object's properties with the type that matches it, and the properties of each
+ * of its behaviors. An object or behavior whose type is not among the types given gets no
+ * issue: its plugin may simply not be loaded here.
  */
 export function checkObjectProperties(
   objectTypes: readonly ObjectType[],
   object: GameObject,
   images: ReadonlyMap<string, ImageSettings>,
+  behaviorTypes: readonly BehaviorType[] = [],
 ): readonly PropertyIssue[] {
+  const issues: PropertyIssue[] = [];
   const objectType = objectTypes.find((candidate) => candidate.type === object.type);
-  if (objectType === undefined) return [];
-  const result = objectType.parse(object.properties, { images });
-  return result.ok ? [] : result.issues;
+  const result = objectType?.parse(object.properties, { images });
+  if (result?.ok === false) issues.push(...result.issues);
+  (object.behaviors ?? []).forEach((behavior, index) => {
+    const behaviorType = behaviorTypes.find((candidate) => candidate.type === behavior.type);
+    const parsed = behaviorType?.parse(behavior.properties, { images });
+    if (parsed?.ok === false) {
+      issues.push(...parsed.issues.map((issue) => ({ ...issue, behavior: index })));
+    }
+  });
+  return issues;
 }

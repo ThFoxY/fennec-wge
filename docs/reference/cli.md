@@ -22,10 +22,11 @@ The folder defaults to the current folder. See
 
 Reads `fennec.json`, `.gitignore`, `.gitattributes`, every file in `objects/` and
 `scenes/`, and the image settings files in `assets/`, then reports each problem on one
-line. Images are listed, never read, so their settings files can be matched with them
-(up to 16 folder levels under `assets/`). The properties of built-in objects, such as
-the frames of an Active, are checked too, and their errors point to the line in the
-object's file. Names are case-sensitive on every OS:
+line. Of each image, it reads only the first 64 KiB, for its size, which collisions need;
+images are matched with their settings files up to 16 folder levels under `assets/`. The
+properties of built-in objects and behaviors, such as the frames of an Active or the
+gravity of a platform, are checked too, and their errors point to the line in the object's
+file. Names are case-sensitive on every OS:
 a folder named `Objects/` is reported and ignored. Symbolic links and junctions are
 reported, never followed. Folders deeper than the format allows (such as
 `scenes/level-1/backup/`) are reported and skipped, and files the format does not use
@@ -89,7 +90,7 @@ problems are fixed by `fennec format`.
 
 | Code                  | Severity | Fixable | Meaning                                                                                                           |
 | --------------------- | -------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
-| `unreadable-file`     | error    | no      | A file is not valid UTF-8 text, or is a symbolic link                                                             |
+| `unreadable-file`     | error    | no      | A file is not valid UTF-8 text, or is a symbolic link, or an image whose size Fennec cannot read                  |
 | `json-syntax`         | error    | no      | A file is not valid JSON or JSON Lines                                                                            |
 | `duplicate-key`       | error    | no      | The same key appears twice in one object, often after a Git merge                                                 |
 | `missing-file`        | error    | no      | A required file is missing, such as `fennec.json`, a scene's `scene.json`, or the image of an image settings file |

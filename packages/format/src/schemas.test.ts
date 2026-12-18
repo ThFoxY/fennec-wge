@@ -24,6 +24,10 @@ const OBJECT = {
   type: "fennec.active",
   properties: { speed: 120, frames: ["a", "b"], meta: { solid: true, tint: null } },
   variables: { lives: 3, title: "Hero", hasKey: false },
+  behaviors: [
+    { name: "Platform", type: "fennec.platform", properties: { gravity: 900 } },
+    { name: "Wobble2", type: "community.wobble", properties: {} },
+  ],
 };
 
 const SCENE = {
@@ -139,7 +143,7 @@ describe("ObjectDefinitionSchema", () => {
   it("keeps keys such as constructor and __proto__ in properties, at any depth", () => {
     const text =
       '{"id": "o00000000001", "name": "Player", "folder": "", "type": "fennec.active", ' +
-      '"properties": {"constructor": 1, "prototype": [2], "__proto__": {"__proto__": 3, "constructor": {}}}, "variables": {}}';
+      '"properties": {"constructor": 1, "prototype": [2], "__proto__": {"__proto__": 3, "constructor": {}}}, "variables": {}, "behaviors": []}';
     const { value, positions } = parseJson(text);
     const result = validateValue(ObjectDefinitionSchema, value, "file.json", positions);
     expect(result.success).toBe(true);
@@ -217,6 +221,48 @@ describe("describePath", () => {
     expect(describePath(["layers", 0, "name"])).toBe("layers[0].name");
     expect(describePath(["properties", "max speed", "$x"])).toBe('properties["max speed"].$x');
     expect(describePath([0])).toBe("[0]");
+  });
+});
+
+describe("behaviors", () => {
+  const platform = { name: "Platform", type: "fennec.platform", properties: {} };
+  it.each([
+    [
+      [{ ...platform, name: "platform" }],
+      /behaviors\[0\]\.name: Expected a behavior name in PascalCase/,
+    ],
+    [[{ ...platform, name: `P${"a".repeat(64)}` }], /behaviors\[0\]\.name: Expected at most 64/],
+    [[{ ...platform, type: "Platform" }], /behaviors\[0\]\.type: Expected a plugin type/],
+    [[{ ...platform, properties: [] }], /behaviors\[0\]\.properties: Expected a JSON object/],
+    [[{ name: "Platform", type: "fennec.platform" }], /behaviors\[0\]: Missing key "properties"/],
+    [
+      [platform, { ...platform, type: "fennec.solid" }],
+      /behaviors\[1\]\.name: Another behavior of this object is already named Platform/,
+    ],
+    [
+      [platform, { ...platform, name: "Jump" }],
+      /behaviors\[1\]\.type: This object already has a behavior of the type fennec.platform/,
+    ],
+    [
+      Array.from({ length: 33 }, (_, index) => ({
+        ...platform,
+        name: `B${index}`,
+        type: `a.b${index}`,
+      })),
+      /behaviors: Expected at most 32 behaviors/,
+    ],
+    [{}, /behaviors: /],
+  ])("rejects the behaviors %j", (behaviors, message) => {
+    const problems = problemsOf(ObjectDefinitionSchema, json({ ...OBJECT, behaviors }));
+    expect(problems.join("\n")).toMatch(message);
+  });
+
+  it("accepts an empty list, and needs one in every object", () => {
+    expect(problemsOf(ObjectDefinitionSchema, json({ ...OBJECT, behaviors: [] }))).toEqual([]);
+    const { behaviors: _, ...object } = OBJECT;
+    expect(problemsOf(ObjectDefinitionSchema, json(object)).join("\n")).toMatch(
+      /Missing key "behaviors"/,
+    );
   });
 });
 

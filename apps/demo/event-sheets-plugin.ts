@@ -7,24 +7,51 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { compileEventSheet } from "@fennec-wge/compiler";
-import { hasErrors, loadProject, MANIFEST_PATH, SHARED_FUNCTIONS_PATH } from "@fennec-wge/format";
-import { CORE_EVENT_PROVIDERS, CORE_OBJECT_TYPES } from "@fennec-wge/plugins-core";
+import {
+  hasErrors,
+  IMAGE_HEADER_BYTES,
+  loadProject,
+  MANIFEST_PATH,
+  type PropertiesCheck,
+  SHARED_FUNCTIONS_PATH,
+} from "@fennec-wge/format";
+import {
+  CORE_BEHAVIOR_TYPES,
+  CORE_EVENT_PROVIDERS,
+  CORE_OBJECT_TYPES,
+} from "@fennec-wge/plugins-core";
 import { checkObjectProperties } from "@fennec-wge/runtime";
 import { type Plugin, transformWithOxc } from "vite";
 
-/** Reads a project folder as `fennec` does: images are listed, never read. */
-export function readProjectFiles(folder: string): Map<string, string> {
-  const paths = readdirSync(folder, { recursive: true, withFileTypes: true })
+function projectPaths(folder: string): string[] {
+  return readdirSync(folder, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => relative(folder, join(entry.parentPath, entry.name)).split(sep).join("/"))
     .sort();
+}
+
+/** Reads a project folder as `fennec` does: images are listed, and read by `readImageHeaders`. */
+export function readProjectFiles(folder: string): Map<string, string> {
   return new Map(
-    paths.map((path) => [
+    projectPaths(folder).map((path) => [
       path,
       path.endsWith(".png") ? "" : readFileSync(join(folder, path), "utf8"),
     ]),
   );
 }
+
+/** The first bytes of each image of a project folder, where its size is written. */
+export function readImageHeaders(folder: string): Map<string, Uint8Array> {
+  return new Map(
+    projectPaths(folder)
+      .filter((path) => path.endsWith(".png"))
+      .map((path) => [path, readFileSync(join(folder, path)).subarray(0, IMAGE_HEADER_BYTES)]),
+  );
+}
+
+/** Checks object and behavior properties with the built-in plugins. */
+export const checkProperties: PropertiesCheck = (object, images) =>
+  checkObjectProperties(CORE_OBJECT_TYPES, object, images, CORE_BEHAVIOR_TYPES);
 
 /** The folder of the project a file belongs to: the nearest one with a fennec.json. */
 function projectFolderOf(file: string): string {
@@ -43,9 +70,7 @@ function projectFolderOf(file: string): string {
  */
 export function compileProjectSheet(folder: string, path: string): string {
   const files = readProjectFiles(folder);
-  const loaded = loadProject(files, {
-    checkProperties: (object, images) => checkObjectProperties(CORE_OBJECT_TYPES, object, images),
-  });
+  const loaded = loadProject(files, { checkProperties, imageHeaders: readImageHeaders(folder) });
   if (loaded.project === undefined || hasErrors(loaded.problems)) {
     throw new Error(`The project ${folder} has errors: run fennec check on it`);
   }
@@ -66,6 +91,7 @@ export function compileProjectSheet(folder: string, path: string): string {
     gameVariables: loaded.project.manifest.variables,
     sceneVariables: scene?.definition.variables ?? {},
     objectTypes: CORE_OBJECT_TYPES,
+    behaviorTypes: CORE_BEHAVIOR_TYPES,
     providers: CORE_EVENT_PROVIDERS,
   });
   if (result.code === undefined) {

@@ -168,6 +168,34 @@ describe("images", () => {
   });
 });
 
+describe("image sizes", () => {
+  const png = (width: number, height: number): Uint8Array => {
+    const bytes = new Uint8Array(24);
+    bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82]);
+    new DataView(bytes.buffer).setUint32(16, width);
+    new DataView(bytes.buffer).setUint32(20, height);
+    return bytes;
+  };
+
+  it("reads them from the headers given, and reports an image that is not one", () => {
+    const images = [...SAMPLE.keys()].filter((path) => /\.png$/i.test(path)).sort();
+    expect(images.length).toBeGreaterThan(1);
+    const [first, second] = images as [string, string];
+    const { project, problems } = loadProject(SAMPLE, {
+      imageHeaders: new Map([
+        [first, png(32, 16)],
+        [second, new Uint8Array([1, 2, 3])],
+      ]),
+    });
+    const sized = project?.images.find((image) => image.path === first);
+    expect(sized).toMatchObject({ width: 32, height: 16 });
+    expect(project?.images.find((image) => image.path === second)).not.toHaveProperty("width");
+    expect(problems.map(formatProblem)).toEqual([
+      `${second}  error  unreadable-file  Fennec cannot read this image's size in its first 64 KiB: it must be a PNG, JPEG or WebP file that gives its size there`,
+    ]);
+  });
+});
+
 describe("checking object properties", () => {
   it("reports what the check finds, at the property's line", () => {
     const { problems } = loadProject(SAMPLE, {
@@ -180,8 +208,29 @@ describe("checking object properties", () => {
           : [],
     });
     expect(problems.map(formatProblem)).toEqual([
-      "objects/score-display.object.json:5:17  error  broken-reference  properties.missing[0]: Nothing here",
-      "objects/score-display.object.json:6:13  error  invalid-value  properties.text: Expected a number",
+      "objects/score-display.object.json:6:17  error  broken-reference  properties.missing[0]: Nothing here",
+      "objects/score-display.object.json:7:13  error  invalid-value  properties.text: Expected a number",
+    ]);
+  });
+
+  it("reports a behavior's properties at their line", () => {
+    const { problems } = loadProject(
+      sampleWith(
+        edit(
+          PLAYER,
+          '"behaviors": []',
+          '"behaviors": [\n    {\n      "name": "Platform",\n      "properties": {\n        "gravity": -1\n      },\n      "type": "fennec.platform"\n    }\n  ]',
+        ),
+      ),
+      {
+        checkProperties: (object) =>
+          object.behaviors.length === 0
+            ? []
+            : [{ path: ["gravity"], behavior: 0, message: "Too low", code: "invalid-value" }],
+      },
+    );
+    expect(problems.map(formatProblem)).toEqual([
+      "objects/player.object.json:6:20  error  invalid-value  behaviors[0].properties.gravity: Too low",
     ]);
   });
 
@@ -235,14 +284,14 @@ describe("missing and unreadable files", () => {
     );
     expect(result.project).toBeUndefined();
     expect(result.problems.map(formatProblem)).toEqual([
-      "objects/player.object.json:4:11  error  invalid-value  name: Invalid type: Expected string but received 42",
-      'objects/score-display.object.json:7:3  error  json-syntax  Expected a key in double quotes, found character "}"',
+      "objects/player.object.json:5:11  error  invalid-value  name: Invalid type: Expected string but received 42",
+      'objects/score-display.object.json:8:3  error  json-syntax  Expected a key in double quotes, found character "}"',
     ]);
   });
 
   it("reports a duplicated key, as a Git merge can leave", () => {
     expect(problemsOf(sampleWith(edit(PLAYER, '"id"', '"name": "Hero",\n  "id"')))).toEqual([
-      'objects/player.object.json:5:3  error  duplicate-key  The key "name" appears twice in the same object',
+      'objects/player.object.json:6:3  error  duplicate-key  The key "name" appears twice in the same object',
     ]);
   });
 
@@ -352,7 +401,7 @@ describe("consistency", () => {
   it("reports an ID used twice, naming the first use", () => {
     const files = sampleWith(edit(COIN, '"c0i5n4k2m8qz"', '"p3l9y8e7r2ab"'));
     expect(problemsOf(files)).toContain(
-      'objects/player.object.json:3:9  error  duplicate-id  The ID "p3l9y8e7r2ab" is already used by the object at objects/coin.object.json:3. Give this object a new ID',
+      'objects/player.object.json:4:9  error  duplicate-id  The ID "p3l9y8e7r2ab" is already used by the object at objects/coin.object.json:4. Give this object a new ID',
     );
   });
 
@@ -369,8 +418,8 @@ describe("consistency", () => {
       .replace('"Player"', '"PLAYER"');
     const result = loadProject(sampleWith({ "objects/player-copy.object.json": copy }));
     expect(result.problems.map(formatProblem)).toEqual([
-      'objects/player-copy.object.json:4:11  error  file-name-mismatch  The object "PLAYER" should be saved as objects/player.object.json. Run fennec format to rename the file',
-      'objects/player.object.json:4:11  error  duplicate-name  The objects "PLAYER" and "Player" would both be saved as "player". Rename one of them',
+      'objects/player-copy.object.json:5:11  error  file-name-mismatch  The object "PLAYER" should be saved as objects/player.object.json. Run fennec format to rename the file',
+      'objects/player.object.json:5:11  error  duplicate-name  The objects "PLAYER" and "Player" would both be saved as "player". Rename one of them',
     ]);
   });
 

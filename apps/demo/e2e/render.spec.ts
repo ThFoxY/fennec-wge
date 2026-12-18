@@ -75,6 +75,23 @@ for (const backend of BACKENDS) {
   });
 }
 
+test("in the cliffs, the climber jumps over the wall and lands", async ({ page }) => {
+  await page.goto(`/?scene=cliffs${ci ? "&views=webgl2" : ""}`, { waitUntil: "domcontentloaded" });
+  const view = page.locator('[data-view="webgl2"]');
+  await started(view, "webgl2");
+  await expect(view).toHaveAttribute("data-on-floor", "true");
+  await page.keyboard.down("ArrowRight");
+  // The wall's left side is at x 160: the climber stops at 144.
+  await expect(view).toHaveAttribute("data-fennec-x", "144", { timeout: 5_000 });
+  await page.keyboard.press("Space");
+  await expect
+    .poll(async () => Number(await view.getAttribute("data-fennec-x")), { timeout: 5_000 })
+    .toBeGreaterThan(176);
+  await expect(view).toHaveAttribute("data-on-floor", "true");
+  await expect(view).toHaveAttribute("data-fennec-y", "238");
+  await page.keyboard.up("ArrowRight");
+});
+
 test("the game's keys do not scroll the page around it", async ({ page }) => {
   // A window too short for the page, so that these keys would scroll it.
   await page.setViewportSize({ width: 900, height: 300 });

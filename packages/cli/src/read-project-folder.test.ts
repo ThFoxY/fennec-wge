@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { IMAGE_HEADER_BYTES } from "@fennec-wge/format";
 import { copyFixtureProject, readFixtureProject } from "@fennec-wge/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import { ProjectFolderError } from "./file-system.ts";
@@ -68,7 +69,7 @@ describe("readProjectFolder", () => {
     expect(read.problems).toEqual([]);
   });
 
-  it("lists images without reading them, reads their settings, and skips other assets", () => {
+  it("reads only the head of images, reads their settings, and skips other assets", () => {
     const folder = sampleCopy();
     mkdirSync(join(folder, "assets", "sounds"), { recursive: true });
     writeFileSync(join(folder, "assets", "sounds", "jump.ogg"), Buffer.from([0xff]));
@@ -78,7 +79,19 @@ describe("readProjectFolder", () => {
     expect(read.files.get("assets/extra.png")).toBe("");
     expect(read.files.get("assets/extra.png.json")).toBe("{}");
     expect(read.files.has("assets/sounds/jump.ogg")).toBe(false);
+    expect([...(read.imageHeaders.get("assets/extra.png") ?? [])]).toEqual([0x89, 0x50, 0xff]);
     expect(read.problems).toEqual([]);
+  });
+
+  it("reads the first 64 KiB of a large image, within the size limits", () => {
+    const folder = sampleCopy();
+    writeFileSync(join(folder, "assets", "big.png"), Buffer.alloc(IMAGE_HEADER_BYTES + 10, 7));
+    writeFileSync(join(folder, "assets", "big.png.json"), "{}");
+    // The image is larger than the largest file allowed: only its head counts.
+    const limits = { ...DEFAULT_READ_LIMITS, maxFileSize: IMAGE_HEADER_BYTES };
+    expect(readProjectFolder(folder, { limits }).imageHeaders.get("assets/big.png")?.length).toBe(
+      IMAGE_HEADER_BYTES,
+    );
   });
 
   it("reads 16 folder levels of assets/, counting assets/ itself, no further", () => {

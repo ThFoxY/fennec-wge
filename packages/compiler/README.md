@@ -8,9 +8,9 @@ in Node and in the browser.
 |                       |                                                                            |
 | --------------------- | -------------------------------------------------------------------------- |
 | Layer                 | Project (see [ARCHITECTURE.md](../../ARCHITECTURE.md))                     |
-| Status                | Events, sub-events and `not` (M4); variables, expressions, `or`, `for each` and functions (M5) |
+| Status                | Events, sub-events and `not` (M4); variables, expressions, `or`, `for each` and functions (M5); behavior members (M6) |
 | Internal dependencies | `@fennec-wge/format`, `@fennec-wge/runtime`                                |
-| Reference             | [Events](../../docs/reference/events.md), ADR-0052 to ADR-0060             |
+| Reference             | [Events](../../docs/reference/events.md), ADR-0052 to ADR-0062             |
 
 ## Usage
 

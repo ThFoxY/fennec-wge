@@ -1,0 +1,77 @@
+{
+  "behaviors": [
+    {
+      "name": "Platform",
+      "properties": {
+        "maxSpeed": 100
+      },
+      "type": "fennec.platform"
+    }
+  ],
+  "folder": "Characters",
+  "id": "4jrfsigz6vbt",
+  "name": "Climber",
+  "properties": {
+    "animations": {
+      "fall": {
+        "fps": 1,
+        "frames": [
+          {
+            "cell": 3,
+            "image": "assets/sprites/fennec.png"
+          }
+        ],
+        "loop": true
+      },
+      "idle": {
+        "fps": 2,
+        "frames": [
+          {
+            "cell": 4,
+            "image": "assets/sprites/fennec.png"
+          },
+          {
+            "cell": 5,
+            "image": "assets/sprites/fennec.png"
+          }
+        ],
+        "loop": true
+      },
+      "jump": {
+        "fps": 1,
+        "frames": [
+          {
+            "cell": 1,
+            "image": "assets/sprites/fennec.png"
+          }
+        ],
+        "loop": true
+      },
+      "run": {
+        "fps": 10,
+        "frames": [
+          {
+            "cell": 0,
+            "image": "assets/sprites/fennec.png"
+          },
+          {
+            "cell": 1,
+            "image": "assets/sprites/fennec.png"
+          },
+          {
+            "cell": 2,
+            "image": "assets/sprites/fennec.png"
+          },
+          {
+            "cell": 3,
+            "image": "assets/sprites/fennec.png"
+          }
+        ],
+        "loop": true
+      }
+    },
+    "startAnimation": "idle"
+  },
+  "type": "fennec.active",
+  "variables": {}
+}

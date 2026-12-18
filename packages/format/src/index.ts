@@ -15,6 +15,7 @@ export type { PropertiesCheck, PropertyIssue } from "./check-project.ts";
 export { type FormatResult, formatProject } from "./format-project.ts";
 export { GENERATED_FILES } from "./generated-files.ts";
 export { createId, ID_PATTERN, isId, type RandomBytes } from "./id.ts";
+export { IMAGE_HEADER_BYTES, type ImageSize, readImageSize } from "./image-size.ts";
 export {
   JsonParseError,
   type JsonParseErrorCode,
@@ -80,6 +81,7 @@ export {
   saveProject,
 } from "./save-project.ts";
 export {
+  type BehaviorDefinition,
   CURRENT_FORMAT_VERSION,
   DEFAULT_IMAGE_SETTINGS,
   IMAGE_FILTERING_MODES,
@@ -90,6 +92,7 @@ export {
   type Instance,
   InstanceSchema,
   type Layer,
+  MAX_BEHAVIORS,
   MAX_VARIABLES,
   type ObjectDefinition,
   ObjectDefinitionSchema,
