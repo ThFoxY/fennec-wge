@@ -39,8 +39,8 @@ to the three desktop OSes.
 | [M2](#m2-game-loop)                | Game loop                | A headless simulation gives the same state hash twice        | Done        |
 | [M3](#m3-2d-rendering)             | 2D rendering             | An animated sprite shows under both WebGPU and WebGL2        | Done        |
 | [M4](#m4-events-and-compiler)      | Events and compiler      | A text event sheet compiles and runs                         | Done        |
-| [M5](#m5-counter-text-variables)   | Counter, Text, variables | A score goes up on screen when a coin is collected           | In review   |
-| [M6](#m6-behaviors-and-collisions) | Behaviors and collisions | A character runs and jumps across platforms                  | Not started |
+| [M5](#m5-counter-text-variables)   | Counter, Text, variables | A score goes up on screen when a coin is collected           | Done        |
+| [M6](#m6-behaviors-and-collisions) | Behaviors and collisions | A character runs and jumps across platforms                  | In review   |
 | [M7](#m7-record-and-replay)        | Record and replay        | A replay reaches the same final state hash                   | Not started |
 | [M8](#m8-editor-shell)             | Editor shell             | The same project opens in the browser and in the desktop app | Not started |
 | [M9](#m9-scene-editor)             | Scene editor             | Build a level visually and save it                           | Not started |
@@ -162,8 +162,11 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
 - **Goal:** ready-made movement that works with zero configuration.
 - **Scope:** collision detection; 8-direction and platform behaviors; several behaviors on
   one object.
-- **ADRs:** collision detection approach; behavior composition.
+- **ADRs:** collision detection approach; behavior composition; the built-in behaviors
+  (ADR-0061 to ADR-0063).
 - **Acceptance test:** a character runs and jumps across platforms.
+- **Out of scope:** jump-thru platforms, slopes, a settable collision box, rotation and
+  scale, pixel-perfect collisions, moving solids that push, other behaviors.
 - **Depends on:** M5.
 
 ### M7 Record and replay
@@ -245,3 +248,10 @@ New questions found while building go here, then become ADRs once answered.
       when it runs, the second is never true. A plugin API for values that depend on the
       object's properties, or on a fixed list such as key codes, would let the check and
       the editor offer them. Found in M4.
+- [ ] **Q13. Collisions inside a `for each` loop.** `collidesWith` builds a spatial grid
+      of the other object's instances each time it is tested. Inside `for each Bullet`,
+      with 300 bullets and 300 enemies, that is 300 grids a tick: about 33 ms on a desktop,
+      against 0.3 ms without the loop. Reusing one grid needs to know when positions
+      change, for example a counter that moves bump; the same would let the grid of solids
+      be kept while no solid moves. Two moving instances that are both solid also see
+      each other where they were at the start of the tick. Found in M6.

@@ -84,6 +84,9 @@ every pixel has the same size ([ADR-0051](../adr/0051-game-screen-fit-and-scroll
 
 ```json
 {
+  "behaviors": [
+    { "name": "Platform", "properties": { "jumpSpeed": 320 }, "type": "fennec.platform" }
+  ],
   "folder": "Characters",
   "id": "p3l9y8e7r2ab",
   "name": "Player",
@@ -113,9 +116,11 @@ every pixel has the same size ([ADR-0051](../adr/0051-game-screen-fit-and-scroll
 | `type`       | Plugin that implements the object, such as `fennec.active`             |
 | `properties` | Settings of the plugin, any JSON values; each plugin validates its own |
 | `variables`  | [Variables](#variables) of each instance                               |
+| `behaviors`  | [Behaviors](#behaviors) of each instance, at most 32; `[]` for none    |
 
-`fennec check` checks the properties of the [built-in types](#object-types) and reports
-errors at their line. Properties of other types are kept as they are.
+`fennec check` checks the properties of the [built-in types](#object-types) and
+[behaviors](#behaviors), and reports errors at their line. Properties of other types are
+kept as they are.
 
 ### `scenes/<name>/scene.json`
 
@@ -300,6 +305,61 @@ A number drawn on screen, like a Text. Every key is optional.
 | `value` | The number it starts with; 0         |
 | `size`  | As for a Text                        |
 | `color` | As for a Text                        |
+
+## Behaviors
+
+A behavior gives each instance of an object a ready-made way to move or act
+([ADR-0062](../adr/0062-behaviors-on-objects.md)). Each one in an object's `behaviors` has:
+
+| Key          | Value                                                                    |
+| ------------ | ------------------------------------------------------------------------ |
+| `name`       | How event sheets name it, in PascalCase: `Fennec.Platform.isOnFloor()`   |
+| `type`       | Plugin that implements it, such as `fennec.platform`; one of each type   |
+| `properties` | Settings of the plugin; every built-in property is optional              |
+
+Names are unique in the object, 1 to 64 letters and digits starting with a capital. The
+list keeps its order; behaviors run in the order of their types, each tick before the
+event sheet ([ADR-0063](../adr/0063-solid-eight-direction-and-platform-movement.md)).
+Speeds are in pixels per second, accelerations in pixels per second per second: each one
+above 0 and at most 100,000.
+
+### `fennec.solid`
+
+Other instances' 8-direction and platform behaviors stop at it. No properties.
+
+### `fennec.eight-direction`
+
+Moves the instance in 8 directions, with the arrow keys or W, A, S and D by position. It
+stops at solids and slides along them.
+
+| Key               | Value                                                      |
+| ----------------- | ---------------------------------------------------------- |
+| `maxSpeed`        | Top speed, the same on a diagonal; 120                     |
+| `acceleration`    | How fast it reaches its top speed; 1200                    |
+| `deceleration`    | How fast it stops once released; 1200                      |
+| `defaultControls` | `false` to move only by `simulateControl` in events; `true` |
+
+### `fennec.platform`
+
+Runs left and right, jumps and falls, landing on solids: ← → or A D to run, Space, ↑ or W
+to jump, by position.
+
+| Key               | Value                                     |
+| ----------------- | ----------------------------------------- |
+| `maxSpeed`        | Top running speed; 120                    |
+| `acceleration`    | 1000                                      |
+| `deceleration`    | 1000                                      |
+| `gravity`         | How much faster it falls each second; 900 |
+| `jumpSpeed`       | The speed a jump starts with; 300         |
+| `maxFallSpeed`    | 500                                       |
+| `defaultControls` | As for 8-direction; `true`                |
+
+## Collisions
+
+An instance's collision shape is the rectangle of the picture it shows: its image, or its
+cell of a grid, at its position ([ADR-0061](../adr/0061-image-rectangle-collisions.md)).
+Fennec reads the size of a plain image from the first bytes of its file; `fennec check`
+reports an image whose size it cannot read.
 
 ## Canonical form
 
