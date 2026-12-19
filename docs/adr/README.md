@@ -76,3 +76,5 @@ Use [the template](template.md), or the `new-adr` agent skill.
 | [0061](0061-image-rectangle-collisions.md)          | Collide the rectangles of the images shown, found with a spatial grid                                             | Proposed |
 | [0062](0062-behaviors-on-objects.md)                | Give objects a list of behaviors, each from a behavior type                                                       | Proposed |
 | [0063](0063-solid-eight-direction-and-platform-movement.md) | Move 8-direction and platform characters against solids, one axis at a time                               | Proposed |
+| [0064](0064-replay-files.md)                                | Store replays as canonical JSON files in the project's replays folder                                     | Proposed |
+| [0065](0065-golden-replay-workflow.md)                      | Check golden replays with fennec test, updated on purpose with --update                                   | Proposed |
