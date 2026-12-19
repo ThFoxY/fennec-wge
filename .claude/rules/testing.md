@@ -13,7 +13,7 @@ paths:
 | Level                    | Tool                      | Where                        | What                                                                                              |
 | ------------------------ | ------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------- |
 | Unit and integration     | Vitest                    | `*.test.ts` next to the code | Logic of every package and script                                                                 |
-| Golden replays (from M7) | Vitest + headless runtime | `examples/*/replays/`        | Recorded sessions must reach their recorded state hash                                            |
+| Golden replays (from M7) | `fennec test`             | `<project>/replays/`         | Recorded sessions must reach their recorded state hashes                                          |
 | End-to-end (from M3)     | Playwright                | `apps/*/e2e/`                | The render demo on Chromium; from M8, editor flows and exported games, also on Firefox and WebKit |
 
 ## Rules
@@ -47,7 +47,10 @@ paths:
 
 ## Golden replays
 
-- A golden replay is a recorded input file plus the expected final state hash.
-- A changed hash fails CI. If the gameplay change is intended, update the hash in the same
-  pull request and explain why in its description.
+- A golden replay is a project's `replays/<name>.replay.json`: the inputs of each tick,
+  with the state hashes reached every second and at the end
+  ([ADR-0064](../../docs/adr/0064-replay-files.md)). `pnpm test:replays` runs the demo's,
+  in `pnpm verify` and CI.
+- A changed hash fails CI. If the gameplay change is intended, run `fennec test --update`
+  in the same pull request and explain why in its description.
 - Scope for v0.1: identical on the same build and platform.

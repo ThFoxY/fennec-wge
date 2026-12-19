@@ -296,6 +296,28 @@ leaves every picking at once.
 A module compiled for other plugins
 throws an `EventSheetError` when the game starts.
 
+## Record and replay
+
+A replay is a game's seed, scene and input events per tick, with the state hashes it
+reached ([ADR-0064](../adr/0064-replay-files.md)). `ReplayRecorder` records a game from its
+first tick: give it each tick's events after the tick runs, then `finish()` gives the
+`Replay`, with a checkpoint hash every `REPLAY_CHECKPOINT_TICKS` (60) ticks before the last
+tick, and the final hash.
+
+```ts
+const recorder = new ReplayRecorder(game, { seed: 1, sceneId });
+game.step(events);
+recorder.record(events);
+const replay = recorder.finish();
+
+// Later, on a new game made with the replay's seed and scene:
+const { divergedAt } = runReplay(newGame, replay); // undefined: every hash matches
+```
+
+`runReplay` plays a replay's events and gives the replay as this game ran it, with
+`divergedAt`, the first tick after which the state differs: a checkpoint's tick, or the
+last tick. [`fennec test`](./cli.md#fennec-test) uses it on every replay of a project.
+
 ## Browser host
 
 `startBrowserHost({ game, onTick, onFrame })` runs a game in a browser: it turns animation
@@ -304,7 +326,9 @@ tick a frame may draw, so the renderer can keep the last two states: when a fram
 several ticks to catch up, only after its last two. `onFrame` receives, after each frame,
 how far the game is toward its next tick, from 0 to 1, for the
 [renderer](./renderer.md) to draw between those states. The `window` option gives
-another window to listen to, such as the page around a frame. The host is the only
+another window to listen to, such as the page around a frame. `onStep` receives each
+tick's input events, to record a replay; `inputs`, input events by tick number, plays a
+replay instead of the keyboard, which is then ignored. The host is the only
 runtime code that reads real time, in `packages/runtime/src/host/`.
 
 While no other element of the page has focus, the host stops the arrow keys, Space, Page

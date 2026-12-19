@@ -23,6 +23,8 @@ my-game/
       scene.json                 scene settings and layers
       instances.jsonl            one instance per line, sorted by ID
       level-1.events             event sheet (see Events)
+  replays/
+    collect-gem.replay.json      a recorded session, checked by fennec test
   assets/                        images, sounds, fonts: kept as files
     sprites/
       hero.png                     an image
@@ -360,6 +362,43 @@ An instance's collision shape is the rectangle of the picture it shows: its imag
 cell of a grid, at its position ([ADR-0061](../adr/0061-image-rectangle-collisions.md)).
 Fennec reads the size of a plain image from the first bytes of its file; `fennec check`
 reports an image whose size it cannot read.
+
+## `replays/<name>.replay.json`
+
+A recorded play session: the inputs of each tick, and the state hashes the game reached
+([ADR-0064](../adr/0064-replay-files.md)). [`fennec test`](cli.md#fennec-test) replays it
+and checks that the game still reaches them. The file name is the replay's name:
+lower-case letters, digits and single hyphens.
+
+```json
+{
+  "checkpoints": ["9461c7e1…", "2bd6bfd9…"],
+  "hash": "c040d768…",
+  "inputs": [
+    {
+      "events": [{ "code": "ArrowRight", "device": "keyboard", "key": "arrowright", "type": "down" }],
+      "tick": 0
+    }
+  ],
+  "sceneId": "fy8nu40ugzec",
+  "seed": 1,
+  "ticks": 180
+}
+```
+
+| Key           | Value                                                                       |
+| ------------- | --------------------------------------------------------------------------- |
+| `seed`        | The random generator's seed, a whole number from 0 to 2^32 − 1              |
+| `sceneId`     | The scene the game starts in                                                |
+| `ticks`       | How many ticks it runs, from 1 to 216,000 (an hour)                         |
+| `inputs`      | Each tick with input events, in order: its `tick`, from 0, and its `events` |
+| `checkpoints` | The state hash after every 60th tick, before the last tick                  |
+| `hash`        | The state hash after the last tick, or `null` before it is computed         |
+
+An event is a keyboard event: `device` `"keyboard"`, `type` `"down"` or `"up"`, the key's
+`code` by position and the `key` character, in lower case. A tick holds 1 to 256 events.
+A replay written by hand starts with `"hash": null` and `"checkpoints": []`; `fennec test
+--update` computes them.
 
 ## Canonical form
 
