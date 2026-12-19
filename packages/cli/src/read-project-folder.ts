@@ -29,6 +29,7 @@ import {
   MAX_JSON_LENGTH,
   type Problem,
   ProblemList,
+  REPLAYS_FOLDER,
   SHARED_FUNCTIONS_PATH,
 } from "@fennec-wge/format";
 import { fileSystem, ProjectFolderError } from "./file-system.ts";
@@ -70,6 +71,7 @@ export const MAX_ASSET_LEVELS = 16;
 const PROJECT_FOLDERS: ReadonlyMap<string, number> = new Map([
   ["objects", 1],
   ["scenes", 2],
+  [REPLAYS_FOLDER, 1],
   [ASSETS_FOLDER, MAX_ASSET_LEVELS],
 ]);
 
@@ -94,7 +96,7 @@ export interface ReadOptions {
 
 /**
  * Reads the project files of a folder: `fennec.json`, the generated Git files, the files
- * in `objects/` and `scenes/`, the image settings files in `assets/`, and the first bytes
+ * in `objects/`, `scenes/` and `replays/`, the image settings files in `assets/`, and the first bytes
  * of each image. Names must match exactly, with the same case on every OS.
  * Symbolic links are reported, never followed. Files that are not valid UTF-8 are reported
  * and loaded with replacement characters, so the other checks stay accurate.
