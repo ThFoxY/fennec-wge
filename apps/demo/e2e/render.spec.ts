@@ -92,6 +92,51 @@ test("in the cliffs, the climber jumps over the wall and lands", async ({ page }
   await page.keyboard.up("ArrowRight");
 });
 
+test("a replay played in the browser reaches the hash Node.js recorded", async ({ page }) => {
+  await page.goto(`/?replay=jump-wall${ci ? "&views=webgl2" : ""}`, {
+    waitUntil: "domcontentloaded",
+  });
+  const view = page.locator('[data-view="webgl2"]');
+  await started(view, "webgl2");
+  // The keyboard is ignored while a replay plays.
+  await page.keyboard.down("ArrowLeft");
+  await expect(view).toHaveAttribute("data-replay", "match", { timeout: 15_000 });
+  await page.keyboard.up("ArrowLeft");
+});
+
+test("records a session from the start, and downloads it as a replay", async ({ page }) => {
+  await page.goto(ci ? "/?views=webgl2" : "/", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Record from the start" }).click();
+  await expect(page).toHaveURL(/record=1/);
+  const view = page.locator('[data-view="webgl2"]');
+  await started(view, "webgl2");
+  // The button took the focus when clicked: give the keys back to the page.
+  await page.locator("h1").click();
+  await page.keyboard.down("ArrowRight");
+  await expect
+    .poll(async () => Number(await view.getAttribute("data-fennec-x")), { timeout: 5_000 })
+    .toBeGreaterThan(60);
+  await page.keyboard.up("ArrowRight");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Stop and download" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("desert.replay.json");
+  const stream = await file.createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(chunk as Buffer);
+  const replay = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
+    ticks: number;
+    hash: string;
+    inputs: { events: { code: string; type: string }[] }[];
+  };
+  expect(replay.ticks).toBeGreaterThan(0);
+  expect(replay.hash).toMatch(/^[0-9a-f]{64}$/);
+  expect(replay.inputs.flatMap((input) => input.events)).toEqual(
+    expect.arrayContaining([expect.objectContaining({ code: "ArrowRight", type: "down" })]),
+  );
+  await expect(view).toHaveAttribute("data-status", "stopped");
+});
+
 test("the game's keys do not scroll the page around it", async ({ page }) => {
   // A window too short for the page, so that these keys would scroll it.
   await page.setViewportSize({ width: 900, height: 300 });

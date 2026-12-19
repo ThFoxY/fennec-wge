@@ -1,0 +1,58 @@
+{
+  "checkpoints": [
+    "6fb8ec4a6aeb880ba46be3957e8e5addd241f9049d0aa793aaaebabb114dd9c6",
+    "d16d92646e9f9fc6ce5d5c2af82097862252f816c9e4123e92904d6397bd245c",
+    "b2c6ec357f96415b2a386095850771612fab9cdfe2daf81c820aaf823c5f4863",
+    "75463f6131672aa8106908a2255a0e21935d6f1243b56696ef74a8f18f8dc727"
+  ],
+  "hash": "38721d4b82d562f175e3594ebc5d3089c8d269396928a8755250e7ff76f9d19b",
+  "inputs": [
+    {
+      "events": [
+        {
+          "code": "ArrowRight",
+          "device": "keyboard",
+          "key": "arrowright",
+          "type": "down"
+        }
+      ],
+      "tick": 0
+    },
+    {
+      "events": [
+        {
+          "code": "Space",
+          "device": "keyboard",
+          "key": " ",
+          "type": "down"
+        }
+      ],
+      "tick": 100
+    },
+    {
+      "events": [
+        {
+          "code": "Space",
+          "device": "keyboard",
+          "key": " ",
+          "type": "up"
+        }
+      ],
+      "tick": 105
+    },
+    {
+      "events": [
+        {
+          "code": "ArrowRight",
+          "device": "keyboard",
+          "key": "arrowright",
+          "type": "up"
+        }
+      ],
+      "tick": 240
+    }
+  ],
+  "sceneId": "db0kj0iuktl2",
+  "seed": 1,
+  "ticks": 300
+}

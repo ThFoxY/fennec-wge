@@ -1,0 +1,34 @@
+{
+  "checkpoints": [
+    "9461c7e1b5f98b4929cee64f8ee355b65330f463b77e68b4c3eab99372199de8",
+    "2bd6bfd9f5cd3895bb57a707970aec67225d4252b52f50c08c62024072260e7e"
+  ],
+  "hash": "c040d7685b8996994cb8e6d2402a3e4c8a3482bacfcc247088da067be95c12d2",
+  "inputs": [
+    {
+      "events": [
+        {
+          "code": "ArrowRight",
+          "device": "keyboard",
+          "key": "arrowright",
+          "type": "down"
+        }
+      ],
+      "tick": 0
+    },
+    {
+      "events": [
+        {
+          "code": "ArrowRight",
+          "device": "keyboard",
+          "key": "arrowright",
+          "type": "up"
+        }
+      ],
+      "tick": 90
+    }
+  ],
+  "sceneId": "fy8nu40ugzec",
+  "seed": 1,
+  "ticks": 180
+}
