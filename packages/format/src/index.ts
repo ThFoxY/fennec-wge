@@ -69,13 +69,28 @@ export {
   imageSettingsPath,
   objectPath,
   type ProjectFileKind,
+  REPLAY_FILE_SUFFIX,
+  REPLAYS_FOLDER,
+  replayPath,
   SHARED_FUNCTIONS_PATH,
   scenePaths,
 } from "./project-paths.ts";
 export {
+  checkpointCount,
+  MAX_REPLAY_EVENTS,
+  MAX_REPLAY_TICKS,
+  REPLAY_CHECKPOINT_TICKS,
+  REPLAY_NAME_PATTERN,
+  type ReplayDefinition,
+  ReplayDefinitionSchema,
+  type ReplayEvent,
+  type ReplayInput,
+} from "./replays.ts";
+export {
   type Project,
   type ProjectFiles,
   type ProjectImage,
+  type ProjectReplay,
   type ProjectScene,
   SaveProjectError,
   saveProject,

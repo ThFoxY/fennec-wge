@@ -152,7 +152,7 @@ export const MAX_SIZE = 1_000_000;
 /**
  * A strict object schema that also rejects arrays, which Valibot's object schemas accept.
  */
-function jsonObject<const TEntries extends v.ObjectEntries>(entries: TEntries) {
+export function jsonObject<const TEntries extends v.ObjectEntries>(entries: TEntries) {
   return v.pipe(
     v.custom<Record<string, unknown>>(isJsonObject, "Expected a JSON object { … }"),
     v.strictObject(entries),
@@ -163,7 +163,7 @@ function isJsonObject(value: unknown): boolean {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const IdSchema = v.pipe(
+export const IdSchema = v.pipe(
   v.string(),
   v.regex(ID_PATTERN, "Expected an ID: 12 characters from 0-9 and a-z"),
 );
