@@ -9,7 +9,7 @@ runs in the browser, in the desktop player and headless in Node.js.
 |                       |                                                                            |
 | --------------------- | -------------------------------------------------------------------------- |
 | Layer                 | Runtime (see [ARCHITECTURE.md](../../ARCHITECTURE.md))                     |
-| Status                | Game loop (M2); scenes and object types (M3); behaviors and collisions (M6); replay comes in M7 |
+| Status                | Game loop (M2); scenes and object types (M3); behaviors and collisions (M6); record and replay (M7) |
 | Internal dependencies | none                                                                       |
 | Reference             | [Runtime](../../docs/reference/runtime.md), ADR-0041 to ADR-0045, ADR-0050 |
 

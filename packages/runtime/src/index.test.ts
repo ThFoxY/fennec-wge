@@ -39,7 +39,9 @@ describe("@fennec-wge/runtime public API", () => {
       "MAX_TICKS_PER_FRAME",
       "Picking",
       "Position",
+      "REPLAY_CHECKPOINT_TICKS",
       "Random",
+      "ReplayRecorder",
       "SCROLL_KEYS",
       "Scene",
       "SceneInstance",
@@ -60,6 +62,7 @@ describe("@fennec-wge/runtime public API", () => {
       "overlaps",
       "rectangleOf",
       "runHeadless",
+      "runReplay",
       "sceneEntity",
       "startBrowserHost",
     ]);

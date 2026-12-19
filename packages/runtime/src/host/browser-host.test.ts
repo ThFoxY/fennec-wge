@@ -200,6 +200,35 @@ describe("startBrowserHost", () => {
     ]);
   });
 
+  it("reports each tick's events, to record a replay", () => {
+    const window = new FakeWindow();
+    const { game } = recordingGame();
+    const steps: string[] = [];
+    startBrowserHost({
+      game,
+      window,
+      onStep: (events) => steps.push(events.map((event) => `${event.type} ${event.code}`).join()),
+    });
+    window.frame(0);
+    window.key("keydown", "Space", " ");
+    window.frame(TICK * 2);
+    expect(steps).toEqual(["down Space", ""]);
+  });
+
+  it("plays the inputs given instead of the keyboard", () => {
+    const window = new FakeWindow();
+    const { game, log } = recordingGame();
+    const down = { device: "keyboard", type: "down", code: "Space", key: " " } as const;
+    startBrowserHost({ game, window, inputs: new Map([[1, [down]]]) });
+    window.frame(0);
+    window.key("keydown", "KeyW", "z");
+    window.frame(TICK * 2);
+    expect(log).toEqual([
+      "tick 0: pressed -, released -, held -",
+      "tick 1: pressed Space, released -, held Space",
+    ]);
+  });
+
   it("releases every held key when the window loses focus", () => {
     const window = new FakeWindow();
     const { game, log } = recordingGame();
