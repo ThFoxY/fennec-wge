@@ -40,8 +40,8 @@ to the three desktop OSes.
 | [M3](#m3-2d-rendering)             | 2D rendering             | An animated sprite shows under both WebGPU and WebGL2        | Done        |
 | [M4](#m4-events-and-compiler)      | Events and compiler      | A text event sheet compiles and runs                         | Done        |
 | [M5](#m5-counter-text-variables)   | Counter, Text, variables | A score goes up on screen when a coin is collected           | Done        |
-| [M6](#m6-behaviors-and-collisions) | Behaviors and collisions | A character runs and jumps across platforms                  | In review   |
-| [M7](#m7-record-and-replay)        | Record and replay        | A replay reaches the same final state hash                   | Not started |
+| [M6](#m6-behaviors-and-collisions) | Behaviors and collisions | A character runs and jumps across platforms                  | Done        |
+| [M7](#m7-record-and-replay)        | Record and replay        | A replay reaches the same final state hash                   | In review   |
 | [M8](#m8-editor-shell)             | Editor shell             | The same project opens in the browser and in the desktop app | Not started |
 | [M9](#m9-scene-editor)             | Scene editor             | Build a level visually and save it                           | Not started |
 | [M10](#m10-minimal-event-editor)   | Minimal event editor     | Make a small game without writing code                       | Not started |
@@ -175,7 +175,7 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
   silently.
 - **Scope:** input recording per tick; replay file format; replay player; golden replay
   tests run headless in CI (`fennec test`).
-- **ADRs:** replay file format; golden replay workflow.
+- **ADRs:** replay file format; golden replay workflow (ADR-0064, ADR-0065).
 - **Acceptance test:** a replay reaches the same final state hash.
 - **Depends on:** M6.
 
@@ -255,3 +255,9 @@ New questions found while building go here, then become ADRs once answered.
       change, for example a counter that moves bump; the same would let the grid of solids
       be kept while no solid moves. Two moving instances that are both solid also see
       each other where they were at the start of the tick. Found in M6.
+- [ ] **Q14. The state hash in a live recording.** While a session records, every 60th
+      tick computes a state hash in one frame: about 11 ms with 1,000 instances on a
+      desktop, most of it in the canonical encoder. That frame may stutter on a slow
+      machine. Either the encoder gets faster (one reused buffer, fewer allocations), or a
+      live recording keeps only its inputs and `fennec test --update` computes its hashes.
+      Found in M7.

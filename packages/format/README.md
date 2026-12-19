@@ -31,6 +31,8 @@ if (project !== undefined) {
   throwing.
 - `saveProject` writes canonical files; `formatProject` plans what `fennec format` changes.
 - `createId` makes a new random ID for a new entity.
+- Replays in `replays/` load into `project.replays`, checked by `ReplayDefinitionSchema`
+  ([ADR-0064](../../docs/adr/0064-replay-files.md)).
 - Images are listed in the file map with any text; each needs a settings file beside it
   ([ADR-0048](../../docs/adr/0048-image-settings-files.md)). The `imageHeaders` option
   gives their first bytes (`IMAGE_HEADER_BYTES`), from which `readImageSize` reads each

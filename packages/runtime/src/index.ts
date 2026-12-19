@@ -1,7 +1,7 @@
 /**
  * @fennec-wge/runtime: the deterministic core of a Fennec game. A fixed 60-tick loop,
  * entities and components, a seeded random generator, keyboard input, state hashing, a
- * headless mode and a browser host. The same seed and inputs always give the same game.
+ * headless mode, record and replay, and a browser host. The same seed and inputs always give the same game.
  * It also starts a game from a project's scene, with object types given by plugins, and
  * runs its compiled event sheet, with behaviors and collisions. See docs/adr/0041 to 0046,
  * 0050, 0054 to 0062.
@@ -71,6 +71,14 @@ export {
   type PropertyIssue,
 } from "./object-type.ts";
 export { Random, type RandomState } from "./random.ts";
+export {
+  REPLAY_CHECKPOINT_TICKS,
+  type Replay,
+  type ReplayInput,
+  ReplayRecorder,
+  type ReplayResult,
+  runReplay,
+} from "./replay.ts";
 export {
   Camera,
   type CreateGameOptions,

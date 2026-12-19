@@ -77,7 +77,22 @@
     </p>
     <nav>
       Scene: <a href="?">Desert (8 directions)</a> · <a href="?scene=cliffs">Cliffs (platform)</a>
+      · Replays: <a href="?replay=collect-gem">collect the gem</a> ·
+      <a href="?replay=jump-wall">jump the wall</a>
+      · <button id="record" type="button">Record from the start</button>
+      <button id="download" type="button" hidden>Stop and download</button>
     </nav>
+    <script type="module">
+      // Recording restarts the scene: the page reloads with record in its address.
+      const params = new URLSearchParams(location.search);
+      const recording = params.has("record");
+      document.querySelector("#download").hidden = !recording;
+      document.querySelector("#record").hidden = recording || params.has("replay");
+      document.querySelector("#record").addEventListener("click", () => {
+        params.set("record", "1");
+        location.search = params.toString();
+      });
+    </script>
     <main>
       <section data-view="webgpu" data-status="loading">
         <h2>WebGPU</h2>

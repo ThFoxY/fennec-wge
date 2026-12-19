@@ -7,9 +7,11 @@ import { MANIFEST_PATH } from "./migrations.ts";
 import {
   imageSettingsPath,
   objectPath,
+  replayPath,
   SHARED_FUNCTIONS_PATH,
   scenePaths,
 } from "./project-paths.ts";
+import type { ReplayDefinition } from "./replays.ts";
 import type {
   ImageSettings,
   Instance,
@@ -46,6 +48,12 @@ export interface ProjectImage {
   readonly height?: number;
 }
 
+/** A replay of the project (docs/adr/0064), named after its file. */
+export interface ProjectReplay extends ReplayDefinition {
+  /** The file name without `.replay.json`, such as `collect-gem`. */
+  readonly name: string;
+}
+
 /** A whole game project, in memory. */
 export interface Project {
   readonly manifest: ProjectManifest;
@@ -55,6 +63,8 @@ export interface Project {
   readonly functions?: string;
   /** Every image in `assets/`, sorted by path. */
   readonly images: readonly ProjectImage[];
+  /** Every replay in `replays/`, sorted by name; none when left out. */
+  readonly replays?: readonly ProjectReplay[];
 }
 
 /** Thrown when a project cannot be saved, because two entities would share a file. */
@@ -103,6 +113,9 @@ export function saveProject(
   }
   for (const image of project.images) {
     add(imageSettingsPath(image.path), toCanonicalJson(image.settings), `Image ${image.path}`);
+  }
+  for (const { name, ...replay } of project.replays ?? []) {
+    add(replayPath(name), toCanonicalJson(replay), `Replay ${name}`);
   }
   return files;
 }

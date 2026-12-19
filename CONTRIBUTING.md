@@ -28,7 +28,7 @@ environment.
 
 | Command              | What it does                                              |
 | -------------------- | --------------------------------------------------------- |
-| `pnpm verify`        | Lint, type check, tests with coverage, build, size budget |
+| `pnpm verify`        | Lint, type check, tests, replays, build, size budget      |
 | `pnpm lint`          | Biome, layer boundaries, determinism rules, skills sync   |
 | `pnpm format`        | Format and fix with Biome                                 |
 | `pnpm typecheck`     | TypeScript, every package                                 |
@@ -40,6 +40,7 @@ environment.
 | `pnpm demo:headless` | Run a sample simulation headless and print its hashes     |
 | `pnpm demo:render`   | Open the render demo: WebGPU and WebGL2 side by side      |
 | `pnpm test:e2e`      | End-to-end tests of the render demo (Playwright)          |
+| `pnpm test:replays`  | Golden replays of the demo project (`fennec test`)        |
 | `pnpm changeset`     | Record a user-facing change                               |
 | `pnpm sync:skills`   | Copy `.agents/skills/` to `.claude/skills/`               |
 

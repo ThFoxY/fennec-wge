@@ -4,6 +4,7 @@
  */
 import { MANIFEST_PATH } from "./migrations.ts";
 import { toSlug } from "./names.ts";
+import { REPLAY_NAME_PATTERN } from "./replays.ts";
 
 /** Folder of object files. */
 export const OBJECTS_FOLDER = "objects";
@@ -25,6 +26,17 @@ export const EVENTS_FILE_SUFFIX = ".events";
 
 /** The event functions every scene may call, at the project's root (docs/adr/0060). */
 export const SHARED_FUNCTIONS_PATH = "functions.events";
+
+/** Folder of replay files (docs/adr/0064). */
+export const REPLAYS_FOLDER = "replays";
+
+/** Suffix of a replay file. */
+export const REPLAY_FILE_SUFFIX = ".replay.json";
+
+/** Path of the replay with this name: `collect-gem` → `replays/collect-gem.replay.json`. */
+export function replayPath(name: string): string {
+  return `${REPLAYS_FOLDER}/${name}${REPLAY_FILE_SUFFIX}`;
+}
 
 /** Folder of assets: images, and later sounds and fonts. */
 export const ASSETS_FOLDER = "assets";
@@ -84,6 +96,7 @@ export type ProjectFileKind =
   | { readonly kind: "instances"; readonly folder: string }
   | { readonly kind: "events"; readonly folder: string }
   | { readonly kind: "functions" }
+  | { readonly kind: "replay"; readonly name: string }
   | { readonly kind: "image" }
   | { readonly kind: "image-settings"; readonly image: string }
   | { readonly kind: "unknown" }
@@ -91,8 +104,8 @@ export type ProjectFileKind =
 
 /**
  * Classifies a file by its path. `image` is an image in `assets/`, at any depth, and
- * `image-settings` its settings file. `unknown` is a file in `objects/` or `scenes/` that
- * the format does not define; `other` is any other file, such as a sound.
+ * `image-settings` its settings file. `unknown` is a file in `objects/`, `scenes/` or
+ * `replays/` that the format does not define; `other` is any other file, such as a sound.
  */
 export function classifyPath(path: string): ProjectFileKind {
   if (path === MANIFEST_PATH) return { kind: "manifest" };
@@ -106,6 +119,13 @@ export function classifyPath(path: string): ProjectFileKind {
       name.endsWith(OBJECT_FILE_SUFFIX) &&
       name.length > OBJECT_FILE_SUFFIX.length;
     return isObject ? { kind: "object" } : { kind: "unknown" };
+  }
+  if (parts[0] === REPLAYS_FOLDER) {
+    const file = parts[1] ?? "";
+    const name = file.slice(0, -REPLAY_FILE_SUFFIX.length);
+    const isReplay =
+      parts.length === 2 && file.endsWith(REPLAY_FILE_SUFFIX) && REPLAY_NAME_PATTERN.test(name);
+    return isReplay ? { kind: "replay", name } : { kind: "unknown" };
   }
   if (parts[0] === SCENES_FOLDER) {
     if (parts.length !== 3) return { kind: "unknown" };
