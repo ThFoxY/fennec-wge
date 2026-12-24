@@ -31,8 +31,8 @@ completed as it takes shape. Changes to these principles need an ADR.
 | Name            | Fennec ([ADR-0001](docs/adr/0001-name-and-icon.md))                              |
 | Tagline (draft) | The game engine for game jams. Small, fast, team-ready.                          |
 | Icon            | A fennec fox. To be designed: simple, recognizable at 16 px, works in one color. |
-| Colors          | To be defined with the editor (M8).                                              |
-| Typography      | To be defined with the editor (M8).                                              |
+| Colors          | Sand and burnt orange, light and dark, following the system. Values: `apps/editor/src/style.css`. Text has a contrast of at least 4.5:1. |
+| Typography      | The system's font: nothing to download, and native on each OS.                   |
 
 Rules for the icon and brand assets:
 

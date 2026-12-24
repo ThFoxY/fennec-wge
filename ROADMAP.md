@@ -41,8 +41,8 @@ to the three desktop OSes.
 | [M4](#m4-events-and-compiler)      | Events and compiler      | A text event sheet compiles and runs                         | Done        |
 | [M5](#m5-counter-text-variables)   | Counter, Text, variables | A score goes up on screen when a coin is collected           | Done        |
 | [M6](#m6-behaviors-and-collisions) | Behaviors and collisions | A character runs and jumps across platforms                  | Done        |
-| [M7](#m7-record-and-replay)        | Record and replay        | A replay reaches the same final state hash                   | In review   |
-| [M8](#m8-editor-shell)             | Editor shell             | The same project opens in the browser and in the desktop app | Not started |
+| [M7](#m7-record-and-replay)        | Record and replay        | A replay reaches the same final state hash                   | Done        |
+| [M8](#m8-editor-shell)             | Editor shell             | The same project opens in the browser and in the desktop app | In progress |
 | [M9](#m9-scene-editor)             | Scene editor             | Build a level visually and save it                           | Not started |
 | [M10](#m10-minimal-event-editor)   | Minimal event editor     | Make a small game without writing code                       | Not started |
 | [M11](#m11-one-click-preview)      | One-click preview        | A change shows in under one second                           | Not started |
@@ -186,7 +186,9 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
   elsewhere, native files in Tauri); asset import, with a preview of the image grid
   ([ADR-0048](docs/adr/0048-image-settings-files.md)); Tauri 2 wrapper; editor end-to-end
   tests (Playwright runs in CI from M3).
-- **ADRs:** editor state management; file access strategy per platform.
+- **ADRs:** editor state management
+  ([ADR-0066](docs/adr/0066-editor-state-is-the-project-text.md)); file access strategy per
+  platform ([ADR-0067](docs/adr/0067-project-storage-per-platform.md)).
 - **Acceptance test:** the same project opens in the browser and in the desktop app.
 - **Depends on:** M1.
 
@@ -261,3 +263,6 @@ New questions found while building go here, then become ADRs once answered.
       machine. Either the encoder gets faster (one reused buffer, fewer allocations), or a
       live recording keeps only its inputs and `fennec test --update` computes its hashes.
       Found in M7.
+- [ ] **Q15. Creating a project and its objects.** The editor opens existing projects only.
+      No milestone says where a new project, a new scene or a new object is created, which
+      M9 and M10 need to make a game from nothing. Found in M8.
