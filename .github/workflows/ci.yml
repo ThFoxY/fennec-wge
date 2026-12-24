@@ -63,12 +63,21 @@ jobs:
       - name: Runtime size budget
         run: pnpm check:size
 
-  # The render demo in a real browser (docs/adr/0046): WebGL2 always, WebGPU where the
-  # runner's Chromium offers it. Linux only: the browser is the same on every system.
+  # Linux only: the browsers are the same on every system. The render demo (docs/adr/0046)
+  # runs WebGL2 always, WebGPU where the runner's Chromium offers it; the editor runs in the
+  # three browser engines Fennec supports (docs/adr/0025).
   e2e:
-    name: e2e (chromium)
+    name: e2e (${{ matrix.app }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: demo
+            browsers: chromium
+          - app: editor
+            browsers: chromium firefox webkit
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -85,18 +94,18 @@ jobs:
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
 
-      - name: Install Chromium and its system libraries
-        run: pnpm --filter @fennec-wge/demo exec playwright install --with-deps chromium
+      - name: Install the browsers and their system libraries
+        run: pnpm --filter @fennec-wge/${{ matrix.app }} exec playwright install --with-deps ${{ matrix.browsers }}
 
       - name: End-to-end tests
-        run: pnpm test:e2e
+        run: pnpm --filter @fennec-wge/${{ matrix.app }} run test:e2e
 
       - name: Keep the traces and screenshots of a failed run
         if: failure()
         uses: actions/upload-artifact@v6
         with:
-          name: playwright-test-results
-          path: apps/demo/test-results/
+          name: playwright-test-results-${{ matrix.app }}
+          path: apps/${{ matrix.app }}/test-results/
           retention-days: 7
 
   # Single required status check for branch protection.
