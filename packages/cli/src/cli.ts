@@ -11,7 +11,10 @@ import {
   hasErrors,
   loadProject,
   type Problem,
+  type Project,
   type PropertiesCheck,
+  replayPath,
+  saveProject,
   sortProblems,
   toPrintable,
 } from "@fennec-wge/format";
@@ -24,6 +27,7 @@ import { checkObjectProperties } from "@fennec-wge/runtime";
 import { applyChanges } from "./apply-changes.ts";
 import { ProjectFolderError } from "./file-system.ts";
 import { readProjectFolder } from "./read-project-folder.ts";
+import { describeRun, runReplays } from "./run-replays.ts";
 
 /** Exit codes of the `fennec` command. */
 export const EXIT_CODES = {
@@ -99,29 +103,33 @@ Commands:
   check [folder]   Report problems in a Fennec project. Changes nothing.
   format [folder]  Rewrite the project in canonical form: fix formatting,
                    rename files after their entity, update generated Git files.
+  test [folder]    Check the project, then run its replays and compare the
+                   state hashes they reach with theirs.
 
 The folder defaults to the current folder.
 
 Options:
+  -u, --update     With test: write the hashes the replays reach now, after a
+                   change of gameplay made on purpose.
   -h, --help       Show this help.
   -v, --version    Show the Fennec version.
 
-Exit codes: 0 no errors, 1 the project has errors, 2 usage error or disk error,
-3 internal error.`;
+Exit codes: 0 no errors, 1 the project has errors or a replay differs, 2 usage
+error or disk error, 3 internal error.`;
 
 /**
- * Runs the CLI with the given arguments and returns the exit code. Never throws: a bug is
+ * Runs the CLI with the given arguments and gives the exit code. Never rejects: a bug is
  * reported on stderr with exit code 3. Every printed line except the help has its control
  * characters escaped, since paths and messages can come from file names.
  */
-export function runCli(args: readonly string[], io: CliIo): number {
+export async function runCli(args: readonly string[], io: CliIo): Promise<number> {
   const printable: CliIo = {
     stdout: (line) => io.stdout(toPrintable(line)),
     stderr: (line) => io.stderr(toPrintable(line)),
     cwd: io.cwd,
   };
   try {
-    return runCommand(args, io, printable);
+    return await runCommand(args, io, printable);
   } catch (error) {
     const reason = error instanceof Error ? (error.stack ?? error.message) : String(error);
     io.stderr(`fennec: internal error. Please report it at ${ISSUES_URL}`);
@@ -130,7 +138,7 @@ export function runCli(args: readonly string[], io: CliIo): number {
   }
 }
 
-function runCommand(args: readonly string[], raw: CliIo, io: CliIo): number {
+async function runCommand(args: readonly string[], raw: CliIo, io: CliIo): Promise<number> {
   let parsed: ReturnType<typeof parseCommandLine>;
   try {
     parsed = parseCommandLine(args);
@@ -149,9 +157,12 @@ function runCommand(args: readonly string[], raw: CliIo, io: CliIo): number {
   }
   const [command, folderArgument, ...extra] = positionals;
   if (command === undefined) return usageError(io, "Missing command.");
-  if (command !== "check" && command !== "format")
+  if (command !== "check" && command !== "format" && command !== "test")
     return usageError(io, `Unknown command "${command}".`);
   if (extra.length > 0) return usageError(io, `Too many arguments: ${extra.join(" ")}.`);
+  if (values.update === true && command !== "test") {
+    return usageError(io, "--update works only with fennec test.");
+  }
 
   const folder = resolve(io.cwd, folderArgument ?? ".");
   // Messages name the folder as typed, so logs never show an absolute path it did not have.
@@ -159,6 +170,8 @@ function runCommand(args: readonly string[], raw: CliIo, io: CliIo): number {
   try {
     // formatProblem already escapes its lines: print them as they are.
     const printProblem = (problem: Problem) => raw.stdout(formatProblem(problem));
+    if (command === "test")
+      return await test(folder, name, io, printProblem, values.update === true);
     return command === "check"
       ? check(folder, name, io, printProblem)
       : format(folder, name, io, printProblem);
@@ -176,6 +189,7 @@ function parseCommandLine(args: readonly string[]) {
     strict: true,
     options: {
       help: { type: "boolean", short: "h" },
+      update: { type: "boolean", short: "u" },
       version: { type: "boolean", short: "v" },
     },
   });
@@ -202,6 +216,62 @@ function check(
   return problems.some((problem) => problem.severity === "error")
     ? EXIT_CODES.problems
     : EXIT_CODES.ok;
+}
+
+async function test(
+  folder: string,
+  name: string,
+  io: CliIo,
+  printProblem: (problem: Problem) => void,
+  update: boolean,
+): Promise<number> {
+  const read = readProjectFolder(folder, { name });
+  const { imageHeaders } = read;
+  const loaded = loadProject(read.files, { checkProperties, checkEvents, imageHeaders });
+  const problems = sortProblems([...read.problems, ...loaded.problems]);
+  for (const problem of problems) printProblem(problem);
+  if (loaded.project === undefined || hasErrors(problems)) {
+    io.stdout("No replay was run: fix the errors above first, then run fennec test again.");
+    return EXIT_CODES.problems;
+  }
+  const runs = await runReplays(loaded.project);
+  if (runs.length === 0) {
+    io.stdout("No replays to run: record one and put it in replays/.");
+    return EXIT_CODES.ok;
+  }
+  for (const run of runs) io.stdout(describeRun(run));
+  if (update) return updateReplays(folder, read.files, loaded.project, runs, io);
+  const passed = runs.filter((run) => run.outcome.status === "passed").length;
+  io.stdout(`${plural(runs.length, "replay")}: ${passed} passed, ${runs.length - passed} not.`);
+  return passed === runs.length ? EXIT_CODES.ok : EXIT_CODES.problems;
+}
+
+/** Writes the hashes each replay reached, except those whose game stopped. */
+function updateReplays(
+  folder: string,
+  files: ReadonlyMap<string, string>,
+  project: Project,
+  runs: Awaited<ReturnType<typeof runReplays>>,
+  io: CliIo,
+): number {
+  const replays = (project.replays ?? []).map(
+    (replay) => runs.find((run) => run.updated?.name === replay.name)?.updated ?? replay,
+  );
+  const saved = saveProject({ ...project, replays }, files);
+  const write = new Map<string, string>();
+  for (const replay of replays) {
+    const path = replayPath(replay.name);
+    const text = saved.get(path);
+    if (text !== undefined && text !== files.get(path)) write.set(path, text);
+  }
+  const applied = applyChanges(folder, { write, remove: [] });
+  for (const warning of applied.warnings) io.stderr(`fennec: warning: ${warning}`);
+  for (const path of write.keys()) io.stdout(`updated  ${path}`);
+  const stopped = runs.filter((run) => run.updated === undefined).length;
+  io.stdout(
+    `${plural(write.size, "replay")} updated${stopped > 0 ? `; ${plural(stopped, "game")} stopped with an error` : ""}.`,
+  );
+  return stopped > 0 ? EXIT_CODES.problems : EXIT_CODES.ok;
 }
 
 function format(

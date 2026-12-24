@@ -1,7 +1,9 @@
 /**
  * One view of the render demo: the demo project, drawn with the graphics API that the
  * frame's `backend` query parameter names (`webgpu` or `webgl2`). The page's `scene`
- * parameter picks the scene: `cliffs`, or the desert by default.
+ * parameter picks the scene: `cliffs`, or the desert by default. With `replay=<name>`, the
+ * view plays that replay of the project instead of the keyboard; with `record`, it records
+ * the session for the page's download button (docs/adr/0065).
  *
  * Each view runs in its own frame because PixiJS keeps some state per module (its default
  * batch shader), sized for the first renderer made: a WebGL2 and a WebGPU renderer cannot
@@ -9,15 +11,23 @@
  * view listens to the keyboard of the page around it, so one keyboard drives both games.
  * Its state is written on its `[data-view]` element in that page, for the end-to-end test.
  */
-import { formatProblem, hasErrors, loadProject } from "@fennec-wge/format";
+import {
+  formatProblem,
+  hasErrors,
+  loadProject,
+  type Project,
+  toCanonicalJson,
+} from "@fennec-wge/format";
 import { CORE_BEHAVIOR_TYPES, CORE_OBJECT_TYPES, PlatformState } from "@fennec-wge/plugins-core";
 import { type BackendName, Renderer } from "@fennec-wge/renderer";
 import { BackendUnavailableError, createPixiBackend } from "@fennec-wge/renderer/pixi";
 import {
   checkObjectProperties,
-  type GameData,
+  type EventSystemFactory,
   gameVariablesEntity,
+  type InputEvent,
   Position,
+  ReplayRecorder,
   SceneInstance,
   Sprite,
   sceneEntity,
@@ -59,7 +69,7 @@ async function imageHeaders(): Promise<Map<string, Uint8Array>> {
   return new Map(await Promise.all(entries));
 }
 
-async function loadDemo(): Promise<GameData> {
+async function loadDemo(): Promise<Project> {
   const { project, problems } = loadProject(projectFiles(), {
     checkProperties: (object, images) =>
       checkObjectProperties(CORE_OBJECT_TYPES, object, images, CORE_BEHAVIOR_TYPES),
@@ -110,13 +120,23 @@ async function runView(
     imageUrl: (path) => imageUrls[`${PROJECT_PREFIX}${path}`] ?? path,
   });
 
-  const cliffs = sceneAsked() === "cliffs";
-  const sceneId = data.scenes.find(
-    (scene) => scene.definition.name === (cliffs ? "Cliffs" : "Desert"),
-  )?.definition.id;
-  const game = createDemoGame(data, cliffs ? createCliffsEvents : createDesertEvents, {
-    ...(sceneId === undefined ? {} : { sceneId }),
-  });
+  const asked = pageParameters();
+  const replayName = asked.get("replay");
+  const replay = data.replays?.find((candidate) => candidate.name === replayName);
+  if (replayName !== null && replay === undefined) {
+    throw new Error(`The demo project has no replay named ${replayName} in replays/`);
+  }
+  const scene = data.scenes.find((candidate) =>
+    replay === undefined
+      ? candidate.definition.name === (asked.get("scene") === "cliffs" ? "Cliffs" : "Desert")
+      : candidate.definition.id === replay.sceneId,
+  );
+  if (scene === undefined) throw new Error("The demo project has no such scene");
+  const cliffs = scene.definition.name === "Cliffs";
+  const sceneId = scene.definition.id;
+  const seed = replay?.seed ?? 1;
+  const events: EventSystemFactory = cliffs ? createCliffsEvents : createDesertEvents;
+  const game = createDemoGame(data, events, { sceneId, seed });
   const renderer = new Renderer({ game, data, backend });
   const fennecId = data.objects.find(
     (object) => object.name === (cliffs ? "Climber" : "Fennec"),
@@ -124,26 +144,47 @@ async function runView(
   const fennec = game.world
     .query(SceneInstance)
     .find((entity) => game.world.get(entity, SceneInstance)?.objectId === fennecId);
-  const scene = sceneEntity(game.world);
+  const sceneHolder = sceneEntity(game.world);
   const resize = (): void => {
     renderer.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio);
   };
   window.addEventListener("resize", resize);
   resize();
   view.dataset["backend"] = renderer.backendName;
-  show("running", `Running with ${renderer.backendName === "webgpu" ? "WebGPU" : "WebGL2"}.`);
+  const api = renderer.backendName === "webgpu" ? "WebGPU" : "WebGL2";
+  show("running", `Running with ${api}.`);
+
+  // A replay's events play instead of the keyboard; its last tick checks the state hash.
+  const recorder = asked.has("record") ? new ReplayRecorder(game, { seed, sceneId }) : undefined;
+  const onStep = (stepEvents: readonly InputEvent[]): void => {
+    recorder?.record(stepEvents);
+    if (replay === undefined || game.tick !== replay.ticks) return;
+    const same = game.hash() === replay.hash;
+    view.dataset["replay"] = same ? "match" : "differ";
+    show(
+      "running",
+      `Replay ${replay.name} ended with ${same ? "the same" : "another"} state hash, with ${api}.`,
+    );
+  };
+  if (replay !== undefined) show("running", `Playing replay ${replay.name} with ${api}.`);
+  if (recorder !== undefined)
+    show("running", `Recording with ${api}: play, then stop and download.`);
 
   let frames = 0;
-  startBrowserHost({
+  const host = startBrowserHost({
     game,
     // The page's keyboard, so that both views walk together. Same origin, so allowed.
     window: window.parent,
+    onStep,
+    ...(replay === undefined
+      ? {}
+      : { inputs: new Map(replay.inputs.map((input) => [input.tick, input.events])) }),
     onTick: () => renderer.capture(),
     onFrame: (alpha) => {
       renderer.draw(alpha);
       frames++;
       view.dataset["frames"] = String(frames);
-      if (scene !== undefined) {
+      if (sceneHolder !== undefined) {
         const holder = gameVariablesEntity(game.world);
         view.dataset["score"] = String(holder && game.world.get(holder, Variables)?.["score"]);
       }
@@ -155,11 +196,32 @@ async function runView(
       if (platform !== undefined) view.dataset["onFloor"] = String(platform.onFloor);
     },
   });
+
+  // Every running view stops; the first one to hear the click saves the file.
+  const button = window.parent.document.querySelector<HTMLButtonElement>("#download");
+  button?.addEventListener("click", () => {
+    if (recorder === undefined || game.tick === 0) return;
+    host.stop();
+    show("stopped", `Recording stopped after ${game.tick} ticks.`);
+    if (button.dataset["saved"] !== undefined) return;
+    button.dataset["saved"] = preference;
+    const text = toCanonicalJson(recorder.finish());
+    const link = window.parent.document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    link.download = `${replayFileName(scene.definition.name)}.replay.json`;
+    link.click();
+  });
 }
 
-/** The scene the page asks for, as in `index.html?scene=cliffs`. */
-function sceneAsked(): string | null {
-  return new URLSearchParams(window.parent.location.search).get("scene");
+/** A replay name made from a scene name: lower-case words joined by hyphens. */
+function replayFileName(sceneName: string): string {
+  const words = sceneName.toLowerCase().match(/[a-z0-9]+/g);
+  return words === null ? "replay" : words.join("-");
+}
+
+/** The query parameters of the page around the views, such as `scene=cliffs`. */
+function pageParameters(): URLSearchParams {
+  return new URLSearchParams(window.parent.location.search);
 }
 
 /**
@@ -167,7 +229,7 @@ function sceneAsked(): string | null {
  * uses it: its software WebGPU is too slow to test, and its errors would reach the page.
  */
 function viewsAsked(): string[] | undefined {
-  const views = new URLSearchParams(window.parent.location.search).get("views");
+  const views = pageParameters().get("views");
   return views === null ? undefined : views.split(",");
 }
 

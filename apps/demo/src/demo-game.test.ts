@@ -1,7 +1,7 @@
 import { stripTypeScriptTypes } from "node:module";
 import { fileURLToPath } from "node:url";
 import { createEventsCheck } from "@fennec-wge/compiler";
-import { hasErrors, loadProject } from "@fennec-wge/format";
+import { hasErrors, loadProject, type Project } from "@fennec-wge/format";
 import {
   Animation,
   CORE_BEHAVIOR_TYPES,
@@ -15,11 +15,11 @@ import {
   type Entity,
   type EventSystemFactory,
   type Game,
-  type GameData,
   gameVariablesEntity,
   type InputEvent,
   Label,
   Position,
+  runReplay,
   SceneInstance,
   Sprite,
   sceneEntity,
@@ -49,7 +49,7 @@ const OPTIONS = {
   imageHeaders: readImageHeaders(PROJECT),
 };
 
-const DATA = ((): GameData => {
+const DATA = ((): Project => {
   const { project, problems } = loadProject(readProjectFiles(PROJECT), OPTIONS);
   if (project === undefined || hasErrors(problems)) throw new Error("The demo project must load");
   return project;
@@ -236,5 +236,27 @@ describe("the cliffs scene", () => {
     // The first steps' top is at y 210.
     expect(positionOf(game, climber)).toEqual({ x: 260, y: 194 });
     expect(game.world.get(climber, PlatformState)?.onFloor).toBe(true);
+  });
+});
+
+describe("the golden replays", () => {
+  const replay = (name: string) => {
+    const found = DATA.replays?.find((candidate) => candidate.name === name);
+    if (found === undefined) throw new Error(`The demo needs the replay ${name}`);
+    return found;
+  };
+
+  it("collect the gem, and reach their recorded hashes", () => {
+    const game = createDemoGame(DATA, EVENTS, { sceneId: replay("collect-gem").sceneId });
+    expect(runReplay(game, replay("collect-gem")).divergedAt).toBeUndefined();
+    expect(game.world.get(gameVariablesEntity(game.world) as Entity, Variables)).toEqual({
+      score: 10,
+    });
+  });
+
+  it("jump the wall in the cliffs", () => {
+    const game = createDemoGame(DATA, CLIFFS_EVENTS, { sceneId: CLIFFS_ID });
+    expect(runReplay(game, replay("jump-wall")).divergedAt).toBeUndefined();
+    expect(positionOf(game, fennecOf(game, "Climber")).x).toBeGreaterThan(176);
   });
 });

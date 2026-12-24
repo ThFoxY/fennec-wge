@@ -28,6 +28,12 @@ The first time, install Chromium for Playwright:
 Walk with the arrow keys, or W, A, S and D by position (Z, Q, S and D on AZERTY); in the
 cliffs, jump with Space, Up or W. Both views move together.
 
+`index.html?replay=collect-gem` plays a replay of `project/replays/` instead of the
+keyboard, and says whether the game reached the same state hash. **Record from the start**
+reloads the scene and records it; **Stop and download** saves the session as a
+`.replay.json` file, for a project's `replays/` folder. `pnpm test:replays` checks the
+demo's replays headless.
+
 `index.html?views=webgl2` starts only the views listed. In CI, the end-to-end tests use it:
 the runners' software WebGPU is too slow and unreliable, so the WebGPU tests skip there.
 
@@ -39,6 +45,7 @@ the runners' software WebGPU is too slow and unreliable, so the WebGPU tests ski
 | `index.html`                          | The page: two views, each a frame showing `view.html`                 |
 | `view.html`, `src/view.ts`            | One view: loads the project, starts the game and draws it             |
 | `project/scenes/*/*.events`           | Each scene's logic: animation and camera, as events                   |
+| `project/replays/`                    | Golden replays: the gem collected, the wall jumped                    |
 | `src/demo-game.ts`                    | Starts a scene with its compiled event sheet; tested with Vitest      |
 | `event-sheets-plugin.ts`              | Vite plugin: `.events` files import as compiled modules               |
 | `server-address.ts`                   | The server's host and port, for the Vite and Playwright configs       |

@@ -24,6 +24,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "pnpm --filter @fennec-wge/demo run test:e2e",
+    "test:replays": "pnpm fennec test apps/demo/project",
     "build": "pnpm -r run build",
     "fennec": "node --conditions=@fennec-wge/source packages/cli/src/bin.ts",
     "demo:headless": "node --conditions=@fennec-wge/source packages/test-utils/src/headless-demo-bin.ts",
@@ -36,7 +37,7 @@
     "docs:dev": "pnpm --filter @fennec-wge/docs run dev",
     "docs:build": "pnpm --filter @fennec-wge/docs run build",
     "changeset": "changeset",
-    "verify": "pnpm run lint && pnpm run typecheck && pnpm run test:coverage && pnpm run build && pnpm run check:size"
+    "verify": "pnpm run lint && pnpm run typecheck && pnpm run test:coverage && pnpm run test:replays && pnpm run build && pnpm run check:size"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

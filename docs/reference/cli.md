@@ -1,11 +1,13 @@
 # Command line
 
-The `fennec` command checks and formats a game project. Inside the Fennec repository, run it
-with `pnpm fennec <command>`.
+The `fennec` command checks, formats and tests a game project. Inside the Fennec repository,
+run it with `pnpm fennec <command>`.
 
 ```
 fennec check [folder]    report problems; changes nothing
 fennec format [folder]   rewrite the project in canonical form
+fennec test [folder]     run the project's replays and check their state hashes
+fennec test --update     write the hashes the replays reach now
 fennec --help            show help
 fennec --version         show the version
 ```
@@ -74,12 +76,36 @@ and the previous files stay in `.fennec/format-XXXX/old/`, under their project p
 only deleting `.fennec/format-XXXX/` fails at the end, every change was made: it prints a
 warning and exits with code 0.
 
+## `fennec test`
+
+Checks the project like `fennec check`, then runs each replay of
+[`replays/`](project-format.md#replays-name-replay-json) without a screen, with the built-in
+objects and behaviors, and compares the state hashes it reaches with the replay's
+([ADR-0065](../adr/0065-golden-replay-workflow.md)). It prints one line per replay:
+
+```
+ok       replays/collect-gem.replay.json
+FAIL     replays/jump-wall.replay.json: the state differs after 120 ticks (2 s)
+2 replays: 1 passed, 1 not.
+```
+
+A replay fails when its game no longer reaches its hashes: the line names the first
+checkpoint that differs, a second of play, or says that only the last tick differs. A
+replay without hashes yet (`"hash": null`) and a game that stops with an error fail too.
+A project with errors runs no replay; a project without replays passes.
+
+When a change of gameplay is on purpose, run `fennec test --update` (or `-u`): it writes the
+hashes each replay reaches now, and changes nothing else. Say why in the pull request.
+
+To record a replay, play the [render demo](renderer.md#the-render-demo) with its record
+button, then put the downloaded file in `replays/`. The editor will record them later.
+
 ## Exit codes
 
 | Code | Meaning                                                                    |
 | ---- | -------------------------------------------------------------------------- |
 | 0    | No errors (warnings may have been printed)                                 |
-| 1    | The project has at least one error                                         |
+| 1    | The project has at least one error, or a replay failed                     |
 | 2    | Usage error, or the folder cannot be read or written, or is not a project  |
 | 3    | Internal error: a bug in Fennec. Please report it with the printed details |
 

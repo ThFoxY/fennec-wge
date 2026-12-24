@@ -32,9 +32,12 @@ import {
   eventsPathIn,
   INSTANCES_FILE,
   imageSettingsPath,
+  REPLAY_FILE_SUFFIX,
+  REPLAYS_FOLDER,
   SCENE_FILE,
   SHARED_FUNCTIONS_PATH,
 } from "./project-paths.ts";
+import { type ReplayDefinition, ReplayDefinitionSchema } from "./replays.ts";
 import {
   type Project,
   type ProjectFiles,
@@ -241,6 +244,14 @@ function measureImages(
   return { ...project, images };
 }
 
+/** A `.replay.json` file directly in `replays/` whose name the format does not accept. */
+function isMisnamedReplay(path: string): boolean {
+  const [folder, file, ...rest] = path.split("/");
+  return (
+    folder === REPLAYS_FOLDER && rest.length === 0 && (file ?? "").endsWith(REPLAY_FILE_SUFFIX)
+  );
+}
+
 function parseFiles(files: ProjectFiles): ParsedFiles {
   const result: ParsedFiles = {
     documents: new Map(),
@@ -252,6 +263,17 @@ function parseFiles(files: ProjectFiles): ParsedFiles {
   for (const [path, text] of files) {
     const { kind } = classifyPath(path);
     if (kind === "other" || kind === "generated") continue;
+    if (kind === "unknown" && isMisnamedReplay(path)) {
+      // An error, not a warning: fennec test would skip this replay without a word.
+      result.problems.add(
+        createProblem(
+          "invalid-value",
+          { file: path },
+          "A replay's name is lower-case letters and digits joined by hyphens, such as jump-wall.replay.json: rename this file so fennec test runs it",
+        ),
+      );
+      continue;
+    }
     if (kind === "unknown") {
       result.problems.add(
         createProblem(
@@ -341,6 +363,7 @@ function validateDocuments(
 
   const manifest = validate(ProjectManifestSchema, MANIFEST_PATH);
   const objects = [];
+  const replays: (Located<ReplayDefinition> & { readonly name: string })[] = [];
   const folders = new Set<string>();
   const eventSheets = new Map<string, string>();
   for (const path of [...documents.keys()].sort()) {
@@ -348,6 +371,9 @@ function validateDocuments(
     if (kind.kind === "object") {
       const object = validate(ObjectDefinitionSchema, path);
       if (object !== undefined) objects.push(object);
+    } else if (kind.kind === "replay") {
+      const replay = validate(ReplayDefinitionSchema, path);
+      if (replay !== undefined) replays.push({ ...replay, name: kind.name });
     } else if (kind.kind === "scene" || kind.kind === "instances" || kind.kind === "events") {
       folders.add(kind.folder);
     }
@@ -393,7 +419,7 @@ function validateDocuments(
   const images = validateImages(documents, parsed, validate, problems, unsettledImages);
   return manifest === undefined
     ? undefined
-    : { manifest, objects, scenes, images, unsettledImages };
+    : { manifest, objects, scenes, images, replays, unsettledImages };
 }
 
 /**
@@ -494,6 +520,7 @@ function toProject(located: LocatedProject, documents: ReadonlyMap<string, JsonV
     }),
     ...(typeof functions === "string" ? { functions } : {}),
     images: located.images,
+    replays: located.replays.map((replay) => ({ name: replay.name, ...replay.value })),
   };
 }
 

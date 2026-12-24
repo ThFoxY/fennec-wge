@@ -25,7 +25,7 @@ Run from the repository root. Node.js ≥ 24 and pnpm are required.
 
 ```sh
 pnpm install            # install, and set up Git hooks
-pnpm verify             # full local check: lint, typecheck, test:coverage, build, check:size
+pnpm verify             # full local check: lint, typecheck, test:coverage, test:replays, build, check:size
 pnpm lint               # biome ci + check:layers + check:determinism + check:skills
 pnpm format             # biome check --write
 pnpm typecheck          # tsc, root scripts and every package
@@ -33,7 +33,8 @@ pnpm test               # vitest run (all packages and scripts)
 pnpm test packages/format       # run one package's tests
 pnpm build              # build every package in dependency order
 pnpm docs:dev           # docs site at localhost
-pnpm fennec check <dir> # run the fennec CLI from source (check, format)
+pnpm fennec check <dir> # run the fennec CLI from source (check, format, test)
+pnpm test:replays       # golden replays of the demo project (fennec test)
 pnpm demo:headless      # run a sample simulation twice: same seed, same state hash
 pnpm demo:render        # open the render demo: one game, WebGPU and WebGL2 side by side
 pnpm test:e2e           # end-to-end tests of the render demo (Playwright, Chromium)
@@ -51,7 +52,7 @@ packages/compiler      event text → syntax tree → TypeScript module      (Pr
 packages/runtime       tick loop, ECS, input, replay, headless           (Runtime layer)
 packages/renderer      renderer interface + PixiJS v8 backend            (Runtime layer)
 packages/plugins-core  built-in objects and behaviors                    (Runtime layer)
-packages/cli           fennec check, format (later build, test)          (Authoring layer)
+packages/cli           fennec check, format, test (later build)          (Authoring layer)
 packages/test-utils    shared fixtures and replay helpers                (dev-only)
 apps/editor, apps/desktop, apps/player   placeholders until M8 / M12
 apps/docs              VitePress config; site content is in docs/

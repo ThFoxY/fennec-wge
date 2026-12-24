@@ -6,6 +6,7 @@ import type { SourcePositions } from "./json-parser.ts";
 import { toSlug } from "./names.ts";
 import { createProblem, type Problem, type ProblemCode, type ProblemList } from "./problems.ts";
 import { objectPath, scenePaths } from "./project-paths.ts";
+import type { ReplayDefinition } from "./replays.ts";
 import type { ProjectImage } from "./save-project.ts";
 import type {
   ImageSettings,
@@ -37,6 +38,8 @@ export interface LocatedProject {
   readonly objects: readonly Located<ObjectDefinition>[];
   readonly scenes: readonly LocatedScene[];
   readonly images: readonly ProjectImage[];
+  /** Validated replays, with the name their file gives. */
+  readonly replays: readonly (Located<ReplayDefinition> & { readonly name: string })[];
   /** Images with no settings file yet: they have the default settings until formatted. */
   readonly unsettledImages: ReadonlySet<string>;
 }
@@ -173,6 +176,18 @@ function checkReferences(project: LocatedProject, problems: ProblemList): void {
         `The start scene "${startSceneId}" does not exist`,
       ),
     );
+  }
+  for (const replay of project.replays) {
+    if (!sceneIds.has(replay.value.sceneId)) {
+      problems.add(
+        problemAt(
+          "broken-reference",
+          replay,
+          "/sceneId",
+          `The scene "${replay.value.sceneId}" this replay starts in does not exist`,
+        ),
+      );
+    }
   }
   const objectIds = new Set(project.objects.map((object) => object.value.id));
   for (const scene of project.scenes) {

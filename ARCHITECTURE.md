@@ -57,7 +57,7 @@ package is declared in `scripts/check-layers.ts`.
 | `@fennec-wge/runtime`      | Fixed-timestep loop, seeded random, ECS-style data, input, record and replay, headless mode | M2        |
 | `@fennec-wge/renderer`     | Fennec renderer interface; PixiJS v8 backend (WebGPU, WebGL2 fallback)                      | M3        |
 | `@fennec-wge/plugins-core` | Built-in objects and behaviors, on the public plugin API                                    | M3        |
-| `@fennec-wge/cli`          | `fennec check`, `fennec format`; later `fennec build`, `fennec test`                        | M1        |
+| `@fennec-wge/cli`          | `fennec check`, `fennec format`, `fennec test` (M7); later `fennec build`                   | M1        |
 | `@fennec-wge/test-utils`   | Shared fixtures and replay helpers                                                          | M1        |
 | `apps/editor`              | SolidJS editor: scene editor, event editor, preview                                         | M8        |
 | `apps/desktop`             | Tauri 2 shell around the editor                                                             | M8        |

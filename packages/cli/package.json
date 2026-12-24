@@ -2,7 +2,7 @@
   "name": "@fennec-wge/cli",
   "version": "0.0.0",
   "private": true,
-  "description": "Fennec command-line interface: fennec check and fennec format.",
+  "description": "Fennec command-line interface: fennec check, fennec format and fennec test.",
   "license": "MIT",
   "repository": {
     "type": "git",

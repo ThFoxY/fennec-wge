@@ -52,7 +52,10 @@ jobs:
       - name: Unit and integration tests, with coverage threshold
         run: pnpm test:coverage
 
-      # Golden replay tests are added in M7. End-to-end tests run in the e2e job.
+      - name: Golden replays
+        run: pnpm test:replays
+
+      # End-to-end tests run in the e2e job.
 
       - name: Build all packages and the docs site
         run: pnpm build

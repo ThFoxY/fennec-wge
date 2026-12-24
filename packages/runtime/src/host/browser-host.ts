@@ -65,6 +65,13 @@ export interface BrowserHostOptions {
    * 0 to 1, so the renderer can draw between the last two states.
    */
   readonly onFrame?: (alpha: number) => void;
+  /** Called after each tick with the input events it received, to record a replay. */
+  readonly onStep?: (events: readonly InputEvent[]) => void;
+  /**
+   * Input events by tick number, as a replay gives them: played instead of the keyboard's,
+   * which is then ignored (docs/adr/0065).
+   */
+  readonly inputs?: ReadonlyMap<number, readonly InputEvent[]>;
 }
 
 /** A game running in a browser. */
@@ -85,7 +92,7 @@ export interface BrowserHost {
  * field, a button, a link or any other element but the page itself and canvases.
  */
 export function startBrowserHost(options: BrowserHostOptions): BrowserHost {
-  const { game, onFrame, onTick } = options;
+  const { game, onFrame, onTick, onStep, inputs } = options;
   const view = options.window ?? browserWindow();
   const timestep = new FixedTimestep();
   const held = new Map<string, string>();
@@ -145,9 +152,10 @@ export function startBrowserHost(options: BrowserHostOptions): BrowserHost {
       const ticks = timestep.advance(elapsed);
       try {
         for (let tick = 0; tick < ticks && !stopped; tick++) {
-          const events = queue;
+          const events = inputs === undefined ? queue : (inputs.get(game.tick) ?? []);
           queue = [];
           game.step(events);
+          onStep?.(events);
           // Earlier ticks of a catch-up frame are never drawn: capturing them is wasted.
           if (tick >= ticks - 2) onTick?.();
         }
