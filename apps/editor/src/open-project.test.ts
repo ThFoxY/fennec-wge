@@ -1,0 +1,195 @@
+import { DEFAULT_IMAGE_SETTINGS } from "@fennec-wge/format";
+import { describe, expect, it } from "vitest";
+import {
+  canSave,
+  hasUnsavedChanges,
+  isBlocked,
+  openProject,
+  saveProject,
+  setImage,
+} from "./open-project.ts";
+import { sampleFiles } from "./project-files.fixture.ts";
+import type { ProjectStorage, StorageChanges } from "./project-storage.ts";
+import { readProject } from "./read-project.ts";
+
+const HERO = "assets/hero.png";
+
+/** A storage in memory, which remembers what each save changed. */
+function memoryStorage(files: Map<string, Uint8Array<ArrayBuffer> | string> = sampleFiles()) {
+  const blobs = new Map<string, Blob>([...files].map(([path, data]) => [path, new Blob([data])]));
+  const saves: StorageChanges[] = [];
+  const storage: ProjectStorage = {
+    name: "sample",
+    saveLabel: "Save",
+    list: async () => new Map(blobs),
+    apply: async (changes) => {
+      saves.push(changes);
+      for (const [path, blob] of changes.write) blobs.set(path, blob);
+      for (const path of changes.remove) {
+        if (!blobs.delete(path)) throw new Error(`${path} is not there`);
+      }
+    },
+  };
+  return { storage, blobs, saves };
+}
+
+function samplePng(): Blob {
+  const bytes = sampleFiles().get("assets/sprites/fennec.png");
+  if (bytes === undefined) throw new Error("The sample project has no fennec.png");
+  return new Blob([bytes]);
+}
+
+async function bytesOf(files: ReadonlyMap<string, Blob>): Promise<Map<string, string>> {
+  const entries = [...files].map(
+    async ([path, blob]) =>
+      [path, Buffer.from(await blob.arrayBuffer()).toString("base64")] as const,
+  );
+  return new Map((await Promise.all(entries)).sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
+async function canonicalProject() {
+  const memory = memoryStorage();
+  return { ...memory, open: await openProject(memory.storage) };
+}
+
+describe("openProject and saveProject", () => {
+  it("keeps every byte of a project, and writes only the missing Git files", async () => {
+    const files = sampleFiles();
+    files.delete(".gitattributes");
+    files.delete(".gitignore");
+    const { storage, blobs, saves } = memoryStorage(files);
+    const before = await bytesOf(blobs);
+    const saved = await saveProject(await openProject(storage));
+    expect([...(saves[0]?.write.keys() ?? [])].sort()).toEqual([".gitattributes", ".gitignore"]);
+    expect(saves[0]?.remove).toEqual([]);
+    const after = await bytesOf(blobs);
+    after.delete(".gitattributes");
+    after.delete(".gitignore");
+    expect(after).toEqual(before);
+    expect(saved.problems).toEqual([]);
+    expect(canSave(saved)).toBe(false);
+  });
+
+  it("writes nothing when nothing changed", async () => {
+    const { open, saves } = await canonicalProject();
+    await saveProject(open);
+    expect(saves).toEqual([]);
+  });
+
+  it("writes only the image imported and its settings", async () => {
+    const { open, saves } = await canonicalProject();
+    const edited = await setImage(open, HERO, samplePng(), DEFAULT_IMAGE_SETTINGS);
+    expect(hasUnsavedChanges(open)).toBe(false);
+    expect(hasUnsavedChanges(edited)).toBe(true);
+    expect(edited.project?.images.map((image) => image.path)).toContain(HERO);
+    const saved = await saveProject(edited);
+    expect([...(saves[0]?.write.keys() ?? [])]).toEqual([HERO, `${HERO}.json`]);
+    expect(hasUnsavedChanges(saved)).toBe(false);
+  });
+
+  it("removes a file that saving renames", async () => {
+    const files = sampleFiles();
+    files.set("objects/old-name.object.json", files.get("objects/coin.object.json") as never);
+    files.delete("objects/coin.object.json");
+    const { storage, saves } = memoryStorage(files);
+    await saveProject(await openProject(storage));
+    expect(saves[0]?.write.has("objects/coin.object.json")).toBe(true);
+    expect(saves[0]?.remove).toEqual(["objects/old-name.object.json"]);
+  });
+
+  it("does not save over a rename by case, which Windows would lose", async () => {
+    const files = sampleFiles();
+    files.set("objects/Coin.object.json", files.get("objects/coin.object.json") as never);
+    files.delete("objects/coin.object.json");
+    const { storage, saves } = memoryStorage(files);
+    const open = await openProject(storage);
+    await expect(saveProject(open)).rejects.toThrow(/objects\/Coin\.object\.json must be renamed/);
+    expect(saves).toEqual([]);
+  });
+
+  it("does not overwrite a file changed outside the editor", async () => {
+    const { open, blobs, saves } = await canonicalProject();
+    const path = "assets/sprites/gem-0.png";
+    const image = open.current.images.get(path) as Blob;
+    const edited = await setImage(open, path, image, { filtering: "pixel", grid: null });
+    blobs.set(`${path}.json`, new Blob(["{}"]));
+    await expect(saveProject(edited)).rejects.toThrow(/gem-0\.png\.json was changed outside/);
+    expect(saves).toEqual([]);
+  });
+
+  it("does not overwrite an image added outside the editor at the same path", async () => {
+    const { open, blobs } = await canonicalProject();
+    const edited = await setImage(open, HERO, samplePng(), DEFAULT_IMAGE_SETTINGS);
+    blobs.set(HERO, new Blob(["another image"]));
+    await expect(saveProject(edited)).rejects.toThrow(/hero\.png was changed outside/);
+  });
+
+  it("can try a save again after it failed halfway", async () => {
+    const files = sampleFiles();
+    files.set("objects/old-name.object.json", files.get("objects/coin.object.json") as never);
+    files.delete("objects/coin.object.json");
+    const { storage, blobs } = memoryStorage(files);
+    const open = await openProject(storage);
+    const failing: ProjectStorage = {
+      ...storage,
+      apply: async (changes) => {
+        await storage.apply(changes);
+        throw new Error("the disk went away");
+      },
+    };
+    await expect(saveProject({ ...open, storage: failing })).rejects.toThrow("the disk went away");
+    const saved = await saveProject(open);
+    expect(saved.problems).toEqual([]);
+    expect(blobs.has("objects/old-name.object.json")).toBe(false);
+  });
+
+  it("shows a broken project with its problems, and does not save it", async () => {
+    const files = new Map<string, Uint8Array<ArrayBuffer> | string>(sampleFiles());
+    files.set("objects/coin.object.json", "{");
+    const { storage, saves } = memoryStorage(files);
+    const open = await openProject(storage);
+    expect(open.project).toBeUndefined();
+    expect(open.problems[0]).toMatchObject({ file: "objects/coin.object.json", severity: "error" });
+    expect(isBlocked(open)).toBe(true);
+    expect(canSave(open)).toBe(false);
+    await expect(saveProject(open)).rejects.toThrow(/Fix the errors/);
+    expect(saves).toEqual([]);
+  });
+
+  it("does not save a file whose text it could not decode", async () => {
+    const files = sampleFiles();
+    const events = files.get("scenes/level-1/level-1.events") as Uint8Array;
+    files.set("scenes/level-1/level-1.events", new Uint8Array([...events, 0x23, 0xff, 0x0a]));
+    const open = await openProject(memoryStorage(files).storage);
+    expect(open.problems.map((problem) => problem.code)).toContain("unreadable-file");
+    expect(canSave(open)).toBe(false);
+    await expect(saveProject(open)).rejects.toThrow(/Fix the errors/);
+  });
+});
+
+describe("readProject", () => {
+  it("refuses a storage without fennec.json", async () => {
+    const { storage } = memoryStorage(new Map([["notes.txt", "hello"]]));
+    await expect(readProject(storage)).rejects.toThrow("sample has no fennec.json");
+  });
+
+  it("reports misplaced files and ignores the rest of the folder", async () => {
+    const files = new Map<string, Uint8Array<ArrayBuffer> | string>(sampleFiles());
+    files.set("README.md", "hello");
+    files.set("Objects/a.txt", "").set("Objects/b.txt", "");
+    files.set("objects/deep/coin.object.json", "{}");
+    files.set("assets/theme.ogg", "sound");
+    const read = await readProject(memoryStorage(files).storage);
+    expect(read.problems.map((problem) => problem.file)).toEqual([
+      "Objects",
+      "objects/deep/coin.object.json",
+    ]);
+    expect([...read.files.keys()].sort()).toEqual([...sampleFiles().keys()].sort());
+  });
+
+  it("refuses files over the size limits", async () => {
+    const { storage } = memoryStorage();
+    const limits = { maxEntries: 100, maxFileSize: 10, maxTotalSize: 1000 };
+    await expect(readProject(storage, limits)).rejects.toThrow(/files are too large/);
+  });
+});
