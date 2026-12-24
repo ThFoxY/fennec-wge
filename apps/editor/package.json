@@ -6,7 +6,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "node --conditions=@fennec-wge/source node_modules/vite/bin/vite.js --configLoader native --open",
+    "dev": "node --conditions=@fennec-wge/source node_modules/vite/bin/vite.js --configLoader native",
     "build": "node --conditions=@fennec-wge/source node_modules/vite/bin/vite.js build --configLoader native",
     "typecheck": "tsc -p tsconfig.json",
     "test:e2e": "node --conditions=@fennec-wge/source node_modules/@playwright/test/cli.js test"
@@ -16,6 +16,9 @@
     "@fennec-wge/format": "workspace:*",
     "@fennec-wge/renderer": "workspace:*",
     "@solidjs/web": "2.0.6",
+    "@tauri-apps/api": "2.13.0",
+    "@tauri-apps/plugin-dialog": "2.9.0",
+    "@tauri-apps/plugin-fs": "2.8.0",
     "fflate": "0.8.4",
     "solid-js": "2.0.6"
   },

@@ -57,6 +57,17 @@ async function importHero(page: Page) {
   await expect(page.getByText("Unsaved changes")).toBeVisible();
 }
 
+test("says how to open a project in this browser", async ({ page, browserName }) => {
+  const folder = page.getByRole("button", { name: "Open folder" });
+  if (browserName === "chromium") {
+    await expect(folder).toBeVisible();
+    await expect(page.getByText("pick the one that holds fennec.json")).toBeVisible();
+  } else {
+    await expect(folder).toBeHidden();
+    await expect(page.getByText("so open a zip of it instead")).toBeVisible();
+  }
+});
+
 test("opens a zip, imports an image and downloads the project", async ({ page }) => {
   await openZip(page, sampleZip());
   await expect(page.getByRole("heading", { name: "Scenes (2)" })).toBeVisible();

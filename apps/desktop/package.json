@@ -1,0 +1,15 @@
+{
+  "name": "@fennec-wge/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Fennec desktop app: a Tauri 2 shell around the web editor.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "tauri dev",
+    "build:app": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  }
+}

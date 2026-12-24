@@ -1,121 +1,90 @@
 /**
- * A project folder on disk, through the File System Access API (Chromium only).
+ * A project folder on disk, whatever gives access to it: the browser or the desktop app.
  */
 import {
   DEFAULT_READ_LIMITS,
   isProjectName,
   MAX_ASSET_LEVELS,
 } from "@fennec-wge/cli/project-rules";
-import {
-  type ProjectStorage,
-  ProjectStorageError,
-  type StorageChanges,
-} from "./project-storage.ts";
+import { classifyPath } from "@fennec-wge/format";
+import { type ProjectStorage, ProjectStorageError } from "./project-storage.ts";
 
-type Folder = FileSystemDirectoryHandle;
+/** Something a folder holds. */
+export interface FolderEntry {
+  readonly name: string;
+  readonly kind: "file" | "folder" | "link";
+}
 
-/** Short reasons for the errors browsers give most. */
-const REASONS: Readonly<Record<string, string>> = {
-  InvalidModificationError: "the change is not possible",
-  NoModificationAllowedError: "it is in use by another program",
-  NotAllowedError: "the browser does not have permission",
-  NotFoundError: "it does not exist",
-  NotReadableError: "it cannot be read",
-  QuotaExceededError: "the disk is full",
-  TypeMismatchError: "a file and a folder have the same name",
-};
+/** The calls to the disk a project folder needs, with paths inside it, separated by `/`. */
+export interface FolderAccess {
+  /** The folder's name, for messages. */
+  readonly name: string;
+  /** Lists a folder; `""` is the project folder itself. */
+  readFolder(path: string): Promise<readonly FolderEntry[]>;
+  readFile(path: string): Promise<Blob>;
+  /** Replaces a file whole, or creates it with its folders. */
+  writeFile(path: string, content: Blob): Promise<void>;
+  removeFile(path: string): Promise<void>;
+  /** Why a call failed, for the user; undefined for an error that is a bug. */
+  explain(error: unknown): string | undefined;
+}
 
-/** Gives access to the project in a folder the user picked. */
-export function folderStorage(root: Folder): ProjectStorage {
+/** Gives the project in a folder. */
+export function folderStorage(access: FolderAccess): ProjectStorage {
+  /** Runs a call to the disk; its error becomes a message for the user. */
+  const disk = async <T>(action: string, call: () => Promise<T>): Promise<T> => {
+    try {
+      return await call();
+    } catch (error) {
+      const reason = access.explain(error);
+      if (reason === undefined) throw error;
+      throw new ProjectStorageError(`Cannot ${action}: ${reason}`, { cause: error });
+    }
+  };
   return {
-    name: root.name,
+    name: access.name,
     saveLabel: "Save",
     async list() {
       const files = new Map<string, Blob>();
-      let entries = 0;
-      const visit = async (folder: Folder, prefix: string, levels: number): Promise<void> => {
-        for await (const [name, handle] of folder.entries()) {
+      let count = 0;
+      const visit = async (folder: string, levels: number): Promise<void> => {
+        const entries = await disk(`read the folder ${folder || access.name}`, () =>
+          access.readFolder(folder),
+        );
+        for (const { name, kind } of entries) {
           // The rest of the folder, such as .git and node_modules, is not Fennec's to read.
-          if (prefix === "" && !isProjectName(name)) continue;
-          entries++;
-          if (entries > DEFAULT_READ_LIMITS.maxEntries) {
+          if (folder === "" && !isProjectName(name)) continue;
+          count++;
+          if (count > DEFAULT_READ_LIMITS.maxEntries) {
             throw new ProjectStorageError(
               `This project has more than ${DEFAULT_READ_LIMITS.maxEntries} files and folders`,
             );
           }
-          const path = `${prefix}${name}`;
-          if (handle.kind === "file") {
-            files.set(path, await disk(`read ${path}`, () => handle.getFile()));
-          } else if (levels > 0) {
-            await visit(handle, `${path}/`, levels - 1);
+          const path = folder === "" ? name : `${folder}/${name}`;
+          if (kind === "link") {
+            throw new ProjectStorageError(
+              `Cannot open the project: ${path} is a symbolic link, and Fennec does not follow links`,
+            );
+          }
+          if (kind === "folder") {
+            if (levels > 0) await visit(path, levels - 1);
+          } else if (classifyPath(path).kind === "other") {
+            // Listed for its name only: a sound can be large, and nothing reads it yet.
+            files.set(path, new Blob());
+          } else {
+            files.set(path, await disk(`read ${path}`, () => access.readFile(path)));
           }
         }
       };
       // One level more than the format allows, so files placed too deep are reported.
-      await disk(`read the folder ${root.name}`, () => visit(root, "", MAX_ASSET_LEVELS + 1));
+      await visit("", MAX_ASSET_LEVELS + 1);
       return files;
     },
-    async apply({ write, remove }: StorageChanges) {
+    async apply({ write, remove }) {
       for (const [path, content] of write) {
-        await disk(`write ${path}`, () => writeFile(root, path, content));
+        await disk(`write ${path}`, () => access.writeFile(path, content));
       }
-      for (const path of remove) {
-        await disk(`remove ${path}`, async () => {
-          const { folder, name } = await parentOf(root, path);
-          await folder.removeEntry(name);
-        });
-      }
+      for (const path of remove) await disk(`remove ${path}`, () => access.removeFile(path));
     },
   };
-}
-
-/** Replaces a file whole: the browser writes a copy, then swaps it in when it is closed. */
-async function writeFile(root: Folder, path: string, content: Blob): Promise<void> {
-  const { folder, name } = await parentOf(root, path, true);
-  const existed = await folder.getFileHandle(name).then(
-    () => true,
-    (error: unknown) => {
-      if (error instanceof DOMException && error.name === "NotFoundError") return false;
-      throw error;
-    },
-  );
-  try {
-    const file = await folder.getFileHandle(name, { create: true });
-    const stream = await file.createWritable();
-    try {
-      await stream.write(content);
-      await stream.close();
-    } catch (error) {
-      // Already failed: aborting only drops the browser's copy, and may fail as well.
-      await stream.abort().catch(() => undefined);
-      throw error;
-    }
-  } catch (error) {
-    // Creating the file left it empty: without it, the next save starts from a clean state.
-    if (!existed) await folder.removeEntry(name).catch(() => undefined);
-    throw error;
-  }
-}
-
-async function parentOf(
-  root: Folder,
-  path: string,
-  create = false,
-): Promise<{ folder: Folder; name: string }> {
-  const parts = path.split("/");
-  const name = parts.pop() ?? "";
-  let folder = root;
-  for (const part of parts) folder = await folder.getDirectoryHandle(part, { create });
-  return { folder, name };
-}
-
-/** Runs a call to the disk; the browser's error becomes a message for the user. */
-async function disk<T>(action: string, call: () => Promise<T>): Promise<T> {
-  try {
-    return await call();
-  } catch (error) {
-    if (!(error instanceof DOMException)) throw error;
-    const reason = REASONS[error.name] ?? error.message;
-    throw new ProjectStorageError(`Cannot ${action}: ${reason}`, { cause: error });
-  }
 }

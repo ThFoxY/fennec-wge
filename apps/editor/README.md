@@ -33,5 +33,6 @@ To try it, open the folder `apps/demo/project`, or a zip of it.
 | `read-project.ts`                     | Reads a storage into the files `@fennec-wge/format` takes                 |
 | `project-storage.ts`                  | The interface of a place that holds a project                             |
 | `folder-storage.ts`, `zip-storage.ts` | A folder on disk, and a zip file                                          |
+| `browser-folder.ts`, `desktop-folder.ts` | Calls to the disk, from Chromium and from the desktop app              |
 | `image-import.ts`                     | Paths and grids of images                                                 |
-| `browser-files.ts`                    | The browser's folder picker and downloads                                 |
+| `browser-files.ts`                    | Folder picker, downloads, and the question before closing                 |

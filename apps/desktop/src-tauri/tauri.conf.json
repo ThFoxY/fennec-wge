@@ -1,0 +1,22 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Fennec",
+  "version": "../package.json",
+  "identifier": "io.github.thfoxy.fennec",
+  "build": {
+    "beforeDevCommand": "pnpm --filter @fennec-wge/editor run dev",
+    "devUrl": "http://127.0.0.1:5198",
+    "beforeBuildCommand": "pnpm --filter @fennec-wge/editor run build",
+    "frontendDist": "../../editor/dist"
+  },
+  "app": {
+    "windows": [{ "title": "Fennec", "width": 1280, "height": 800, "dragDropEnabled": false }]
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.icns", "icons/icon.ico"]
+  },
+  "plugins": {
+    "fs": { "requireLiteralLeadingDot": false }
+  }
+}
