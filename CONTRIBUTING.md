@@ -11,7 +11,7 @@ You need:
 - [Node.js](https://nodejs.org) 24 or later. The recommended version is in `.nvmrc` (26).
 - [pnpm](https://pnpm.io) (the version is pinned in `package.json` → `packageManager`).
 - Git.
-- From M8 only, for desktop builds: the [Rust toolchain](https://rustup.rs) and the
+- Only for the desktop app: the [Rust toolchain](https://rustup.rs) and the
   [Tauri prerequisites](https://tauri.app/start/prerequisites/).
 
 ```sh
@@ -40,6 +40,8 @@ environment.
 | `pnpm demo:headless` | Run a sample simulation headless and print its hashes     |
 | `pnpm demo:render`   | Open the render demo: WebGPU and WebGL2 side by side      |
 | `pnpm editor:dev`    | Open the editor in the browser                            |
+| `pnpm desktop:dev`   | Open the desktop app; needs Rust                          |
+| `pnpm desktop:build` | Build the desktop app; needs Rust                         |
 | `pnpm test:e2e`      | End-to-end tests of the demo and the editor (Playwright)  |
 | `pnpm test:replays`  | Golden replays of the demo project (`fennec test`)        |
 | `pnpm changeset`     | Record a user-facing change                               |

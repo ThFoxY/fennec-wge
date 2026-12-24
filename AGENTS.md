@@ -38,6 +38,7 @@ pnpm test:replays       # golden replays of the demo project (fennec test)
 pnpm demo:headless      # run a sample simulation twice: same seed, same state hash
 pnpm demo:render        # open the render demo: one game, WebGPU and WebGL2 side by side
 pnpm editor:dev         # open the editor, served by Vite
+pnpm desktop:dev        # open the desktop app (needs Rust; CONTRIBUTING.md)
 pnpm test:e2e           # end-to-end tests of the render demo and the editor (Playwright)
 pnpm sync:skills        # copy .agents/skills/ to .claude/skills/
 pnpm changeset          # record a user-facing change
@@ -56,7 +57,8 @@ packages/plugins-core  built-in objects and behaviors                    (Runtim
 packages/cli           fennec check, format, test (later build)          (Authoring layer)
 packages/test-utils    shared fixtures and replay helpers                (dev-only)
 apps/editor            SolidJS editor: open, check, import images, save (Authoring layer)
-apps/desktop, apps/player   placeholders until M8 (part 2) / M12
+apps/desktop           Tauri 2 shell around the editor; no logic of its own (Authoring layer)
+apps/player            placeholder until M12
 apps/docs              VitePress config; site content is in docs/
 apps/demo              render demo and its Playwright end-to-end tests      (tooling)
 docs/adr/              architecture decision records

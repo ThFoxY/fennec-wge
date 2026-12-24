@@ -42,7 +42,7 @@ to the three desktop OSes.
 | [M5](#m5-counter-text-variables)   | Counter, Text, variables | A score goes up on screen when a coin is collected           | Done        |
 | [M6](#m6-behaviors-and-collisions) | Behaviors and collisions | A character runs and jumps across platforms                  | Done        |
 | [M7](#m7-record-and-replay)        | Record and replay        | A replay reaches the same final state hash                   | Done        |
-| [M8](#m8-editor-shell)             | Editor shell             | The same project opens in the browser and in the desktop app | In progress |
+| [M8](#m8-editor-shell)             | Editor shell             | The same project opens in the browser and in the desktop app | In review   |
 | [M9](#m9-scene-editor)             | Scene editor             | Build a level visually and save it                           | Not started |
 | [M10](#m10-minimal-event-editor)   | Minimal event editor     | Make a small game without writing code                       | Not started |
 | [M11](#m11-one-click-preview)      | One-click preview        | A change shows in under one second                           | Not started |
@@ -188,8 +188,10 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
   tests (Playwright runs in CI from M3).
 - **ADRs:** editor state management
   ([ADR-0066](docs/adr/0066-editor-state-is-the-project-text.md)); file access strategy per
-  platform ([ADR-0067](docs/adr/0067-project-storage-per-platform.md)).
-- **Acceptance test:** the same project opens in the browser and in the desktop app.
+  platform ([ADR-0067](docs/adr/0067-project-storage-per-platform.md)); desktop app
+  permissions ([ADR-0068](docs/adr/0068-desktop-app-permissions.md)).
+- **Acceptance test:** the same project opens in the browser and in the desktop app:
+  `apps/demo/project`, with `pnpm editor:dev` in Chrome or Edge, then `pnpm desktop:dev`.
 - **Depends on:** M1.
 
 ### M9 Scene editor
