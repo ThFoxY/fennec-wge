@@ -37,7 +37,8 @@ pnpm fennec check <dir> # run the fennec CLI from source (check, format, test)
 pnpm test:replays       # golden replays of the demo project (fennec test)
 pnpm demo:headless      # run a sample simulation twice: same seed, same state hash
 pnpm demo:render        # open the render demo: one game, WebGPU and WebGL2 side by side
-pnpm test:e2e           # end-to-end tests of the render demo (Playwright, Chromium)
+pnpm editor:dev         # open the editor, served by Vite
+pnpm test:e2e           # end-to-end tests of the render demo and the editor (Playwright)
 pnpm sync:skills        # copy .agents/skills/ to .claude/skills/
 pnpm changeset          # record a user-facing change
 ```
@@ -54,7 +55,8 @@ packages/renderer      renderer interface + PixiJS v8 backend            (Runtim
 packages/plugins-core  built-in objects and behaviors                    (Runtime layer)
 packages/cli           fennec check, format, test (later build)          (Authoring layer)
 packages/test-utils    shared fixtures and replay helpers                (dev-only)
-apps/editor, apps/desktop, apps/player   placeholders until M8 / M12
+apps/editor            SolidJS editor: open, check, import images, save (Authoring layer)
+apps/desktop, apps/player   placeholders until M8 (part 2) / M12
 apps/docs              VitePress config; site content is in docs/
 apps/demo              render demo and its Playwright end-to-end tests      (tooling)
 docs/adr/              architecture decision records

@@ -16,6 +16,11 @@
       "@fennec-wge/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./project-rules": {
+      "@fennec-wge/source": "./src/project-rules.ts",
+      "types": "./dist/project-rules.d.ts",
+      "default": "./dist/project-rules.js"
     }
   },
   "bin": {

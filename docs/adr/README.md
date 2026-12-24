@@ -78,3 +78,5 @@ Use [the template](template.md), or the `new-adr` agent skill.
 | [0063](0063-solid-eight-direction-and-platform-movement.md) | Move 8-direction and platform characters against solids, one axis at a time                               | Proposed |
 | [0064](0064-replay-files.md)                                | Store replays as canonical JSON files in the project's replays folder                                     | Proposed |
 | [0065](0065-golden-replay-workflow.md)                      | Check golden replays with fennec test, updated on purpose with --update                                   | Proposed |
+| [0066](0066-editor-state-is-the-project-text.md)             | Keep the open project as its files' text, replaced whole by each edit                                    | Proposed |
+| [0067](0067-project-storage-per-platform.md)                | Reach project files through one storage interface per platform                                           | Proposed |

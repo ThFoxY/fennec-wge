@@ -1,0 +1,28 @@
+{
+  "name": "@fennec-wge/editor",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Fennec editor: opens, checks and saves game projects in the browser.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "node --conditions=@fennec-wge/source node_modules/vite/bin/vite.js --configLoader native --open",
+    "build": "node --conditions=@fennec-wge/source node_modules/vite/bin/vite.js build --configLoader native",
+    "typecheck": "tsc -p tsconfig.json",
+    "test:e2e": "node --conditions=@fennec-wge/source node_modules/@playwright/test/cli.js test"
+  },
+  "dependencies": {
+    "@fennec-wge/cli": "workspace:*",
+    "@fennec-wge/format": "workspace:*",
+    "@fennec-wge/renderer": "workspace:*",
+    "@solidjs/web": "2.0.6",
+    "fflate": "0.8.4",
+    "solid-js": "2.0.6"
+  },
+  "devDependencies": {
+    "@fennec-wge/test-utils": "workspace:*",
+    "@playwright/test": "1.65.2",
+    "@solidjs/vite-plugin": "3.0.1",
+    "vite": "8.4.1"
+  }
+}

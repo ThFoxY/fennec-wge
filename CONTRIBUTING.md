@@ -39,7 +39,8 @@ environment.
 | `pnpm fennec`        | Run the `fennec` CLI from source: `pnpm fennec check dir` |
 | `pnpm demo:headless` | Run a sample simulation headless and print its hashes     |
 | `pnpm demo:render`   | Open the render demo: WebGPU and WebGL2 side by side      |
-| `pnpm test:e2e`      | End-to-end tests of the render demo (Playwright)          |
+| `pnpm editor:dev`    | Open the editor in the browser                            |
+| `pnpm test:e2e`      | End-to-end tests of the demo and the editor (Playwright)  |
 | `pnpm test:replays`  | Golden replays of the demo project (`fennec test`)        |
 | `pnpm changeset`     | Record a user-facing change                               |
 | `pnpm sync:skills`   | Copy `.agents/skills/` to `.claude/skills/`               |

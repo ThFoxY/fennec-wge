@@ -19,6 +19,7 @@ export default defineConfig({
     include: [
       "packages/*/src/**/*.test.ts",
       "apps/demo/src/**/*.test.ts",
+      "apps/editor/src/**/*.test.ts",
       "scripts/**/*.test.ts",
       ".claude/hooks/**/*.test.ts",
     ],

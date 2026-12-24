@@ -21,3 +21,7 @@ saveExact: true
 permissions:
   pixi.js:
     skills: false
+  solid-js:
+    skills: false
+  "@solidjs/web":
+    skills: false

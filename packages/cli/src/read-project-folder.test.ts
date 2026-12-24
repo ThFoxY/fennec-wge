@@ -5,7 +5,8 @@ import { IMAGE_HEADER_BYTES } from "@fennec-wge/format";
 import { copyFixtureProject, readFixtureProject } from "@fennec-wge/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import { ProjectFolderError } from "./file-system.ts";
-import { DEFAULT_READ_LIMITS, MAX_ASSET_LEVELS, readProjectFolder } from "./read-project-folder.ts";
+import { DEFAULT_READ_LIMITS, MAX_ASSET_LEVELS } from "./project-rules.ts";
+import { readProjectFolder } from "./read-project-folder.ts";
 
 const temporaryFolders: string[] = [];
 
