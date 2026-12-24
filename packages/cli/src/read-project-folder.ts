@@ -20,19 +20,20 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import {
-  ASSETS_FOLDER,
   classifyPath,
   createProblem,
-  GENERATED_FILES,
   IMAGE_HEADER_BYTES,
   MANIFEST_PATH,
-  MAX_JSON_LENGTH,
   type Problem,
   ProblemList,
-  REPLAYS_FOLDER,
-  SHARED_FUNCTIONS_PATH,
 } from "@fennec-wge/format";
 import { fileSystem, ProjectFolderError } from "./file-system.ts";
+import {
+  DEFAULT_READ_LIMITS,
+  PROJECT_FOLDERS,
+  type ReadLimits,
+  TOP_LEVEL_NAMES,
+} from "./project-rules.ts";
 
 /** The files read from a project folder, and problems found while reading them. */
 export interface ReadResult {
@@ -46,42 +47,6 @@ export interface ReadResult {
   readonly imageHeaders: Map<string, Uint8Array>;
   readonly problems: readonly Problem[];
 }
-
-/** Limits that keep a huge or hostile project from hanging the CLI or using all memory. */
-export interface ReadLimits {
-  /** Most files and folders listed in the whole project. */
-  readonly maxEntries: number;
-  /** Largest project file read, in bytes. */
-  readonly maxFileSize: number;
-  /** Most bytes read from all project files together. */
-  readonly maxTotalSize: number;
-}
-
-/** The limits `fennec` uses: 100,000 entries, 32 MiB per file (the parser's limit), 256 MiB. */
-export const DEFAULT_READ_LIMITS: ReadLimits = {
-  maxEntries: 100_000,
-  maxFileSize: MAX_JSON_LENGTH,
-  maxTotalSize: 256 * 1024 * 1024,
-};
-
-/** How many folder levels `assets/` may have, counting `assets/` itself. */
-export const MAX_ASSET_LEVELS = 16;
-
-/** Folders that hold project files, and how many folder levels each may have. */
-const PROJECT_FOLDERS: ReadonlyMap<string, number> = new Map([
-  ["objects", 1],
-  ["scenes", 2],
-  [REPLAYS_FOLDER, 1],
-  [ASSETS_FOLDER, MAX_ASSET_LEVELS],
-]);
-
-/** Every name the CLI reads at the top of a project folder. */
-const TOP_LEVEL_NAMES: readonly string[] = [
-  MANIFEST_PATH,
-  SHARED_FUNCTIONS_PATH,
-  ...GENERATED_FILES,
-  ...PROJECT_FOLDERS.keys(),
-];
 
 /** On POSIX, refuses to open a symbolic link; Windows has no such flag. */
 const NO_FOLLOW = constants.O_NOFOLLOW ?? 0;

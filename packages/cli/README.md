@@ -29,6 +29,7 @@ After `pnpm build`, the `fennec` binary is `dist/bin.js`.
 | ------------------------ | ------------------------------------------------------------------------------------------ |
 | `cli.ts`                 | Arguments, commands, output and exit codes                                                 |
 | `read-project-folder.ts` | Reads a project into a file map: limited depth and size, no links; only image headers |
+| `project-rules.ts`       | What is read in a project and how it is checked; also `@fennec-wge/cli/project-rules`, for the editor |
 | `run-replays.ts`         | Compiles each scene's event sheet and runs the project's replays headless               |
 | `apply-changes.ts`       | Applies `fennec format`'s changes all or nothing, through `.fennec/`                       |
 | `file-system.ts`         | Path checks and disk errors turned into short messages (exit code 2)                       |
