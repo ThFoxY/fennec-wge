@@ -120,6 +120,9 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v7
+        with:
+          # The build runs code from many crates: leave no token for it on the disk.
+          persist-credentials: false
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
@@ -131,7 +134,12 @@ jobs:
           cache: pnpm
 
       - name: Set up Rust
-        run: rustup toolchain install stable --profile minimal --no-self-update
+        id: rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
 
       - name: Install the libraries of the system's web view
         if: runner.os == 'Linux'
@@ -145,13 +153,17 @@ jobs:
           path: |
             ~/.cargo/registry
             apps/desktop/src-tauri/target
-          key: desktop-${{ runner.os }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+          key: desktop-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
 
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
 
       - name: Build the desktop app
         run: pnpm --filter @fennec-wge/desktop exec tauri build --debug -- --locked
+        env:
+          # Keeps the cached folder small.
+          CARGO_INCREMENTAL: 0
+          CARGO_PROFILE_DEV_DEBUG: 0
 
   # Single required status check for branch protection.
   ci-ok:
