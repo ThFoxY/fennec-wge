@@ -9,6 +9,27 @@ const noDownload = () => {
 const zip = (files: Record<string, string>) =>
   zipSync(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, strToU8(text)])));
 
+/** A zip whose entries all claim to be empty and all point at the same stored bytes. */
+function overlappingZip(names: readonly string[], content: Uint8Array): Uint8Array {
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0);
+  const entries = names.map((name) => {
+    const entry = Buffer.alloc(46);
+    entry.writeUInt32LE(0x02014b50, 0);
+    entry.writeUInt32LE(content.length, 20);
+    entry.writeUInt16LE(name.length, 28);
+    return Buffer.concat([entry, Buffer.from(name)]);
+  });
+  const directory = Buffer.concat(entries);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(names.length, 8);
+  end.writeUInt16LE(names.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(local.length + content.length, 16);
+  return new Uint8Array(Buffer.concat([local, content, directory, end]));
+}
+
 describe("zipStorage", () => {
   it.each(["", "my-game/", "repo-main/games/one/"])(
     "finds the project in %j and keeps the other files",
@@ -64,6 +85,15 @@ describe("zipStorage", () => {
     const bytes = zip({ "fennec.json": "{}", "assets/zeros.bin": "0".repeat(100_000) });
     expect(bytes.length).toBeLessThan(1000);
     expect(() => zipStorage("game.zip", bytes, noDownload, 50_000)).toThrow(/too large/);
+  });
+
+  it("does not trust the sizes a zip claims", () => {
+    const content = new Uint8Array(10_000);
+    const one = overlappingZip(["fennec.json"], content);
+    expect(() => zipStorage("a.zip", one, noDownload)).not.toThrow();
+    expect(() => zipStorage("a.zip", one, noDownload, 9_999)).toThrow(/too large/);
+    const many = overlappingZip(["fennec.json", "a", "b"], content);
+    expect(() => zipStorage("a.zip", many, noDownload)).toThrow(/files overlap/);
   });
 
   it("refuses a zip without a project, or with several", () => {

@@ -296,7 +296,12 @@ function Contents(props: {
           <For each={props.project.images}>
             {(image) => (
               <li>
-                <button type="button" class="link" onClick={() => props.onEditImage(image)}>
+                <button
+                  type="button"
+                  class="link"
+                  disabled={props.busy}
+                  onClick={() => props.onEditImage(image)}
+                >
                   {image.path}
                 </button>
                 <span class="detail">

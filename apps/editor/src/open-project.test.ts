@@ -103,7 +103,25 @@ describe("openProject and saveProject", () => {
     files.delete("objects/coin.object.json");
     const { storage, saves } = memoryStorage(files);
     const open = await openProject(storage);
-    await expect(saveProject(open)).rejects.toThrow(/objects\/Coin\.object\.json must be renamed/);
+    await expect(saveProject(open)).rejects.toThrow(
+      /rename objects\/Coin\.object\.json to objects\/coin\.object\.json/,
+    );
+    expect(saves).toEqual([]);
+  });
+
+  it("does not import into a folder that differs only by case", async () => {
+    // Without objects, instances and events, the project is still valid without its images.
+    const files = new Map<string, Uint8Array<ArrayBuffer> | string>();
+    for (const [path, bytes] of sampleFiles()) {
+      if (path.endsWith(".jsonl")) files.set(path, "");
+      else if (!/^(?:assets|objects)\/|\.events$/.test(path)) files.set(path, bytes);
+    }
+    files.set("Assets/hero.png", "the user's file");
+    const { storage, saves } = memoryStorage(files);
+    const open = await openProject(storage);
+    const edited = await setImage(open, HERO, samplePng(), DEFAULT_IMAGE_SETTINGS);
+    expect(canSave(edited)).toBe(true);
+    await expect(saveProject(edited)).rejects.toThrow(/rename Assets to assets first/);
     expect(saves).toEqual([]);
   });
 
@@ -185,6 +203,16 @@ describe("readProject", () => {
       "objects/deep/coin.object.json",
     ]);
     expect([...read.files.keys()].sort()).toEqual([...sampleFiles().keys()].sort());
+  });
+
+  it("counts what it keeps of each image", async () => {
+    const files = new Map<string, Uint8Array<ArrayBuffer> | string>([
+      ["fennec.json", "{}"],
+      ["assets/a.png", "0".repeat(600)],
+      ["assets/b.png", "0".repeat(600)],
+    ]);
+    const limits = { maxEntries: 100, maxFileSize: 1000, maxTotalSize: 1000 };
+    await expect(readProject(memoryStorage(files).storage, limits)).rejects.toThrow(/too large/);
   });
 
   it("refuses files over the size limits", async () => {

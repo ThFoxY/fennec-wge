@@ -57,6 +57,7 @@ function unpack(
 ): Map<string, Uint8Array<ArrayBuffer>> {
   const names = new Set<string>();
   let size = 0;
+  let packed = 0;
   try {
     const files = unzipSync(zip, {
       filter: (file) => {
@@ -66,7 +67,13 @@ function unpack(
           throw new ProjectStorageError(`${name} holds two files named ${file.name}`);
         }
         names.add(file.name);
-        size += file.originalSize;
+        // The sizes are only what the zip claims. An entry stored as is takes its packed size,
+        // whatever it claims, and entries that share bytes claim more than the zip holds.
+        size += Math.max(file.size, file.originalSize);
+        packed += file.size;
+        if (packed > zip.length) {
+          throw new ProjectStorageError(`${name} is damaged: its files overlap`);
+        }
         if (size > maxUnpackedSize || names.size > DEFAULT_READ_LIMITS.maxEntries) {
           throw new ProjectStorageError(`${name} is too large for Fennec to open`);
         }

@@ -52,6 +52,12 @@ export async function readProject(
   const strict = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const lenient = new TextDecoder("utf-8", { ignoreBOM: true });
   let total = 0;
+  const count = (path: string, size: number) => {
+    total += size;
+    if (size > limits.maxFileSize || total > limits.maxTotalSize) {
+      throw new ProjectStorageError(`Cannot read ${path}: the project's files are too large`);
+    }
+  };
   for (const [path, blob] of [...stored].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const [top = "", ...inside] = path.split("/");
     if (!TOP_LEVEL_NAMES.includes(top)) {
@@ -73,14 +79,13 @@ export async function readProject(
       files.set(path, "");
       if (kind === "image") {
         images.set(path, blob);
-        imageHeaders.set(path, await readImageHeader(blob));
+        const header = await readImageHeader(blob);
+        imageHeaders.set(path, header);
+        count(path, header.length);
       }
       continue;
     }
-    total += blob.size;
-    if (blob.size > limits.maxFileSize || total > limits.maxTotalSize) {
-      throw new ProjectStorageError(`Cannot read ${path}: the project's files are too large`);
-    }
+    count(path, blob.size);
     const bytes = await blob.arrayBuffer();
     try {
       files.set(path, strict.decode(bytes));

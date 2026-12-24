@@ -24,11 +24,11 @@ editor is open.
   never touched.
 - **Changes from outside.** Just before writing, the editor compares each file it will
   change with what it read. If one differs, nothing is written and the user is told which.
-- **Case.** A rename that only changes case is refused, with a pointer to `fennec format`:
-  on Windows and macOS, writing then removing would delete the file.
+- **Case.** Writing next to a file or folder whose name differs only by case is refused, and
+  the user is told what to rename: on Windows and macOS, it would replace that file.
 - **Zip files** are read and written with `fflate`. The project may be in a folder of the
-  zip. Names that leave the folder, duplicate names and more than 1 GiB unpacked are
-  refused. Saving downloads a new zip, with the other files of the first one, and the same
+  zip. Names that leave the folder, duplicate names, files that overlap and more than
+  1 GiB unpacked are refused. Saving downloads a new zip, with the other files of the first one, and the same
   date on every file so that the same project gives the same bytes.
 
 Rejected alternatives:
@@ -44,7 +44,8 @@ Rejected alternatives:
   `fennec format`: the File System Access API cannot move files as a group. A save that
   fails halfway can be tried again.
 - Zip files lose dates, permissions and empty folders. `fflate` does not compare checksums:
-  a damaged zip is found only if its content no longer reads as a project.
+  a damaged zip, or one that claims a wrong size for a file, is found only if its content
+  no longer reads as a project.
 - The File System Access API does not say whether a file is a symbolic link, so the editor
   cannot report links as `fennec check` does. It reads only the folder the user picked.
 - After downloading a zip, the editor counts the project as saved: a browser does not say

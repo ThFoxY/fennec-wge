@@ -130,8 +130,8 @@ export async function saveProject(open: OpenProject): Promise<OpenProject> {
   }
   const remove = [...saved.files.keys()].filter((path) => !text.has(path));
   if (write.size > 0 || remove.length > 0) {
-    refuseCaseRenames(write, remove);
     const now = await storage.list();
+    refuseCaseClashes(write.keys(), now.keys());
     await refuseOutsideChanges(open, { write, remove }, now);
     // A save that failed halfway may have removed some already.
     await storage.apply({ write, remove: remove.filter((path) => now.has(path)) });
@@ -141,15 +141,24 @@ export async function saveProject(open: OpenProject): Promise<OpenProject> {
 
 /**
  * On Windows and macOS, `Coin.object.json` and `coin.object.json` are one file: writing one
- * then removing the other would lose it.
+ * would replace the other. Refuses to write next to a file or folder that differs by case.
  */
-function refuseCaseRenames(write: ReadonlyMap<string, Blob>, remove: readonly string[]): void {
-  const written = new Set([...write.keys()].map((path) => path.toLowerCase()));
-  const renamed = remove.find((path) => written.has(path.toLowerCase()));
-  if (renamed === undefined) return;
-  throw new ProjectStorageError(
-    `Cannot save: ${renamed} must be renamed in lower case first. Run fennec format on the project, then open it again`,
-  );
+function refuseCaseClashes(written: Iterable<string>, stored: Iterable<string>): void {
+  const present = new Set([...stored].flatMap(withFolders));
+  const byLowerCase = new Map([...present].map((path) => [path.toLowerCase(), path]));
+  for (const path of [...written].flatMap(withFolders)) {
+    const other = byLowerCase.get(path.toLowerCase());
+    if (other === undefined || present.has(path)) continue;
+    throw new ProjectStorageError(
+      `Cannot save: rename ${other} to ${path} first, then open the project again. Some systems take them for the same file`,
+    );
+  }
+}
+
+/** A path and the folders it is in: `a/b/c` → `a`, `a/b`, `a/b/c`. */
+function withFolders(path: string): string[] {
+  const parts = path.split("/");
+  return parts.map((_, index) => parts.slice(0, index + 1).join("/"));
 }
 
 /**
