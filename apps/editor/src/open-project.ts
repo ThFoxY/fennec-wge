@@ -31,19 +31,39 @@ export interface OpenProject {
   /** What the files mean, or undefined when one of them cannot be understood. */
   readonly project: Project | undefined;
   readonly problems: readonly Problem[];
+  /**
+   * What saves that failed halfway may have left in the storage: the content of each file, or
+   * undefined for a file removed.
+   */
+  readonly attempts: readonly ReadonlyMap<string, Blob | undefined>[];
+}
+
+/** Thrown when a save fails while writing: `open` remembers what it may have written. */
+export class SaveError extends ProjectStorageError {
+  readonly open: OpenProject;
+
+  constructor(open: OpenProject, cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = "SaveError";
+    this.open = open;
+  }
 }
 
 /** Opens the project a storage holds. */
 export async function openProject(storage: ProjectStorage): Promise<OpenProject> {
   const saved = await readProject(storage);
-  return withFiles(storage, saved, saved);
+  return withFiles({ storage, saved, attempts: [] }, saved);
 }
 
-function withFiles(storage: ProjectStorage, saved: StoredFiles, current: StoredFiles): OpenProject {
+function withFiles(
+  from: Pick<OpenProject, "storage" | "saved" | "attempts">,
+  current: StoredFiles,
+): OpenProject {
   const { project, problems } = loadProject(current.files, checks(current));
   return {
-    storage,
-    saved,
+    storage: from.storage,
+    saved: from.saved,
+    attempts: from.attempts,
     current,
     project,
     problems: sortProblems([...current.problems, ...problems]),
@@ -67,7 +87,7 @@ export async function setImage(
     ...settings,
     grid: settings.grid === null ? null : { ...settings.grid },
   });
-  return withFiles(open.storage, open.saved, {
+  return withFiles(open, {
     files: new Map(files).set(path, "").set(imageSettingsPath(path), text),
     images: new Map(images).set(path, image),
     imageHeaders: new Map(imageHeaders).set(path, await readImageHeader(image)),
@@ -76,10 +96,11 @@ export async function setImage(
 }
 
 /** Tells whether there are edits that are not saved yet. */
-export function hasUnsavedChanges({ saved, current }: OpenProject): boolean {
+export function hasUnsavedChanges({ saved, current, attempts }: OpenProject): boolean {
   return (
-    current !== saved &&
-    (differ(saved.files, current.files) || differ(saved.images, current.images))
+    attempts.length > 0 ||
+    (current !== saved &&
+      (differ(saved.files, current.files) || differ(saved.images, current.images)))
   );
 }
 
@@ -110,7 +131,7 @@ export function canSave(open: OpenProject): boolean {
  * was written. Refuses to overwrite a file that something else changed in the meantime.
  */
 export async function saveProject(open: OpenProject): Promise<OpenProject> {
-  const { storage, saved, current } = open;
+  const { storage, saved, current, attempts } = open;
   const formatted = formatProject(current.files, checks(current));
   if (!formatted.ok || hasErrors(current.problems)) {
     throw new ProjectStorageError("Fix the errors of the project first, then save it");
@@ -118,23 +139,34 @@ export async function saveProject(open: OpenProject): Promise<OpenProject> {
   const text = new Map([...current.files, ...formatted.write]);
   for (const path of formatted.remove) text.delete(path);
 
+  // A file an earlier try may have changed is written again, even back to its saved content.
+  const touched = new Set(attempts.flatMap((attempt) => [...attempt.keys()]));
   const write = new Map<string, Blob>();
   // Images first: a settings file without its image is an error, the reverse is not.
   for (const [path, image] of current.images) {
-    if (saved.images.get(path) !== image) write.set(path, image);
+    if (saved.images.get(path) !== image || touched.has(path)) write.set(path, image);
   }
   for (const [path, content] of text) {
-    if (!current.images.has(path) && saved.files.get(path) !== content) {
+    if (current.images.has(path)) continue;
+    if (saved.files.get(path) !== content || touched.has(path)) {
       write.set(path, new Blob([content]));
     }
   }
-  const remove = [...saved.files.keys()].filter((path) => !text.has(path));
+  const known = new Set([...saved.files.keys(), ...touched]);
+  const remove = [...known].filter((path) => !text.has(path));
   if (write.size > 0 || remove.length > 0) {
     const now = await storage.list();
     refuseCaseClashes(write.keys(), now.keys());
     await refuseOutsideChanges(open, { write, remove }, now);
     // A save that failed halfway may have removed some already.
-    await storage.apply({ write, remove: remove.filter((path) => now.has(path)) });
+    const changes = { write, remove: remove.filter((path) => now.has(path)) };
+    try {
+      await storage.apply(changes);
+    } catch (error) {
+      const attempt = new Map<string, Blob | undefined>(write);
+      for (const path of remove) attempt.set(path, undefined);
+      throw new SaveError({ ...open, attempts: [...attempts, attempt] }, error);
+    }
   }
   return openProject(storage);
 }
@@ -174,6 +206,9 @@ async function refuseOutsideChanges(
     const found = now.get(path);
     const planned = changes.write.get(path);
     if (await sameContent(found, planned)) continue;
+    const states = open.attempts.filter((attempt) => attempt.has(path));
+    const left = await Promise.all(states.map((state) => sameContent(found, state.get(path))));
+    if (left.includes(true)) continue;
     const text = open.saved.files.get(path);
     const before =
       open.saved.images.get(path) ?? (text === undefined ? undefined : new Blob([text]));

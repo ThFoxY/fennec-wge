@@ -18,7 +18,8 @@ editor is open.
   removals. A folder and a zip implement it in M8; the desktop app adds its own.
 - **Shared rules.** Which names are read, how deep, the size limits, and the checks with the
   built-in plugins move to `@fennec-wge/cli/project-rules`, which uses neither Node.js nor
-  the disk. The editor and `fennec check` give the same answer.
+  the disk. The editor and `fennec check` find the same problems
+  in files; only `fennec check` sees empty folders.
 - **Saving** does what `fennec format` does, and only writes files whose content changes.
   It is refused while the project has errors that formatting cannot fix. Other files are
   never touched.
@@ -27,7 +28,8 @@ editor is open.
 - **Case.** Writing next to a file or folder whose name differs only by case is refused, and
   the user is told what to rename: on Windows and macOS, it would replace that file.
 - **Zip files** are read and written with `fflate`. The project may be in a folder of the
-  zip. Names that leave the folder, duplicate names, files that overlap and more than
+  zip. Names are read as UTF-8, whether or not the zip says so, as Windows leaves it out;
+  other encodings are refused. Names that leave the folder, duplicate names, files that overlap and more than
   1 GiB unpacked are refused. Saving downloads a new zip, with the other files of the first one, and the same
   date on every file so that the same project gives the same bytes.
 
@@ -42,7 +44,8 @@ Rejected alternatives:
 
 - Each file is replaced whole, but a save of several files is not all or nothing, unlike
   `fennec format`: the File System Access API cannot move files as a group. A save that
-  fails halfway can be tried again.
+  fails halfway can be tried again: the editor remembers what it may have written.
+- A folder emptied by a rename stays, where `fennec format` removes it. Git ignores it.
 - Zip files lose dates, permissions and empty folders. `fflate` does not compare checksums:
   a damaged zip, or one that claims a wrong size for a file, is found only if its content
   no longer reads as a project.

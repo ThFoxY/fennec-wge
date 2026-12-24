@@ -4,11 +4,12 @@
 import {
   DEFAULT_IMAGE_SETTINGS,
   formatProblem,
+  type ImageSettings,
   type Project,
   type ProjectImage,
   readImageSize,
 } from "@fennec-wge/format";
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { createSignal, For, flush, onSettled, Show } from "solid-js";
 import { canPickFolder, download, pickFolder } from "./browser-files.ts";
 import { type EditedImage, ImageDialog } from "./image-dialog.tsx";
 import { suggestImagePath } from "./image-import.ts";
@@ -18,6 +19,7 @@ import {
   isBlocked,
   type OpenProject,
   openProject,
+  SaveError,
   saveProject,
   setImage,
 } from "./open-project.ts";
@@ -32,6 +34,8 @@ export function App() {
   const [status, setStatus] = createSignal("");
   const [edited, setEdited] = createSignal<EditedImage | undefined>(undefined);
 
+  let statusLine: HTMLElement | undefined;
+
   const unsaved = () => {
     const current = open();
     return current !== undefined && hasUnsavedChanges(current);
@@ -45,9 +49,13 @@ export function App() {
     return () => window.removeEventListener("beforeunload", warn);
   });
 
-  /** Runs one action at a time, and shows its error. */
+  /**
+   * Runs one action at a time, and shows its error. Buttons are disabled meanwhile, which
+   * takes the focus away from them: it is given back, or goes to the status line.
+   */
   const run = async (action: () => Promise<void>): Promise<void> => {
     if (busy()) return;
+    const focused = document.activeElement;
     setBusy(true);
     setError("");
     setStatus("");
@@ -55,18 +63,27 @@ export function App() {
       await action();
     } catch (caught) {
       if (!(caught instanceof ProjectStorageError)) console.error(caught);
+      if (caught instanceof SaveError) setOpen(caught.open);
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       setBusy(false);
+      flush();
+      if (document.activeElement === document.body) {
+        if (focused instanceof HTMLElement) focused.focus();
+        if (document.activeElement === document.body) statusLine?.focus();
+      }
     }
   };
 
   const openFrom = (pick: () => Promise<ProjectStorage | undefined>) =>
     run(async () => {
-      if (unsaved() && !window.confirm("Open another project and lose the unsaved changes?"))
-        return;
+      // Asked after picking: browsers open the picker only just after a click.
       const storage = await pick();
-      if (storage !== undefined) setOpen(await openProject(storage));
+      if (storage === undefined) return;
+      if (unsaved() && !window.confirm("Open another project and lose the unsaved changes?")) {
+        return;
+      }
+      setOpen(await openProject(storage));
     });
 
   const openZip = (file: File) =>
@@ -89,7 +106,8 @@ export function App() {
       setEdited({
         path: suggestImagePath(file.name),
         isNew: true,
-        content: file,
+        // A copy: the file picked still follows the one on disk, which may change or go.
+        content: new Blob([await file.arrayBuffer()]),
         size,
         settings: DEFAULT_IMAGE_SETTINGS,
       });
@@ -97,6 +115,7 @@ export function App() {
 
   const editImage = (image: ProjectImage) => {
     const content = open()?.current.images.get(image.path);
+    setError("");
     if (content === undefined || image.width === undefined || image.height === undefined) return;
     setEdited({
       path: image.path,
@@ -105,6 +124,19 @@ export function App() {
       size: { width: image.width, height: image.height },
       settings: image.settings,
     });
+  };
+
+  const submitImage = async (path: string, content: Blob, settings: ImageSettings) => {
+    await run(async () => {
+      const current = open();
+      if (current !== undefined) setOpen(await setImage(current, path, content, settings));
+      setEdited(undefined);
+    });
+    // The dialog is gone, with the focus: go to the image it changed.
+    if (edited() !== undefined) return;
+    for (const button of document.querySelectorAll<HTMLElement>("button[data-image]")) {
+      if (button.dataset["image"] === path) button.focus();
+    }
   };
 
   return (
@@ -139,9 +171,17 @@ export function App() {
         </Show>
       </header>
       <p role="alert" class="error">
-        {error()}
+        {edited() === undefined ? error() : ""}
       </p>
-      <p role="status">{status()}</p>
+      <p
+        role="status"
+        tabindex={-1}
+        ref={(element) => {
+          statusLine = element;
+        }}
+      >
+        {status()}
+      </p>
       <main>
         <Show
           when={open()}
@@ -177,17 +217,10 @@ export function App() {
         {(image) => (
           <ImageDialog
             image={image()}
+            error={error()}
             taken={open()?.current.files.keys() ?? []}
             onClose={() => setEdited(undefined)}
-            onSubmit={(path, settings) =>
-              run(async () => {
-                const current = open();
-                if (current !== undefined) {
-                  setOpen(await setImage(current, path, image().content, settings));
-                }
-                setEdited(undefined);
-              })
-            }
+            onSubmit={(path, settings) => submitImage(path, image().content, settings)}
           />
         )}
       </Show>
@@ -232,7 +265,11 @@ function Problems(props: { readonly open: OpenProject }) {
     <section>
       <h2>Problems ({props.open.problems.length})</h2>
       <Show when={isBlocked(props.open)}>
-        <p>Fix the errors in these files, then open the project again: it cannot be saved yet.</p>
+        <p>
+          {hasUnsavedChanges(props.open)
+            ? "The project cannot be saved with these errors. If a change made here caused them, change it back."
+            : "Fix the errors in these files, then open the project again: it cannot be saved yet."}
+        </p>
       </Show>
       <Show when={props.open.problems.length > 0} fallback={<p>No problems found.</p>}>
         <ul class="problems">
@@ -299,6 +336,7 @@ function Contents(props: {
                 <button
                   type="button"
                   class="link"
+                  data-image={image.path}
                   disabled={props.busy}
                   onClick={() => props.onEditImage(image)}
                 >

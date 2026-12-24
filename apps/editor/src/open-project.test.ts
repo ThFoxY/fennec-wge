@@ -5,6 +5,7 @@ import {
   hasUnsavedChanges,
   isBlocked,
   openProject,
+  SaveError,
   saveProject,
   setImage,
 } from "./open-project.ts";
@@ -161,6 +162,38 @@ describe("openProject and saveProject", () => {
     expect(blobs.has("objects/old-name.object.json")).toBe(false);
   });
 
+  it("can save after a failed save and more edits, even back to the first settings", async () => {
+    const { open, storage, blobs } = await canonicalProject();
+    const path = "assets/sprites/gem-0.png";
+    const image = open.current.images.get(path) as Blob;
+    const before = await blobs.get(`${path}.json`)?.text();
+    const failing: ProjectStorage = {
+      ...storage,
+      apply: async (changes) => {
+        await storage.apply(changes);
+        throw new Error("the disk went away");
+      },
+    };
+    const edited = await setImage(open, path, image, { filtering: "pixel", grid: null });
+    const error = await saveProject({ ...edited, storage: failing }).catch((caught) => caught);
+    expect(error).toBeInstanceOf(SaveError);
+    const after = { ...(error as SaveError).open, storage };
+    expect(hasUnsavedChanges(after)).toBe(true);
+    const smooth = await setImage(after, path, image, { filtering: "smooth", grid: null });
+    await saveProject(smooth);
+    expect(await blobs.get(`${path}.json`)?.text()).toContain('"smooth"');
+
+    // The file now holds "smooth", as if this attempt had written it: back to the start.
+    const attempt = new Map([[`${path}.json`, blobs.get(`${path}.json`)]]);
+    const back = await setImage({ ...after, attempts: [attempt] }, path, image, {
+      filtering: "project",
+      grid: null,
+    });
+    const saved = await saveProject(back);
+    expect(await blobs.get(`${path}.json`)?.text()).toBe(before);
+    expect(hasUnsavedChanges(saved)).toBe(false);
+  });
+
   it("shows a broken project with its problems, and does not save it", async () => {
     const files = new Map<string, Uint8Array<ArrayBuffer> | string>(sampleFiles());
     files.set("objects/coin.object.json", "{");
@@ -195,13 +228,10 @@ describe("readProject", () => {
     const files = new Map<string, Uint8Array<ArrayBuffer> | string>(sampleFiles());
     files.set("README.md", "hello");
     files.set("Objects/a.txt", "").set("Objects/b.txt", "");
-    files.set("objects/deep/coin.object.json", "{}");
+    files.set("objects/deep/coin.object.json", "{}").set("objects/deep/b.txt", "");
     files.set("assets/theme.ogg", "sound");
     const read = await readProject(memoryStorage(files).storage);
-    expect(read.problems.map((problem) => problem.file)).toEqual([
-      "Objects",
-      "objects/deep/coin.object.json",
-    ]);
+    expect(read.problems.map((problem) => problem.file)).toEqual(["Objects", "objects/deep"]);
     expect([...read.files.keys()].sort()).toEqual([...sampleFiles().keys()].sort());
   });
 

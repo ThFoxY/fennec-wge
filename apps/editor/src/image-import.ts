@@ -46,6 +46,27 @@ export function fitGrid(grid: ImageGrid, image: ImageSize): ImageGrid {
   };
 }
 
+/**
+ * Changes one number of a grid. The columns and rows follow the cells as long as they are
+ * all that fits; a count the user chose stays.
+ */
+export function changeGrid(
+  grid: ImageGrid,
+  key: keyof ImageGrid,
+  value: number,
+  image: ImageSize,
+): ImageGrid {
+  const changed = { ...grid, [key]: value };
+  if (key === "columns" || key === "rows") return changed;
+  const before = fitGrid(grid, image);
+  const after = fitGrid(changed, image);
+  return {
+    ...changed,
+    columns: grid.columns === before.columns ? after.columns : grid.columns,
+    rows: grid.rows === before.rows ? after.rows : grid.rows,
+  };
+}
+
 /** Explains why a grid cannot cut an image, or gives undefined when it can. */
 export function gridError(grid: ImageGrid, image: ImageSize): string | undefined {
   const { cellWidth, cellHeight, columns, rows, offsetX, offsetY, spacingX, spacingY } = grid;

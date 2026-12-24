@@ -11,7 +11,7 @@ import {
 } from "@fennec-wge/format";
 import { cellRegion } from "@fennec-wge/renderer";
 import { createSignal, For, onSettled, Show, untrack } from "solid-js";
-import { fitGrid, gridError, imagePathError } from "./image-import.ts";
+import { changeGrid, fitGrid, gridError, imagePathError } from "./image-import.ts";
 
 /** The image the dialog shows. */
 export interface EditedImage {
@@ -57,6 +57,8 @@ const MAX_DRAWN_CELLS = 10_000;
 export function ImageDialog(props: {
   readonly image: EditedImage;
   readonly taken: Iterable<string>;
+  /** Why the last submit failed, or `""`. */
+  readonly error: string;
   readonly onSubmit: (path: string, settings: ImageSettings) => void;
   readonly onClose: () => void;
 }) {
@@ -72,14 +74,6 @@ export function ImageDialog(props: {
   const cellsError = () => {
     const current = grid();
     return current === null ? undefined : gridError(current, image.size);
-  };
-
-  const changeGrid = (key: keyof ImageGrid, value: number) => {
-    const current = grid();
-    if (current === null) return;
-    const next = { ...current, [key]: value };
-    // The count follows the cells, until the user changes the count itself.
-    setGrid(key === "columns" || key === "rows" ? next : fitGrid(next, image.size));
   };
 
   onSettled(() => dialog?.showModal());
@@ -152,7 +146,11 @@ export function ImageDialog(props: {
                       min={min}
                       required
                       value={Number.isNaN(current()[key]) ? "" : current()[key]}
-                      onInput={(event) => changeGrid(key, event.currentTarget.valueAsNumber)}
+                      onInput={(event) =>
+                        setGrid(
+                          changeGrid(current(), key, event.currentTarget.valueAsNumber, image.size),
+                        )
+                      }
                     />
                   </label>
                 )}
@@ -162,6 +160,9 @@ export function ImageDialog(props: {
         </Show>
         <p id="grid-error" class="error">
           {cellsError()}
+        </p>
+        <p role="alert" class="error">
+          {props.error}
         </p>
         <div class="buttons">
           <button type="button" onClick={() => dialog?.close()}>

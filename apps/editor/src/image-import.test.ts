@@ -1,6 +1,12 @@
 import type { ImageGrid } from "@fennec-wge/format";
 import { describe, expect, it } from "vitest";
-import { fitGrid, gridError, imagePathError, suggestImagePath } from "./image-import.ts";
+import {
+  changeGrid,
+  fitGrid,
+  gridError,
+  imagePathError,
+  suggestImagePath,
+} from "./image-import.ts";
 
 const GRID: ImageGrid = {
   cellWidth: 16,
@@ -58,6 +64,17 @@ describe("fitGrid and gridError", () => {
     expect(grid).toMatchObject({ columns: 4, rows: 2 });
     expect(gridError(grid, { width: 69, height: 32 })).toBeUndefined();
     expect(gridError(grid, { width: 68, height: 32 })).toMatch(/needs 69 × 32/);
+  });
+
+  it("follows the cells, but keeps a count the user chose", () => {
+    const size = { width: 96, height: 32 };
+    const fitted = fitGrid(GRID, size);
+    expect(changeGrid(fitted, "cellWidth", 32, size)).toMatchObject({ columns: 3, rows: 2 });
+    const chosen = changeGrid(fitted, "columns", 4, size);
+    expect(changeGrid(chosen, "offsetY", 16, size)).toMatchObject({ columns: 4, rows: 1 });
+    // A field emptied while typing does not break the link between cells and counts.
+    const emptied = changeGrid(fitted, "cellWidth", Number.NaN, size);
+    expect(changeGrid(emptied, "cellWidth", 48, size)).toMatchObject({ columns: 2 });
   });
 
   it("keeps one cell, reported as too large, when none fits", () => {

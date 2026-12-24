@@ -43,7 +43,9 @@ export function zipStorage(
         next.set(root + path, new Uint8Array(await content.arrayBuffer()));
       }
       for (const path of remove) next.delete(root + path);
-      const packed = zipSync(Object.fromEntries(next), { mtime: ZIP_DATE });
+      // Sorted, so the order of the edits does not change the bytes.
+      const sorted = [...next].sort(([a], [b]) => (a < b ? -1 : 1));
+      const packed = zipSync(Object.fromEntries(sorted), { mtime: ZIP_DATE });
       download(name, new Blob([packed], { type: "application/zip" }));
       entries = next;
     },
@@ -55,18 +57,25 @@ function unpack(
   zip: Uint8Array,
   maxUnpackedSize: number,
 ): Map<string, Uint8Array<ArrayBuffer>> {
-  const names = new Set<string>();
+  // fflate names entries its own way: the name it gives each file, then the real one.
+  const names = new Map<string, string>();
+  const real = new Set<string>();
   let size = 0;
   let packed = 0;
   try {
+    const flags = utf8Flags(zip);
+    let index = 0;
     const files = unzipSync(zip, {
       filter: (file) => {
+        const isUtf8 = flags[index++] ?? false;
         if (file.name.endsWith("/")) return false;
-        checkEntryName(name, file.name);
-        if (names.has(file.name)) {
-          throw new ProjectStorageError(`${name} holds two files named ${file.name}`);
+        const path = isUtf8 ? file.name : decodeName(name, file.name);
+        checkEntryName(name, path);
+        if (names.has(file.name) || real.has(path)) {
+          throw new ProjectStorageError(`${name} holds two files named ${path}`);
         }
-        names.add(file.name);
+        names.set(file.name, path);
+        real.add(path);
         // The sizes are only what the zip claims. An entry stored as is takes its packed size,
         // whatever it claims, and entries that share bytes claim more than the zip holds.
         size += Math.max(file.size, file.originalSize);
@@ -80,13 +89,56 @@ function unpack(
         return true;
       },
     });
-    return new Map(Object.entries(files) as [string, Uint8Array<ArrayBuffer>][]);
+    return new Map(
+      (Object.entries(files) as [string, Uint8Array<ArrayBuffer>][]).map(([entry, bytes]) => [
+        names.get(entry) ?? entry,
+        bytes,
+      ]),
+    );
   } catch (error) {
     if (error instanceof ProjectStorageError) throw error;
     const reason = error instanceof Error ? error.message : String(error);
     throw new ProjectStorageError(`${name} is not a zip file Fennec can read: ${reason}`, {
       cause: error,
     });
+  }
+}
+
+/**
+ * Tells, for each entry in order, whether the zip says its name is UTF-8. fflate reads the
+ * others as Latin-1 without saying so, and Windows writes UTF-8 names without that flag.
+ */
+function utf8Flags(zip: Uint8Array): boolean[] {
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  const flags: boolean[] = [];
+  // The end record is last, before a comment of at most 65,535 bytes.
+  let end = zip.length - 22;
+  const first = Math.max(0, end - 65_535);
+  while (end >= first && view.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < first) return flags;
+  let offset = view.getUint32(end + 16, true);
+  if (end >= 20 && view.getUint32(end - 20, true) === 0x07064b50) {
+    // Zip64: the offset is in another record.
+    offset = view.getUint32(view.getUint32(end - 12, true) + 48, true);
+  }
+  while (offset + 46 <= zip.length && view.getUint32(offset, true) === 0x02014b50) {
+    flags.push((view.getUint16(offset + 8, true) & 0x800) !== 0);
+    offset += 46;
+    offset += [28, 30, 32].reduce((sum, at) => sum + view.getUint16(offset - 46 + at, true), 0);
+  }
+  return flags;
+}
+
+/** Reads as UTF-8 a name that fflate read as Latin-1: one character per byte. */
+function decodeName(zipName: string, name: string): string {
+  try {
+    const bytes = Uint8Array.from(name, (character) => character.charCodeAt(0));
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch (error) {
+    throw new ProjectStorageError(
+      `${zipName} holds a file whose name is not in UTF-8, ${JSON.stringify(name)}. Zip the folder again with a recent program`,
+      { cause: error },
+    );
   }
 }
 

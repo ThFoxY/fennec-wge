@@ -48,7 +48,12 @@ export async function readProject(
   const images = new Map<string, Blob>();
   const imageHeaders = new Map<string, Uint8Array>();
   const problems = new ProblemList();
-  const misnamed = new Set<string>();
+  const reported = new Set<string>();
+  const ignore = (path: string, message: string) => {
+    if (reported.has(path)) return;
+    reported.add(path);
+    problems.add(createProblem("unknown-file", { file: path }, message));
+  };
   const strict = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const lenient = new TextDecoder("utf-8", { ignoreBOM: true });
   let total = 0;
@@ -61,16 +66,20 @@ export async function readProject(
   for (const [path, blob] of [...stored].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const [top = "", ...inside] = path.split("/");
     if (!TOP_LEVEL_NAMES.includes(top)) {
-      if (isProjectName(top) && !misnamed.has(top)) {
-        misnamed.add(top);
-        const message = `Fennec ignores this; rename it to ${top.toLowerCase()} (names are case-sensitive)`;
-        problems.add(createProblem("unknown-file", { file: top }, message));
+      if (isProjectName(top)) {
+        ignore(
+          top,
+          `Fennec ignores this; rename it to ${top.toLowerCase()} (names are case-sensitive)`,
+        );
       }
       continue;
     }
-    if (inside.length > (PROJECT_FOLDERS.get(top) ?? 0)) {
-      const message = "This is not part of the Fennec project format; Fennec ignores it";
-      problems.add(createProblem("unknown-file", { file: path }, message));
+    const levels = PROJECT_FOLDERS.get(top) ?? 0;
+    if (inside.length > levels) {
+      ignore(
+        [top, ...inside.slice(0, levels)].join("/"),
+        "This is not part of the Fennec project format; Fennec ignores it and what it holds",
+      );
       continue;
     }
     const { kind } = classifyPath(path);

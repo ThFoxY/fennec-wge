@@ -10,15 +10,16 @@ const zip = (files: Record<string, string>) =>
   zipSync(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, strToU8(text)])));
 
 /** A zip whose entries all claim to be empty and all point at the same stored bytes. */
-function overlappingZip(names: readonly string[], content: Uint8Array): Uint8Array {
+function overlappingZip(names: readonly (string | Buffer)[], content: Uint8Array): Uint8Array {
   const local = Buffer.alloc(30);
   local.writeUInt32LE(0x04034b50, 0);
-  const entries = names.map((name) => {
+  const entries = names.map((text) => {
+    const name = Buffer.from(text);
     const entry = Buffer.alloc(46);
     entry.writeUInt32LE(0x02014b50, 0);
     entry.writeUInt32LE(content.length, 20);
     entry.writeUInt16LE(name.length, 28);
-    return Buffer.concat([entry, Buffer.from(name)]);
+    return Buffer.concat([entry, name]);
   });
   const directory = Buffer.concat(entries);
   const end = Buffer.alloc(22);
@@ -63,8 +64,11 @@ describe("zipStorage", () => {
 
   it("gives the same bytes for the same project", async () => {
     const downloads: string[] = [];
-    for (let time = 0; time < 2; time++) {
-      const storage = zipStorage("a.zip", zip({ "fennec.json": "{}" }), async (_, content) => {
+    for (const files of [
+      { "fennec.json": "{}", "a.txt": "a" },
+      { "a.txt": "a", "fennec.json": "{}" },
+    ]) {
+      const storage = zipStorage("a.zip", zip(files), async (_, content) => {
         downloads.push(await content.text());
       });
       await storage.apply({ write: new Map(), remove: [] });
@@ -94,6 +98,24 @@ describe("zipStorage", () => {
     expect(() => zipStorage("a.zip", one, noDownload, 9_999)).toThrow(/too large/);
     const many = overlappingZip(["fennec.json", "a", "b"], content);
     expect(() => zipStorage("a.zip", many, noDownload)).toThrow(/files overlap/);
+  });
+
+  it("reads UTF-8 names, with or without the flag that says so", async () => {
+    // Windows Explorer writes names without the flag, as the zip made by hand here.
+    const unflagged = overlappingZip(["fennec.json", "épée.txt"], new Uint8Array());
+    const names = await zipStorage("a.zip", unflagged, noDownload).list();
+    expect([...names.keys()]).toEqual(["fennec.json", "épée.txt"]);
+    const flagged = zip({ "fennec.json": "{}", "épée.txt": "", "Ã©.txt": "" });
+    const kept = await zipStorage("a.zip", flagged, noDownload).list();
+    expect([...kept.keys()].sort()).toEqual(["fennec.json", "Ã©.txt", "épée.txt"].sort());
+  });
+
+  it("refuses a name in an old encoding rather than garble it", () => {
+    const bytes = overlappingZip(
+      ["fennec.json", Buffer.from([0xa4, 0x2e, 0x74])],
+      new Uint8Array(),
+    );
+    expect(() => zipStorage("a.zip", bytes, noDownload)).toThrow(/not in UTF-8/);
   });
 
   it("refuses a zip without a project, or with several", () => {

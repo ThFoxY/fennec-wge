@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { sampleFiles } from "../src/project-files.fixture.ts";
@@ -53,7 +53,7 @@ async function importHero(page: Page) {
   await expect(dialog.locator("figure path")).toHaveAttribute("d", /^M0 0h16v16h-16z/);
   await dialog.getByRole("button", { name: "Import" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("button", { name: "assets/hero.png" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "assets/hero.png" })).toBeFocused();
   await expect(page.getByText("Unsaved changes")).toBeVisible();
 }
 
@@ -96,7 +96,26 @@ test("changes the settings of an image with the keyboard alone", async ({ page }
   await dialog.getByLabel("Filtering").selectOption("Pixel art");
   await dialog.getByRole("button", { name: "Apply" }).press("Enter");
   await expect(dialog).toBeHidden();
+  await expect(button).toBeFocused();
   await expect(page.getByText("Unsaved changes")).toBeVisible();
+});
+
+test("saves the image as it was imported, even if the file changes after", async ({
+  page,
+}, testInfo) => {
+  await openZip(page, sampleZip());
+  const file = testInfo.outputPath("hero.png");
+  writeFileSync(file, image("").buffer);
+  await page.locator('input[aria-label="Import image"]').setInputFiles(file);
+  await page.getByRole("dialog").getByRole("button", { name: "Import" }).click();
+  await expect(page.getByRole("button", { name: "assets/hero.png" })).toBeFocused();
+  writeFileSync(file, "changed since");
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download zip" }).press("Enter");
+  const saved = unzipSync(new Uint8Array(readFileSync(await (await downloading).path())));
+  expect(Buffer.from(saved["my-game/assets/hero.png"] ?? []).equals(image("").buffer)).toBe(true);
+  // The button is disabled once saved: the focus goes to the message, not back to the top.
+  await expect(page.getByRole("status")).toBeFocused();
 });
 
 test("shows where a broken project is wrong, and does not save it", async ({ page }) => {
