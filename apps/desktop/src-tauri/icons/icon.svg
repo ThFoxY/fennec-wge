@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Fennec</title>
+  <rect width="128" height="128" rx="28" fill="#a3430a"/>
+  <path d="M14 18 46 62 82 62 114 18 104 78 64 112 24 78Z" fill="#fbe3c3"/>
+  <path d="M24 34 44 62 34 70ZM104 34 84 62 94 70Z" fill="#e59a5c"/>
+  <circle cx="48" cy="79" r="5" fill="#2b2118"/>
+  <circle cx="80" cy="79" r="5" fill="#2b2118"/>
+  <path d="M56 98 72 98 64 107Z" fill="#2b2118"/>
+</svg>

@@ -1,0 +1,28 @@
+{
+  "identifier": "main",
+  "description": "What the editor may ask of the system. The file commands reach only the folders the user picks in the dialog, never their Git data.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-destroy",
+    "dialog:allow-message",
+    "dialog:allow-open",
+    "fs:allow-lstat",
+    "fs:allow-mkdir",
+    "fs:allow-read-dir",
+    "fs:allow-read-file",
+    "fs:allow-remove",
+    "fs:allow-rename",
+    "fs:allow-write-file",
+    {
+      "identifier": "fs:scope",
+      "deny": [
+        { "path": "**/.git" },
+        { "path": "**/.git/**" },
+        { "path": "**/.git[. :]*" },
+        { "path": "**/.git[. :]*/**" }
+      ]
+    }
+  ]
+}

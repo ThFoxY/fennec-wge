@@ -1,6 +1,9 @@
 /**
- * How the browser gives files to the editor and takes them back.
+ * How the editor gets files from the user and gives them back, in a browser or in the
+ * desktop app.
  */
+import { isTauri } from "@tauri-apps/api/core";
+import { browserFolder } from "./browser-folder.ts";
 import { folderStorage } from "./folder-storage.ts";
 import type { ProjectStorage } from "./project-storage.ts";
 
@@ -14,20 +17,44 @@ declare global {
   }
 }
 
-/** Tells whether this browser can open a folder; the others use zip files. */
+/** Tells whether the editor can save into a folder here; other browsers use zip files. */
 export function canPickFolder(): boolean {
-  return window.showDirectoryPicker !== undefined;
+  return isTauri() || window.showDirectoryPicker !== undefined;
 }
 
 /** Lets the user pick a project folder; undefined when they close the picker. */
 export async function pickFolder(): Promise<ProjectStorage | undefined> {
+  if (isTauri()) {
+    const { pickDesktopFolder } = await import("./desktop-folder.ts");
+    const folder = await pickDesktopFolder();
+    return folder === undefined ? undefined : folderStorage(folder);
+  }
   try {
     const folder = await window.showDirectoryPicker?.({ id: "fennec-project", mode: "readwrite" });
-    return folder === undefined ? undefined : folderStorage(folder);
+    return folder === undefined ? undefined : folderStorage(browserFolder(folder));
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") return undefined;
     throw error;
   }
+}
+
+/**
+ * Asks the user before the page closes or reloads, or the window closes, while `question`
+ * gives something to ask. Browsers show their own words. Returns how to stop.
+ */
+export function guardClosing(question: () => string | undefined): () => void {
+  if (isTauri()) {
+    void import("./desktop-folder.ts").then(({ askBeforeClosing }) => askBeforeClosing(question));
+    // The web view's menu can reload the page, and macOS does so without asking.
+    window.addEventListener("contextmenu", (event) => {
+      if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
+    });
+  }
+  const warn = (event: BeforeUnloadEvent) => {
+    if (question() !== undefined) event.preventDefault();
+  };
+  window.addEventListener("beforeunload", warn);
+  return () => window.removeEventListener("beforeunload", warn);
 }
 
 /** Gives a file to the user, as a download. */

@@ -9,8 +9,9 @@ import {
   type ProjectImage,
   readImageSize,
 } from "@fennec-wge/format";
+import { isTauri } from "@tauri-apps/api/core";
 import { createSignal, For, flush, onSettled, Show } from "solid-js";
-import { canPickFolder, download, pickFolder } from "./browser-files.ts";
+import { canPickFolder, download, guardClosing, pickFolder } from "./browser-files.ts";
 import { type EditedImage, ImageDialog } from "./image-dialog.tsx";
 import { suggestImagePath } from "./image-import.ts";
 import {
@@ -41,13 +42,17 @@ export function App() {
     return current !== undefined && hasUnsavedChanges(current);
   };
 
-  onSettled(() => {
-    const warn = (event: BeforeUnloadEvent) => {
-      if (unsaved()) event.preventDefault();
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  });
+  /** Tells whether files are being written, which can be formatting fixes without edits. */
+  const saving = () => {
+    const current = open();
+    return busy() && current !== undefined && canSave(current);
+  };
+
+  onSettled(() =>
+    guardClosing(() =>
+      unsaved() || saving() ? "Close Fennec and lose the unsaved changes?" : undefined,
+    ),
+  );
 
   /**
    * Runs one action at a time, and shows its error. Buttons are disabled meanwhile, which
@@ -80,9 +85,9 @@ export function App() {
       // Asked after picking: browsers open the picker only just after a click.
       const storage = await pick();
       if (storage === undefined) return;
-      if (unsaved() && !window.confirm("Open another project and lose the unsaved changes?")) {
-        return;
-      }
+      // The desktop app answers later, with a promise, unlike browsers.
+      const question = "Open another project and lose the unsaved changes?";
+      if (unsaved() && !(await window.confirm(question))) return;
       setOpen(await openProject(storage));
     });
 
@@ -148,7 +153,9 @@ export function App() {
             Open folder
           </button>
         </Show>
-        <FileButton label="Open zip" accept=".zip" disabled={busy()} onPick={openZip} />
+        <Show when={!isTauri()}>
+          <FileButton label="Open zip" accept=".zip" disabled={busy()} onPick={openZip} />
+        </Show>
         <Show when={open()}>
           {(current) => (
             <>
@@ -190,8 +197,8 @@ export function App() {
               <h2>Open a project to start</h2>
               <p>
                 {canPickFolder()
-                  ? "Pick the folder that holds its fennec.json, or a zip of it."
-                  : "Pick a zip of its folder. This browser cannot open folders: Chrome, Edge and the desktop app can."}
+                  ? "A Fennec project is a folder: pick the one that holds fennec.json."
+                  : "A Fennec project is a folder. This browser does not let Fennec save into one, so open a zip of it instead; saving downloads a new zip. To work directly in the folder, use Chrome or Edge."}
               </p>
             </section>
           }

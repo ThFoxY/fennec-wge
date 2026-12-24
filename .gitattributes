@@ -27,4 +27,5 @@
 
 # Generated files: hide from diffs and language stats.
 pnpm-lock.yaml linguist-generated=true -diff
+Cargo.lock linguist-generated=true -diff
 .claude/skills/** linguist-generated=true

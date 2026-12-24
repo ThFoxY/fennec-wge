@@ -108,13 +108,70 @@ jobs:
           path: apps/${{ matrix.app }}/test-results/
           retention-days: 7
 
+  # The desktop app compiles on each system; its logic is tested with the editor.
+  desktop:
+    name: desktop (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          # The build runs code from many crates: leave no token for it on the disk.
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Set up Rust
+        id: rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Install the libraries of the system's web view
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev
+
+      - name: Cache the compiled Rust dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/desktop/src-tauri/target
+          key: desktop-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the desktop app
+        run: pnpm --filter @fennec-wge/desktop exec tauri build --debug -- --locked
+        env:
+          # Keeps the cached folder small.
+          CARGO_INCREMENTAL: 0
+          CARGO_PROFILE_DEV_DEBUG: 0
+
   # Single required status check for branch protection.
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [verify, e2e]
+    needs: [verify, e2e, desktop]
     runs-on: ubuntu-latest
     steps:
-      - name: All verify and e2e jobs passed
-        if: needs.verify.result != 'success' || needs.e2e.result != 'success'
+      - name: All verify, e2e and desktop jobs passed
+        if: needs.verify.result != 'success' || needs.e2e.result != 'success' || needs.desktop.result != 'success'
         run: exit 1
