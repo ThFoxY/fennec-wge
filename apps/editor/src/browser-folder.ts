@@ -20,6 +20,7 @@ const REASONS: Readonly<Record<string, string>> = {
 export function browserFolder(root: Folder): FolderAccess {
   return {
     name: root.name,
+    maxSize: Number.POSITIVE_INFINITY,
     async readFolder(path) {
       const folder = path === "" ? root : await findFolder(root, path.split("/"));
       const entries: { name: string; kind: "file" | "folder" }[] = [];

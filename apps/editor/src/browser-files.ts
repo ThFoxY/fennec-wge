@@ -39,13 +39,16 @@ export async function pickFolder(): Promise<ProjectStorage | undefined> {
 }
 
 /**
- * Asks the user before the page or the window closes, while `question` gives something to
- * ask. Browsers show their own words. Returns how to stop.
+ * Asks the user before the page closes or reloads, or the window closes, while `question`
+ * gives something to ask. Browsers show their own words. Returns how to stop.
  */
 export function guardClosing(question: () => string | undefined): () => void {
   if (isTauri()) {
     void import("./desktop-folder.ts").then(({ askBeforeClosing }) => askBeforeClosing(question));
-    return () => undefined;
+    // The web view's menu can reload the page, and macOS does so without asking.
+    window.addEventListener("contextmenu", (event) => {
+      if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
+    });
   }
   const warn = (event: BeforeUnloadEvent) => {
     if (question() !== undefined) event.preventDefault();

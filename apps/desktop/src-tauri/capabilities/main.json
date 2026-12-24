@@ -15,6 +15,14 @@
     "fs:allow-remove",
     "fs:allow-rename",
     "fs:allow-write-file",
-    { "identifier": "fs:scope", "deny": [{ "path": "**/.git" }, { "path": "**/.git/**" }] }
+    {
+      "identifier": "fs:scope",
+      "deny": [
+        { "path": "**/.git" },
+        { "path": "**/.git/**" },
+        { "path": "**/.git[. :]*" },
+        { "path": "**/.git[. :]*/**" }
+      ]
+    }
   ]
 }

@@ -6,6 +6,7 @@ function memoryFolder(paths: readonly string[], links: readonly string[] = []) {
   const read: string[] = [];
   const access: FolderAccess = {
     name: "game",
+    maxSize: 1000,
     async readFolder(folder) {
       const prefix = folder === "" ? "" : `${folder}/`;
       const entries = new Map<string, FolderEntry>();
@@ -59,6 +60,13 @@ describe("folderStorage", () => {
     await expect(folderStorage(inside.access).list()).rejects.toThrow(
       "assets/shared is a symbolic link",
     );
+  });
+
+  it("refuses what is neither a file nor a folder", async () => {
+    const { access } = memoryFolder([]);
+    const entries: FolderEntry[] = [{ name: "fennec.json", kind: "special" }];
+    const pipe = { ...access, readFolder: async () => entries };
+    await expect(folderStorage(pipe).list()).rejects.toThrow("fennec.json is neither a file");
   });
 
   it("stops at a depth no project has", async () => {

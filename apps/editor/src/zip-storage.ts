@@ -6,10 +6,7 @@
 import { DEFAULT_READ_LIMITS } from "@fennec-wge/cli/project-rules";
 import { MANIFEST_PATH } from "@fennec-wge/format";
 import { unzipSync, zipSync } from "fflate";
-import { type ProjectStorage, ProjectStorageError } from "./project-storage.ts";
-
-/** Most bytes a zip may hold once unpacked: a small zip can claim to hold terabytes. */
-export const MAX_UNPACKED_SIZE = 1024 * 1024 * 1024;
+import { MAX_SIZE_IN_MEMORY, type ProjectStorage, ProjectStorageError } from "./project-storage.ts";
 
 /** Every file gets this date, so the same project gives the same zip. */
 const ZIP_DATE = new Date(1980, 0, 1);
@@ -22,7 +19,7 @@ export function zipStorage(
   name: string,
   zip: Uint8Array,
   download: (name: string, zip: Blob) => void,
-  maxUnpackedSize = MAX_UNPACKED_SIZE,
+  maxUnpackedSize = MAX_SIZE_IN_MEMORY,
 ): ProjectStorage {
   // shortcut: unpacks on the page's thread, move to a worker when large projects freeze it.
   let entries = unpack(name, zip, maxUnpackedSize);

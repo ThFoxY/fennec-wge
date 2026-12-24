@@ -12,7 +12,8 @@ import { type ProjectStorage, ProjectStorageError } from "./project-storage.ts";
 /** Something a folder holds. */
 export interface FolderEntry {
   readonly name: string;
-  readonly kind: "file" | "folder" | "link";
+  /** `special` is anything else, such as a pipe, which could be read without end. */
+  readonly kind: "file" | "folder" | "link" | "special";
 }
 
 /** The calls to the disk a project folder needs, with paths inside it, separated by `/`. */
@@ -21,7 +22,10 @@ export interface FolderAccess {
   readonly name: string;
   /** Lists a folder; `""` is the project folder itself. */
   readFolder(path: string): Promise<readonly FolderEntry[]>;
-  readFile(path: string): Promise<Blob>;
+  /** Reads a file. One read whole in memory fails when it is larger than `room`, in bytes. */
+  readFile(path: string, room: number): Promise<Blob>;
+  /** Most bytes all the files may hold; `Infinity` when they stay on the disk. */
+  readonly maxSize: number;
   /** Replaces a file whole, or creates it with its folders. */
   writeFile(path: string, content: Blob): Promise<void>;
   removeFile(path: string): Promise<void>;
@@ -47,6 +51,7 @@ export function folderStorage(access: FolderAccess): ProjectStorage {
     async list() {
       const files = new Map<string, Blob>();
       let count = 0;
+      let room = access.maxSize;
       const visit = async (folder: string, levels: number): Promise<void> => {
         const entries = await disk(`read the folder ${folder || access.name}`, () =>
           access.readFolder(folder),
@@ -66,13 +71,20 @@ export function folderStorage(access: FolderAccess): ProjectStorage {
               `Cannot open the project: ${path} is a symbolic link, and Fennec does not follow links`,
             );
           }
+          if (kind === "special") {
+            throw new ProjectStorageError(
+              `Cannot open the project: ${path} is neither a file nor a folder`,
+            );
+          }
           if (kind === "folder") {
             if (levels > 0) await visit(path, levels - 1);
           } else if (classifyPath(path).kind === "other") {
             // Listed for its name only: a sound can be large, and nothing reads it yet.
             files.set(path, new Blob());
           } else {
-            files.set(path, await disk(`read ${path}`, () => access.readFile(path)));
+            const content = await disk(`read ${path}`, () => access.readFile(path, room));
+            room -= content.size;
+            files.set(path, content);
           }
         }
       };

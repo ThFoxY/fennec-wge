@@ -35,7 +35,9 @@ vi.mock("@tauri-apps/plugin-fs", () => {
     rename: text((from: string, to: string) =>
       failing.rename ? Promise.reject(new Error("the disk is full")) : disk.rename(from, to),
     ),
-    writeFile: text((path: string, bytes: Uint8Array) => disk.writeFile(path, bytes)),
+    writeFile: text((path: string, bytes: Uint8Array, options?: { createNew: boolean }) =>
+      disk.writeFile(path, bytes, { flag: options?.createNew ? "wx" : "w" }),
+    ),
   };
 });
 
@@ -76,6 +78,13 @@ describe("desktopFolder", () => {
     );
     expect(readFileSync(join(folder, "fennec.json"), "utf8")).toBe(before);
     expect(readdirSync(join(folder, ".fennec"))).toEqual([]);
+  });
+
+  it("refuses a project too large to hold in memory, all files together", async () => {
+    writeFileSync(join(folder, "assets/a.png"), new Uint8Array(600 * 1024));
+    writeFileSync(join(folder, "assets/b.png"), new Uint8Array(600 * 1024));
+    const storage = folderStorage(desktopFolder(folder, 1024 * 1024));
+    await expect(storage.list()).rejects.toThrow("this project is larger than 1 MiB");
   });
 
   it("removes files, and says why it cannot", async () => {

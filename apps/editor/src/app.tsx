@@ -42,8 +42,16 @@ export function App() {
     return current !== undefined && hasUnsavedChanges(current);
   };
 
+  /** Tells whether files are being written, which can be formatting fixes without edits. */
+  const saving = () => {
+    const current = open();
+    return busy() && current !== undefined && canSave(current);
+  };
+
   onSettled(() =>
-    guardClosing(() => (unsaved() ? "Close Fennec and lose the unsaved changes?" : undefined)),
+    guardClosing(() =>
+      unsaved() || saving() ? "Close Fennec and lose the unsaved changes?" : undefined,
+    ),
   );
 
   /**
