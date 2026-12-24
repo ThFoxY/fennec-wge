@@ -9,7 +9,7 @@
     "dev": "node --conditions=@fennec-wge/source node_modules/vite/bin/vite.js --configLoader native --open",
     "build": "node --conditions=@fennec-wge/source node_modules/vite/bin/vite.js build --configLoader native",
     "typecheck": "tsc -p tsconfig.json",
-    "test:e2e": "playwright test"
+    "test:e2e": "node --conditions=@fennec-wge/source node_modules/@playwright/test/cli.js test"
   },
   "dependencies": {
     "@fennec-wge/cli": "workspace:*",
