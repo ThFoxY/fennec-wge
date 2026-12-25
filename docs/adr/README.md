@@ -81,3 +81,5 @@ Use [the template](template.md), or the `new-adr` agent skill.
 | [0066](0066-editor-state-is-the-project-text.md)             | Keep the open project as its files' text, replaced whole by each edit                                    | Proposed |
 | [0067](0067-project-storage-per-platform.md)                | Reach project files through one storage interface per platform                                           | Proposed |
 | [0068](0068-desktop-app-permissions.md)                     | Give the desktop app only the folder the user picks                                                      | Proposed |
+| [0069](0069-undo-and-redo-keep-earlier-files.md)            | Undo and redo by keeping the project's earlier files                                                     | Proposed |
+| [0070](0070-scene-editor-draws-with-the-game-renderer.md)   | Draw the scene editor with the game's renderer, without running the game                                 | Proposed |
