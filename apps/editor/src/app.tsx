@@ -302,14 +302,15 @@ export function App() {
           )}
         </Show>
       </main>
-      <Show when={edited()}>
+      <Show when={edited()} keyed>
         {(image) => (
           <ImageDialog
-            image={image()}
+            image={image}
             error={error()}
             taken={open()?.current.files.keys() ?? []}
-            onClose={() => setEdited(undefined)}
-            onSubmit={(path, settings) => submitImage(path, image().content, settings)}
+            // The browser says so a moment after: another image may already be open.
+            onClose={() => setEdited((now) => (now === image ? undefined : now))}
+            onSubmit={(path, settings) => submitImage(path, image.content, settings)}
           />
         )}
       </Show>

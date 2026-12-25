@@ -76,6 +76,19 @@ test("changes the settings of an image with the keyboard alone", async ({ page }
   await expect(page.getByText("Unsaved changes")).toBeVisible();
 });
 
+test("opens an image again as soon as its dialog closes", async ({ page }) => {
+  await openZip(page, sampleZip());
+  const name = "assets/sprites/gem-0.png";
+  await page.getByRole("button", { name }).click();
+  await expect(page.getByRole("dialog", { name })).toBeVisible();
+  // The browser says that a dialog closed a moment later: both happen before that.
+  await page.evaluate((path) => {
+    document.querySelector("dialog")?.close();
+    document.querySelector<HTMLElement>(`button[data-image="${path}"]`)?.click();
+  }, name);
+  await page.getByRole("dialog", { name }).getByLabel("Filtering").selectOption("Pixel art");
+});
+
 test("saves the image as it was imported, even if the file changes after", async ({
   page,
 }, testInfo) => {
