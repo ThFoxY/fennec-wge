@@ -43,15 +43,15 @@
     "verify": "pnpm run lint && pnpm run typecheck && pnpm run test:coverage && pnpm run test:replays && pnpm run build && pnpm run check:size"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.12",
     "@changesets/changelog-github": "2.0.1",
-    "@changesets/cli": "3.1.0",
-    "@playwright/mcp": "0.0.86",
-    "@types/node": "26.6.11",
+    "@changesets/cli": "3.2.0",
+    "@playwright/mcp": "0.0.88",
+    "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.1.2",
-    "lefthook": "2.2.4",
-    "typescript": "7.0.2",
-    "vite": "8.4.1",
+    "lefthook": "2.3.3",
+    "typescript": "7.1.2",
+    "vite": "8.4.5",
     "vitest": "5.1.2"
   }
 }
