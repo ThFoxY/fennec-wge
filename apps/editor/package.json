@@ -26,8 +26,8 @@
   },
   "devDependencies": {
     "@fennec-wge/test-utils": "workspace:*",
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.1",
     "@solidjs/vite-plugin": "3.0.1",
-    "vite": "8.4.1"
+    "vite": "8.4.5"
   }
 }
