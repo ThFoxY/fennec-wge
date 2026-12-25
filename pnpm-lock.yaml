@@ -261,9 +261,15 @@ importers:
       '@fennec-wge/format':
         specifier: workspace:*
         version: link:../../packages/format
+      '@fennec-wge/plugins-core':
+        specifier: workspace:*
+        version: link:../../packages/plugins-core
       '@fennec-wge/renderer':
         specifier: workspace:*
         version: link:../../packages/renderer
+      '@fennec-wge/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
       '@solidjs/web':
         specifier: 2.0.6
         version: 2.0.6(solid-js@2.0.6)

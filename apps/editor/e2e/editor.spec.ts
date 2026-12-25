@@ -1,41 +1,12 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { expect, type Page, test } from "@playwright/test";
-import { strToU8, unzipSync, zipSync } from "fflate";
+import { writeFileSync } from "node:fs";
+import type { Page } from "@playwright/test";
 import { sampleFiles } from "../src/project-files.fixture.ts";
-
-// An error in the page, or a warning from Solid, fails the test.
-let pageErrors: string[] = [];
-test.beforeEach(async ({ page }) => {
-  pageErrors = [];
-  page.on("pageerror", (error) => pageErrors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error" || message.type() === "warning") pageErrors.push(message.text());
-  });
-  await page.goto("/");
-});
-test.afterEach(() => {
-  expect(pageErrors, "errors in the page").toEqual([]);
-});
-
-/** The sample project in a folder of a zip, with a file that is not Fennec's. */
-function sampleZip(changes: Record<string, string> = {}) {
-  const files = new Map([...sampleFiles(), ["README.md", strToU8("My game")] as const]);
-  for (const [path, text] of Object.entries(changes)) files.set(path, strToU8(text));
-  const entries = [...files].map(([path, bytes]) => [`my-game/${path}`, bytes] as const);
-  return {
-    name: "my-game.zip",
-    mimeType: "application/zip",
-    buffer: Buffer.from(zipSync(Object.fromEntries(entries))),
-  };
-}
+import { download, expect, openZip, sampleZip, test } from "./editor-page.ts";
 
 function image(name: string) {
   const bytes = sampleFiles().get("assets/sprites/fennec.png") as Uint8Array;
   return { name, mimeType: "image/png", buffer: Buffer.from(bytes) };
 }
-
-const openZip = (page: Page, file: ReturnType<typeof sampleZip>) =>
-  page.locator('input[aria-label="Open zip"]').setInputFiles(file);
 
 /** Imports an image cut into a grid of 16 × 16 cells. */
 async function importHero(page: Page) {
@@ -74,23 +45,17 @@ test("opens a zip, imports an image and downloads the project", async ({ page })
   await expect(page.getByRole("heading", { name: "Objects (4)" })).toBeVisible();
   await importHero(page);
 
-  const downloading = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download zip" }).click();
-  const download = await downloading;
-  expect(download.suggestedFilename()).toBe("my-game.zip");
+  const saved = await download(page);
   await expect(page.getByRole("status")).toHaveText("Saved my-game.zip");
   await expect(page.getByText("Unsaved changes")).toBeHidden();
   await expect(page.getByText("No problems found.")).toBeVisible();
 
-  const saved = unzipSync(new Uint8Array(readFileSync(await download.path())));
   for (const [path, bytes] of sampleFiles()) {
-    expect(Buffer.from(saved[`my-game/${path}`] ?? []).equals(bytes), path).toBe(true);
+    expect(saved.get(path)?.equals(bytes), path).toBe(true);
   }
-  expect(Buffer.from(saved["my-game/README.md"] ?? []).toString()).toBe("My game");
-  expect(Buffer.from(saved["my-game/assets/hero.png"] ?? []).equals(image("").buffer)).toBe(true);
-  expect(Buffer.from(saved["my-game/assets/hero.png.json"] ?? []).toString()).toContain(
-    '"cellWidth": 16',
-  );
+  expect(saved.get("README.md")?.toString()).toBe("My game");
+  expect(saved.get("assets/hero.png")?.equals(image("").buffer)).toBe(true);
+  expect(saved.get("assets/hero.png.json")?.toString()).toContain('"cellWidth": 16');
 });
 
 test("changes the settings of an image with the keyboard alone", async ({ page }) => {
@@ -121,10 +86,8 @@ test("saves the image as it was imported, even if the file changes after", async
   await page.getByRole("dialog").getByRole("button", { name: "Import" }).click();
   await expect(page.getByRole("button", { name: "assets/hero.png" })).toBeFocused();
   writeFileSync(file, "changed since");
-  const downloading = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download zip" }).press("Enter");
-  const saved = unzipSync(new Uint8Array(readFileSync(await (await downloading).path())));
-  expect(Buffer.from(saved["my-game/assets/hero.png"] ?? []).equals(image("").buffer)).toBe(true);
+  const saved = await download(page);
+  expect(saved.get("assets/hero.png")?.equals(image("").buffer)).toBe(true);
   // The button is disabled once saved: the focus goes to the message, not back to the top.
   await expect(page.getByRole("status")).toBeFocused();
 });

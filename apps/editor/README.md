@@ -2,15 +2,15 @@
 
 The Fennec editor, a SolidJS web app ([ADR-0011](../../docs/adr/0011-solidjs-for-the-editor.md)).
 It opens a game project from a folder (Chromium browsers) or a zip file (every browser),
-shows what it holds and its problems, imports images with a preview of their grid, and
-saves. The scene editor comes in M9, the event editor in M10 and the preview in M11: see
-[ROADMAP.md](../../ROADMAP.md).
+shows what it holds and its problems, imports images with a preview of their grid, edits
+scenes, and saves. Every edit can be undone. The size and variables of instances come later in
+M9, the event editor in M10 and the preview in M11: see [ROADMAP.md](../../ROADMAP.md).
 
 |                       |                                                                                                              |
 | --------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Layer                 | Authoring (see [ARCHITECTURE.md](../../ARCHITECTURE.md))                                                     |
-| Internal dependencies | `@fennec-wge/format`, `@fennec-wge/cli` (`project-rules` only), `@fennec-wge/renderer` (grid geometry only)  |
-| Decisions             | [ADR-0066](../../docs/adr/0066-editor-state-is-the-project-text.md) (state), [ADR-0067](../../docs/adr/0067-project-storage-per-platform.md) (files) |
+| Internal dependencies | `@fennec-wge/format`, `@fennec-wge/cli` (`project-rules` only), `@fennec-wge/renderer`, `@fennec-wge/plugins-core` and `@fennec-wge/runtime` (to draw scenes) |
+| Decisions             | [ADR-0066](../../docs/adr/0066-editor-state-is-the-project-text.md) (state), [ADR-0067](../../docs/adr/0067-project-storage-per-platform.md) (files), [ADR-0069](../../docs/adr/0069-undo-and-redo-keep-earlier-files.md) (undo), [ADR-0070](../../docs/adr/0070-scene-editor-draws-with-the-game-renderer.md) (scenes) |
 
 ## Usage
 
@@ -24,12 +24,29 @@ pnpm --filter @fennec-wge/editor run test:e2e                # Chromium, Firefox
 
 To try it, open the folder `apps/demo/project`, or a zip of it.
 
+## Keys in the scene
+
+| Key                                | Action                                                        |
+| ---------------------------------- | ------------------------------------------------------------- |
+| Arrows                             | Move the selection by one grid step, or the view if none      |
+| Shift + arrows                     | Move the selection by one pixel                               |
+| Enter                              | Place the chosen object in the center of the view             |
+| Delete, Backspace                  | Remove the selection                                          |
+| Escape                             | Cancel a drag, stop placing, or clear the selection           |
+| `+`, `-`, `0`                      | Zoom in, zoom out, show the whole scene                       |
+| Ctrl/Cmd + Z, Ctrl/Cmd + Shift + Z | Undo, redo, anywhere but in a text field (Ctrl + Y also redoes) |
+
 ## Source files
 
 | File                                  | Role                                                                      |
 | ------------------------------------- | ------------------------------------------------------------------------- |
 | `app.tsx`, `image-dialog.tsx`         | The window, and the dialog that imports an image or changes its settings  |
-| `open-project.ts`                     | The open project: edits, unsaved changes, saving                          |
+| `project-panels.tsx`                  | The panels that show the project's problems, scenes and images            |
+| `scene-editor.tsx`, `layers-panel.tsx`, `scene-overlay.tsx` | The scene editor, its layers, and the lines over the scene |
+| `scene-state.ts`, `scene-gestures.ts` | What the scene editor remembers, and what the pointer and keys do         |
+| `scene-view.ts`, `scene-canvas.ts`    | Looks and places of instances, and the canvas the renderer draws on       |
+| `scene-edits.ts`                      | Edits of instances and layers                                             |
+| `open-project.ts`                     | The open project: edits, undo and redo, unsaved changes, saving           |
 | `read-project.ts`                     | Reads a storage into the files `@fennec-wge/format` takes                 |
 | `project-storage.ts`                  | The interface of a place that holds a project                             |
 | `folder-storage.ts`, `zip-storage.ts` | A folder on disk, and a zip file                                          |

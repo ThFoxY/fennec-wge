@@ -1,38 +1,24 @@
 import { DEFAULT_IMAGE_SETTINGS } from "@fennec-wge/format";
 import { describe, expect, it } from "vitest";
+import { memoryStorage } from "./memory-storage.fixture.ts";
 import {
   canSave,
   hasUnsavedChanges,
   isBlocked,
+  MAX_UNDO_STEPS,
+  type OpenProject,
   openProject,
+  redo,
   SaveError,
   saveProject,
   setImage,
+  undo,
 } from "./open-project.ts";
 import { sampleFiles } from "./project-files.fixture.ts";
-import type { ProjectStorage, StorageChanges } from "./project-storage.ts";
+import type { ProjectStorage } from "./project-storage.ts";
 import { readProject } from "./read-project.ts";
 
 const HERO = "assets/hero.png";
-
-/** A storage in memory, which remembers what each save changed. */
-function memoryStorage(files: Map<string, Uint8Array<ArrayBuffer> | string> = sampleFiles()) {
-  const blobs = new Map<string, Blob>([...files].map(([path, data]) => [path, new Blob([data])]));
-  const saves: StorageChanges[] = [];
-  const storage: ProjectStorage = {
-    name: "sample",
-    saveLabel: "Save",
-    list: async () => new Map(blobs),
-    apply: async (changes) => {
-      saves.push(changes);
-      for (const [path, blob] of changes.write) blobs.set(path, blob);
-      for (const path of changes.remove) {
-        if (!blobs.delete(path)) throw new Error(`${path} is not there`);
-      }
-    },
-  };
-  return { storage, blobs, saves };
-}
 
 function samplePng(): Blob {
   const bytes = sampleFiles().get("assets/sprites/fennec.png");
@@ -193,7 +179,69 @@ describe("openProject and saveProject", () => {
     expect(await blobs.get(`${path}.json`)?.text()).toBe(before);
     expect(hasUnsavedChanges(saved)).toBe(false);
   });
+});
 
+describe("undo and redo", () => {
+  const pixel = { ...DEFAULT_IMAGE_SETTINGS, filtering: "pixel" } as const;
+  const smooth = { ...DEFAULT_IMAGE_SETTINGS, filtering: "smooth" } as const;
+  const filtering = (open: OpenProject) =>
+    open.project?.images.find(({ path }) => path === HERO)?.settings.filtering;
+
+  it("goes back and forth between edits, and forgets what was undone after a new one", async () => {
+    const { open } = await canonicalProject();
+    expect(undo(open)).toBe(open);
+    expect(redo(open)).toBe(open);
+    const png = samplePng();
+    const first = await setImage(open, HERO, png, pixel);
+    const second = await setImage(first, HERO, png, smooth);
+    expect(filtering(undo(second))).toBe("pixel");
+    expect(filtering(undo(undo(second)))).toBeUndefined();
+    expect(hasUnsavedChanges(undo(undo(second)))).toBe(false);
+    expect(filtering(redo(redo(undo(undo(second)))))).toBe("smooth");
+    const other = await setImage(undo(second), HERO, png, DEFAULT_IMAGE_SETTINGS);
+    expect(other.future).toEqual([]);
+    expect(filtering(undo(other))).toBe("pixel");
+  });
+
+  it("keeps a limited number of steps", async () => {
+    let { open } = await canonicalProject();
+    const png = samplePng();
+    for (let step = 0; step < MAX_UNDO_STEPS + 3; step++) {
+      open = await setImage(open, HERO, png, step % 2 === 0 ? pixel : smooth);
+    }
+    expect(open.past.length).toBe(MAX_UNDO_STEPS);
+  });
+
+  it("undoes across a save, and can save each state exactly", async () => {
+    const { open, blobs, saves } = await canonicalProject();
+    const before = await bytesOf(blobs);
+    const saved = await saveProject(await setImage(open, HERO, samplePng(), pixel));
+    const after = await bytesOf(blobs);
+    expect(hasUnsavedChanges(saved)).toBe(false);
+    const undone = undo(saved);
+    expect(hasUnsavedChanges(undone)).toBe(true);
+    const savedAgain = await saveProject(undone);
+    // Only the image imported goes: the others did not change.
+    expect([...(saves[1]?.write.keys() ?? [])]).toEqual([]);
+    expect(saves[1]?.remove.toSorted()).toEqual([HERO, `${HERO}.json`]);
+    expect(await bytesOf(blobs)).toEqual(before);
+    await saveProject(redo(savedAgain));
+    expect(await bytesOf(blobs)).toEqual(after);
+  });
+
+  it("forgets the edits when a save finds other files changed, so undo keeps them", async () => {
+    const { open, blobs } = await canonicalProject();
+    const edited = await setImage(open, HERO, samplePng(), pixel);
+    const scene = "scenes/level-1/level-1.events";
+    const pulled = `${await blobs.get(scene)?.text()}\n# A comment from a teammate\n`;
+    blobs.set(scene, new Blob([pulled]));
+    const saved = await saveProject(edited);
+    expect(saved.current.files.get(scene)).toBe(pulled);
+    expect(saved.past).toEqual([]);
+  });
+});
+
+describe("broken projects", () => {
   it("shows a broken project with its problems, and does not save it", async () => {
     const files = new Map<string, Uint8Array<ArrayBuffer> | string>(sampleFiles());
     files.set("objects/coin.object.json", "{");
