@@ -3,6 +3,9 @@
  * fallback, nothing older. This is the only code that imports PixiJS. Browser only.
  */
 import type { GameData, ImageSettings } from "@fennec-wge/runtime";
+// Pages with a strict Content Security Policy, such as the editor, forbid the functions PixiJS
+// would write at run time: this replaces them (docs/adr/0070).
+import "pixi.js/unsafe-eval";
 import {
   autoDetectRenderer,
   Container,

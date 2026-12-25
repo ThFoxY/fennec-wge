@@ -169,6 +169,10 @@ fieldset input {
   width: 100%;
 }
 
+fieldset label.check input {
+  width: auto;
+}
+
 figure {
   margin: 0;
   text-align: center;
@@ -192,4 +196,127 @@ figure path {
   display: flex;
   gap: 0.5rem;
   justify-content: end;
+}
+
+.scene-editor {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr) minmax(12rem, 16rem);
+  grid-column: 1 / -1;
+  gap: 0.75rem;
+}
+
+@media (width < 50rem) {
+  .scene-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.scene-tools,
+.scene-info {
+  grid-column: 1 / -1;
+}
+
+.scene-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.scene-objects,
+.scene-side {
+  overflow-y: auto;
+  max-height: 65vh;
+}
+
+.scene-objects button {
+  width: 100%;
+  margin-block-end: 0.25rem;
+  text-align: start;
+}
+
+button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+button[aria-current="true"] {
+  font-weight: bold;
+}
+
+.scene-view {
+  position: relative;
+  overflow: hidden;
+  height: max(20rem, 65vh);
+  cursor: grab;
+  touch-action: none;
+}
+
+.scene-view.placing {
+  cursor: copy;
+}
+
+.scene-view svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.scene-view path {
+  fill: none;
+  stroke-width: 1;
+}
+
+.scene-view .outside {
+  /* Instances out of the scene can still be seen. */
+  fill: color-mix(in srgb, var(--background) 75%, transparent);
+}
+
+.scene-view .edge,
+.scene-view .boxes {
+  stroke: var(--border);
+}
+
+/* Filled with the grid's pattern. */
+.scene-view .grid {
+  fill: url("#scene-grid");
+}
+
+.scene-view .grid-line {
+  stroke: #8886;
+}
+
+.scene-view .game-screen {
+  stroke: var(--accent);
+  stroke-dasharray: 6 4;
+}
+
+/* Seen on every picture: light inside dark. */
+.scene-view .selected {
+  stroke: #ffffff;
+  stroke-width: 2;
+  filter: drop-shadow(0 0 1px #000000) drop-shadow(0 0 1px #000000);
+}
+
+.scene-side {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+}
+
+.scene-side select,
+.scene-side input:not([type="checkbox"], [type="radio"]) {
+  width: 100%;
+}
+
+.layers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.layers .buttons {
+  flex-wrap: wrap;
+  justify-content: start;
 }

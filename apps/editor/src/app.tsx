@@ -3,30 +3,34 @@
  */
 import {
   DEFAULT_IMAGE_SETTINGS,
-  formatProblem,
   type ImageSettings,
-  type Project,
   type ProjectImage,
   readImageSize,
 } from "@fennec-wge/format";
 import { isTauri } from "@tauri-apps/api/core";
-import { createSignal, For, flush, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, flush, onSettled, Show } from "solid-js";
 import { canPickFolder, download, guardClosing, pickFolder } from "./browser-files.ts";
 import { type EditedImage, ImageDialog } from "./image-dialog.tsx";
 import { suggestImagePath } from "./image-import.ts";
 import {
   canSave,
   hasUnsavedChanges,
-  isBlocked,
   type OpenProject,
   openProject,
+  redo,
   SaveError,
   saveProject,
   setImage,
+  undo,
 } from "./open-project.ts";
+import { Contents, FileButton, Problems } from "./project-panels.tsx";
 import { type ProjectStorage, ProjectStorageError } from "./project-storage.ts";
 import { readImageHeader } from "./read-project.ts";
+import { SceneEditor } from "./scene-editor.tsx";
 import { zipStorage } from "./zip-storage.ts";
+
+/** Fields where Ctrl+Z belongs to the browser. */
+const TEXT_FIELDS = "input:not([type=checkbox], [type=radio])";
 
 export function App() {
   const [open, setOpen] = createSignal<OpenProject | undefined>(undefined);
@@ -34,6 +38,15 @@ export function App() {
   const [error, setError] = createSignal("");
   const [status, setStatus] = createSignal("");
   const [edited, setEdited] = createSignal<EditedImage | undefined>(undefined);
+
+  const [pickedScene, setPickedScene] = createSignal<string | undefined>(undefined);
+  /** The scene in the scene editor: the one picked, or the one the game starts with. */
+  const scene = createMemo(() => {
+    const project = open()?.project;
+    const find = (id: string | undefined) =>
+      project?.scenes.find(({ definition }) => definition.id === id);
+    return find(pickedScene()) ?? find(project?.manifest.startSceneId);
+  });
 
   let statusLine: HTMLElement | undefined;
 
@@ -54,10 +67,18 @@ export function App() {
     ),
   );
 
-  /**
-   * Runs one action at a time, and shows its error. Buttons are disabled meanwhile, which
-   * takes the focus away from them: it is given back, or goes to the status line.
-   */
+  /** Gives the focus back when a button was disabled with it, or to the status line. */
+  const restoreFocus = (focused: Element | null) => {
+    flush();
+    // A button just disabled stays the active element until the page is next drawn.
+    const isLost = () =>
+      document.activeElement === document.body || document.activeElement?.matches(":disabled");
+    if (!isLost()) return;
+    if (focused instanceof HTMLElement) focused.focus();
+    if (isLost()) statusLine?.focus();
+  };
+
+  /** Runs one action at a time, and shows its error. Buttons are disabled meanwhile. */
   const run = async (action: () => Promise<void>): Promise<void> => {
     if (busy()) return;
     const focused = document.activeElement;
@@ -72,13 +93,44 @@ export function App() {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       setBusy(false);
-      flush();
-      if (document.activeElement === document.body) {
-        if (focused instanceof HTMLElement) focused.focus();
-        if (document.activeElement === document.body) statusLine?.focus();
-      }
+      restoreFocus(focused);
     }
   };
+
+  /** Makes an edit at once; false when it is refused, with the reason shown. */
+  const edit = (change: (open: OpenProject) => OpenProject): boolean => {
+    const current = open();
+    // Saving ends with the project it started from: an edit made meanwhile would be lost.
+    if (busy() || current === undefined) return false;
+    const focused = document.activeElement;
+    setStatus("");
+    try {
+      setOpen(change(current));
+      setError("");
+      return true;
+    } catch (caught) {
+      if (!(caught instanceof ProjectStorageError)) console.error(caught);
+      setError(caught instanceof Error ? caught.message : String(caught));
+      return false;
+    } finally {
+      // Also applies the edit: the next one of the same event must start from it.
+      restoreFocus(focused);
+    }
+  };
+
+  onSettled(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || edited() !== undefined) return;
+      // Text fields undo what is typed in them.
+      if (event.target instanceof Element && event.target.matches(TEXT_FIELDS)) return;
+      const key = event.key.toLowerCase();
+      if (key !== "z" && key !== "y") return;
+      event.preventDefault();
+      edit(key === "y" || event.shiftKey ? redo : undo);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const openFrom = (pick: () => Promise<ProjectStorage | undefined>) =>
     run(async () => {
@@ -167,6 +219,20 @@ export function App() {
               </p>
               <button
                 type="button"
+                disabled={busy() || current().past.length === 0}
+                onClick={() => edit(undo)}
+              >
+                Undo
+              </button>
+              <button
+                type="button"
+                disabled={busy() || current().future.length === 0}
+                onClick={() => edit(redo)}
+              >
+                Redo
+              </button>
+              <button
+                type="button"
                 class="primary"
                 disabled={busy() || !canSave(current())}
                 onClick={save}
@@ -205,12 +271,33 @@ export function App() {
         >
           {(current) => (
             <>
+              <Show when={scene()?.definition.id} keyed>
+                {(_sceneId) => (
+                  <Show when={scene()}>
+                    {(shown) => (
+                      <Show when={current().project}>
+                        {(project) => (
+                          <SceneEditor
+                            project={project()}
+                            images={current().current.images}
+                            scene={shown()}
+                            busy={busy()}
+                            onEdit={edit}
+                          />
+                        )}
+                      </Show>
+                    )}
+                  </Show>
+                )}
+              </Show>
               <Problems open={current()} />
               <Show when={current().project}>
                 {(project) => (
                   <Contents
                     project={project()}
+                    sceneId={scene()?.definition.id}
                     busy={busy()}
+                    onOpenScene={setPickedScene}
                     onImport={importImage}
                     onEditImage={editImage}
                   />
@@ -220,145 +307,18 @@ export function App() {
           )}
         </Show>
       </main>
-      <Show when={edited()}>
+      <Show when={edited()} keyed>
         {(image) => (
           <ImageDialog
-            image={image()}
+            image={image}
             error={error()}
             taken={open()?.current.files.keys() ?? []}
-            onClose={() => setEdited(undefined)}
-            onSubmit={(path, settings) => submitImage(path, image().content, settings)}
+            // The browser says so a moment after: another image may already be open.
+            onClose={() => setEdited((now) => (now === image ? undefined : now))}
+            onSubmit={(path, settings) => submitImage(path, image.content, settings)}
           />
         )}
       </Show>
-    </>
-  );
-}
-
-/** A button that opens the browser's file picker. */
-function FileButton(props: {
-  readonly label: string;
-  readonly accept: string;
-  readonly disabled: boolean;
-  readonly onPick: (file: File) => void;
-}) {
-  let input: HTMLInputElement | undefined;
-  return (
-    <>
-      <button type="button" disabled={props.disabled} onClick={() => input?.click()}>
-        {props.label}
-      </button>
-      <input
-        type="file"
-        hidden
-        accept={props.accept}
-        aria-label={props.label}
-        ref={(element) => {
-          input = element;
-        }}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          // Emptied, so picking the same file again is still a change.
-          event.currentTarget.value = "";
-          if (file !== undefined) props.onPick(file);
-        }}
-      />
-    </>
-  );
-}
-
-function Problems(props: { readonly open: OpenProject }) {
-  return (
-    <section>
-      <h2>Problems ({props.open.problems.length})</h2>
-      <Show when={isBlocked(props.open)}>
-        <p>
-          {hasUnsavedChanges(props.open)
-            ? "The project cannot be saved with these errors. If a change made here caused them, change it back."
-            : "Fix the errors in these files, then open the project again: it cannot be saved yet."}
-        </p>
-      </Show>
-      <Show when={props.open.problems.length > 0} fallback={<p>No problems found.</p>}>
-        <ul class="problems">
-          <For each={props.open.problems}>{(problem) => <li>{formatProblem(problem)}</li>}</For>
-        </ul>
-      </Show>
-    </section>
-  );
-}
-
-function Contents(props: {
-  readonly project: Project;
-  readonly busy: boolean;
-  readonly onImport: (file: File) => void;
-  readonly onEditImage: (image: ProjectImage) => void;
-}) {
-  const settings = () => props.project.manifest.settings;
-  return (
-    <>
-      <section>
-        <h2>{props.project.manifest.name}</h2>
-        <p>
-          {settings().width} × {settings().height} pixels, {settings().textureFiltering} textures
-        </p>
-      </section>
-      <section>
-        <h2>Scenes ({props.project.scenes.length})</h2>
-        <ul>
-          <For each={props.project.scenes}>
-            {(scene) => (
-              <li>
-                {scene.definition.name}
-                <span class="detail">{scene.instances.length} instances</span>
-              </li>
-            )}
-          </For>
-        </ul>
-      </section>
-      <section>
-        <h2>Objects ({props.project.objects.length})</h2>
-        <ul>
-          <For each={props.project.objects}>
-            {(object) => (
-              <li>
-                {object.name}
-                <span class="detail">{object.type}</span>
-              </li>
-            )}
-          </For>
-        </ul>
-      </section>
-      <section>
-        <h2>Images ({props.project.images.length})</h2>
-        <FileButton
-          label="Import image"
-          accept=".png,.jpg,.jpeg,.webp"
-          disabled={props.busy}
-          onPick={props.onImport}
-        />
-        <ul>
-          <For each={props.project.images}>
-            {(image) => (
-              <li>
-                <button
-                  type="button"
-                  class="link"
-                  data-image={image.path}
-                  disabled={props.busy}
-                  onClick={() => props.onEditImage(image)}
-                >
-                  {image.path}
-                </button>
-                <span class="detail">
-                  {image.settings.grid === null
-                    ? "plain image"
-                    : `${image.settings.grid.columns} × ${image.settings.grid.rows} cells`}
-                </span>
-              </li>
-            )}
-          </For>
-        </ul>
-      </section>
     </>
   );
 }

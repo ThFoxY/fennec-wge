@@ -36,7 +36,14 @@ export interface OpenProject {
    * undefined for a file removed.
    */
   readonly attempts: readonly ReadonlyMap<string, Blob | undefined>[];
+  /** The files before each edit, the latest last: what undo goes back to (docs/adr/0069). */
+  readonly past: readonly StoredFiles[];
+  /** The files each undo left, the latest last: what redo goes back to. */
+  readonly future: readonly StoredFiles[];
 }
+
+/** Most edits that can be undone. */
+export const MAX_UNDO_STEPS = 100;
 
 /** Thrown when a save fails while writing: `open` remembers what it may have written. */
 export class SaveError extends ProjectStorageError {
@@ -52,11 +59,11 @@ export class SaveError extends ProjectStorageError {
 /** Opens the project a storage holds. */
 export async function openProject(storage: ProjectStorage): Promise<OpenProject> {
   const saved = await readProject(storage);
-  return withFiles({ storage, saved, attempts: [] }, saved);
+  return withFiles({ storage, saved, attempts: [], past: [], future: [] }, saved);
 }
 
 function withFiles(
-  from: Pick<OpenProject, "storage" | "saved" | "attempts">,
+  from: Omit<OpenProject, "current" | "project" | "problems">,
   current: StoredFiles,
 ): OpenProject {
   const { project, problems } = loadProject(current.files, checks(current));
@@ -64,10 +71,56 @@ function withFiles(
     storage: from.storage,
     saved: from.saved,
     attempts: from.attempts,
+    past: from.past,
+    future: from.future,
     current,
     project,
     problems: sortProblems([...current.problems, ...problems]),
   };
+}
+
+/** Makes an edit: every change to a project goes through here, so that each can be undone. */
+function edit(open: OpenProject, current: StoredFiles): OpenProject {
+  const past = [...open.past, open.current].slice(-MAX_UNDO_STEPS);
+  return withFiles({ ...open, past, future: [] }, current);
+}
+
+/**
+ * Changes the text of some files, given by their canonical paths, as one edit. A project that
+ * is not in canonical form gets it first: its files may have other paths. Refuses an edit of
+ * a project with errors, or one that would add some.
+ */
+export function editFiles(open: OpenProject, changes: ReadonlyMap<string, string>): OpenProject {
+  if (isBlocked(open)) {
+    throw new ProjectStorageError("Fix the errors of the project first, then change it");
+  }
+  const files = new Map(open.current.files);
+  if (open.problems.some((problem) => problem.fixable)) {
+    const { write, remove } = formatProject(files, checks(open.current));
+    for (const [path, text] of write) files.set(path, text);
+    for (const path of remove) files.delete(path);
+  }
+  for (const [path, text] of changes) files.set(path, text);
+  const edited = edit(open, { ...open.current, files });
+  const error = edited.problems.find((problem) => problem.severity === "error");
+  if (error !== undefined) throw new ProjectStorageError(error.message);
+  return edited;
+}
+
+/** Goes back to the files before the last edit; the same project when there is none. */
+export function undo(open: OpenProject): OpenProject {
+  const before = open.past.at(-1);
+  if (before === undefined) return open;
+  const past = open.past.slice(0, -1);
+  return withFiles({ ...open, past, future: [...open.future, open.current] }, before);
+}
+
+/** Makes the last undone edit again; the same project when there is none. */
+export function redo(open: OpenProject): OpenProject {
+  const after = open.future.at(-1);
+  if (after === undefined) return open;
+  const future = open.future.slice(0, -1);
+  return withFiles({ ...open, past: [...open.past, open.current], future }, after);
 }
 
 function checks({ imageHeaders }: StoredFiles) {
@@ -87,7 +140,8 @@ export async function setImage(
     ...settings,
     grid: settings.grid === null ? null : { ...settings.grid },
   });
-  return withFiles(open, {
+  if (images.get(path) === image && files.get(imageSettingsPath(path)) === text) return open;
+  return edit(open, {
     files: new Map(files).set(path, "").set(imageSettingsPath(path), text),
     images: new Map(images).set(path, image),
     imageHeaders: new Map(imageHeaders).set(path, await readImageHeader(image)),
@@ -168,7 +222,53 @@ export async function saveProject(open: OpenProject): Promise<OpenProject> {
       throw new SaveError({ ...open, attempts: [...attempts, attempt] }, error);
     }
   }
-  return openProject(storage);
+  return keepHistory(open, await openProject(storage), text);
+}
+
+/**
+ * Gives a project just saved the edits it had. Its images were read again: the edits point to
+ * the new ones, as an image that did not change must stay the same value.
+ */
+async function keepHistory(
+  before: OpenProject,
+  after: OpenProject,
+  expected: ReadonlyMap<string, string>,
+): Promise<OpenProject> {
+  // Something else changed other files, such as a git pull: undoing would undo that too.
+  if (differ(expected, after.saved.files)) return after;
+  const steps = [...before.past, ...before.future];
+  const renewed = new Map<Blob, Blob>();
+  const images = new Map(after.saved.images);
+  for (const [path, image] of before.current.images) {
+    const read = images.get(path);
+    if (read === undefined) continue;
+    // Saving a step without this image removes its file, which a browser may read only later:
+    // redoing needs a copy.
+    const removable = steps.some((step) => !step.images.has(path));
+    const kept = removable ? new Blob([await read.arrayBuffer()]) : read;
+    images.set(path, kept);
+    renewed.set(image, kept);
+  }
+  // Steps with the same images keep sharing one map, so undoing does not load them again.
+  const maps = new Map([[before.current.images, images as ReadonlyMap<string, Blob>]]);
+  const renew = (files: StoredFiles): StoredFiles => {
+    const map =
+      maps.get(files.images) ??
+      new Map([...files.images].map(([path, image]) => [path, renewed.get(image) ?? image]));
+    maps.set(files.images, map);
+    const headers = [...files.imageHeaders].map(
+      ([path, header]) => [path, after.saved.imageHeaders.get(path) ?? header] as const,
+    );
+    return { ...files, images: map, imageHeaders: new Map(headers) };
+  };
+  const saved = { ...after.saved, images };
+  return {
+    ...after,
+    saved,
+    current: saved,
+    past: before.past.map(renew),
+    future: before.future.map(renew),
+  };
 }
 
 /**

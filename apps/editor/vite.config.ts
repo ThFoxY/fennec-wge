@@ -4,12 +4,13 @@ import { EDITOR_HOST, EDITOR_PORT } from "./server-address.ts";
 
 /**
  * What the built page may load, in the browser and in the desktop app (docs/adr/0068): its
- * own files, and images from memory. `ipc:` is how the page calls the desktop app.
+ * own files, and images from memory, which the renderer fetches. `ipc:` is how the page calls
+ * the desktop app.
  */
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "img-src 'self' blob:",
-  "connect-src 'self' ipc: http://ipc.localhost",
+  "connect-src 'self' blob: ipc: http://ipc.localhost",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",
