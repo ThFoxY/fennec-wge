@@ -42,7 +42,7 @@ to the three desktop OSes.
 | [M5](#m5-counter-text-variables)   | Counter, Text, variables | A score goes up on screen when a coin is collected           | Done        |
 | [M6](#m6-behaviors-and-collisions) | Behaviors and collisions | A character runs and jumps across platforms                  | Done        |
 | [M7](#m7-record-and-replay)        | Record and replay        | A replay reaches the same final state hash                   | Done        |
-| [M8](#m8-editor-shell)             | Editor shell             | The same project opens in the browser and in the desktop app | In review   |
+| [M8](#m8-editor-shell)             | Editor shell             | The same project opens in the browser and in the desktop app | Done        |
 | [M9](#m9-scene-editor)             | Scene editor             | Build a level visually and save it                           | Not started |
 | [M10](#m10-minimal-event-editor)   | Minimal event editor     | Make a small game without writing code                       | Not started |
 | [M11](#m11-one-click-preview)      | One-click preview        | A change shows in under one second                           | Not started |
