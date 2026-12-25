@@ -105,6 +105,11 @@ API runs.
 PixiJS keeps some state per module, sized for the first renderer made. Use one renderer
 per document: to show two, put each in its own frame, as the render demo does.
 
+The backend runs on pages whose Content Security Policy forbids `unsafe-eval`: it loads
+PixiJS's replacement for the functions PixiJS would write at run time
+([ADR-0070](../adr/0070-scene-editor-draws-with-the-game-renderer.md)). Images given as
+`blob:` URLs need `connect-src blob:` in that policy.
+
 ## Writing a backend
 
 A backend implements `RenderBackend`: its `name`, `resize(fit)`, `draw(frame)` and
