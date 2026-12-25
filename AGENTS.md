@@ -56,7 +56,7 @@ packages/renderer      renderer interface + PixiJS v8 backend            (Runtim
 packages/plugins-core  built-in objects and behaviors                    (Runtime layer)
 packages/cli           fennec check, format, test (later build)          (Authoring layer)
 packages/test-utils    shared fixtures and replay helpers                (dev-only)
-apps/editor            SolidJS editor: open, check, import images, save (Authoring layer)
+apps/editor            SolidJS editor: open, check, import images, edit scenes, save (Authoring layer)
 apps/desktop           Tauri 2 shell around the editor; no logic of its own (Authoring layer)
 apps/player            placeholder until M12
 apps/docs              VitePress config; site content is in docs/
