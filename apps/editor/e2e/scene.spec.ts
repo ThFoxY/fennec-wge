@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { strFromU8 } from "fflate";
 import { sampleFiles } from "../src/project-files.fixture.ts";
 import { download, expect, openZip, sampleZip, test } from "./editor-page.ts";
 
@@ -142,4 +143,96 @@ test("changes the layers", async ({ page }) => {
   await page.getByRole("button", { name: "Undo" }).click();
   await page.getByRole("radio", { name: "Main" }).check();
   await expect(instances(page).getByRole("option")).toHaveCount(count);
+});
+
+test("keeps the picture between edits instead of loading the images again", async ({ page }) => {
+  const canvas = view(page).locator("canvas");
+  await expect(view(page).locator("svg")).toHaveAttribute("data-drawn", "true");
+  await canvas.evaluate((element) => {
+    element.dataset["first"] = "true";
+  });
+  await page.getByRole("button", { name: "Coin" }).press("Enter");
+  // Held down, Enter places one object, not a pile.
+  await view(page).focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  const undo = page.getByRole("button", { name: "Undo" });
+  await undo.press("Enter");
+  await expect(undo).toBeDisabled();
+  // The focus is not lost with the button that had it.
+  await expect(page.getByRole("status")).toBeFocused();
+  await page.getByRole("button", { name: "Redo" }).press("Enter");
+  await expect(info(page)).toContainText("Coin at");
+  await expect(canvas).toHaveCount(1);
+  await expect(canvas).toHaveAttribute("data-first", "true");
+});
+
+test("does not mix an undo, or a scroll, with a move that is not finished", async ({ page }) => {
+  await page.getByRole("button", { name: "Coin" }).click();
+  await view(page).click({ position: { x: 200, y: 200 } });
+  await view(page).press("Escape");
+  const placed = await place(page);
+  await page.keyboard.down("ArrowRight");
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.keyboard.up("ArrowRight");
+  expect(await place(page)).toEqual(placed);
+  await expect(page.getByRole("button", { name: "Redo" })).toBeEnabled();
+
+  // Scrolled by 100 pixels during the drag, the instance is still under the pointer.
+  const zoom = Number.parseInt(
+    (await page.locator(".scene-tools span").first().textContent()) ?? "",
+    10,
+  );
+  const box = await view(page).boundingBox();
+  if (box === null) throw new Error("the scene is not shown");
+  await page.mouse.move(box.x + 200, box.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 210, box.y + 200);
+  await page.mouse.wheel(0, 100);
+  await expect(async () => {
+    await page.mouse.move(box.x + 211, box.y + 200);
+    await page.mouse.move(box.x + 210, box.y + 200);
+    const edge = await view(page).locator(".selected").getAttribute("d");
+    const top = Number(/^M\S+ (\S+?)h/.exec(edge ?? "")?.[1]);
+    expect(Math.abs(top - 200)).toBeLessThan(20);
+  }).toPass();
+  await page.mouse.up();
+  const moved = await place(page);
+  expect(Math.abs(moved.y - placed.y - 10_000 / zoom)).toBeLessThan(10);
+});
+
+test("shows a scene with an error, and refuses to change it", async ({ page }) => {
+  await openZip(page, sampleZip({ "scenes/level-1/level-1.events": "oops\n" }));
+  await expect(page.locator(".problems")).toContainText("level-1.events");
+  const fixed = page.getByLabel("Fixed to the screen");
+  await expect(fixed).not.toBeChecked();
+  await fixed.click();
+  await expect(page.getByRole("alert")).toContainText("Fix the errors of the project first");
+  await expect(fixed).not.toBeChecked();
+});
+
+test("does not decode images that would fill the memory", async ({ page }) => {
+  const huge = sampleFiles().get("assets/sprites/gem-0.png");
+  if (huge === undefined) throw new Error("no image");
+  // The size a PNG gives in its header.
+  new DataView(huge.buffer).setUint32(16, 20_000);
+  new DataView(huge.buffer).setUint32(20, 20_000);
+  // And an instance so far away that its place on the screen is not a number any more.
+  const lines = strFromU8(sampleFiles().get(INSTANCES) ?? new Uint8Array());
+  const far = { ...JSON.parse(lines.split("\n")[0] ?? ""), id: "zzzzzzzzzzz2", x: 1.7e308 };
+  await openZip(
+    page,
+    sampleZip({
+      "assets/sprites/gem-0.png": huge,
+      [INSTANCES]: `${lines}${JSON.stringify(far)}\n`,
+    }),
+  );
+  await expect(page.getByText("more than 100 million pixels")).toBeVisible();
+  await expect(view(page).locator("svg")).toHaveAttribute("data-drawn", "false");
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await expect(view(page).locator(".boxes")).toHaveAttribute("d", /^M[^IN]+$/);
+  await page.getByRole("button", { name: "Coin" }).click();
+  await view(page).click();
+  await expect(info(page)).toContainText("Coin at");
 });

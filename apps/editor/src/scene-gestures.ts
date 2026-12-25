@@ -10,7 +10,7 @@ import {
   type SceneEditorProps,
   type SceneState,
 } from "./scene-state.ts";
-import { fitView, instanceAt, snap, toScene, type View, zoomAt } from "./scene-view.ts";
+import { fitView, instanceAt, snap, toScene, zoomAt } from "./scene-view.ts";
 
 /** How far the pointer goes before a click becomes a drag, in screen pixels. */
 const DRAG_START = 3;
@@ -26,15 +26,19 @@ const ARROWS: Readonly<Record<string, Point>> = {
 };
 
 /** What the pointer does until it is released. */
-type Drag =
-  | { readonly kind: "pan"; readonly from: Point; readonly view: View; far: boolean }
-  | {
-      readonly kind: "move";
-      readonly from: Point;
-      /** Where the instance under the pointer was: it is the one that follows the grid. */
-      readonly grabbed: Point;
-      far: boolean;
-    };
+interface Drag {
+  readonly pointerId: number;
+  /** Where it began, on the screen and in the scene. */
+  readonly from: Point;
+  readonly origin: Point;
+  /**
+   * Where the instance under the pointer was: it is the one that follows the grid. None when
+   * the drag moves the view.
+   */
+  readonly grabbed: Point | undefined;
+  /** True once it is more than a click. */
+  far: boolean;
+}
 
 /** Creates the handlers of a scene shown in `area`. */
 export function createSceneGestures(
@@ -89,47 +93,48 @@ export function createSceneGestures(
     if (props.busy || drag !== undefined || (event.button !== 0 && event.button !== 1)) return;
     commitMove();
     const from = pointOf(event);
-    const pan: Drag = { kind: "pan", from, view: view(), far: false };
+    const origin = toScene(view(), from);
+    const start = { pointerId: event.pointerId, from, origin, grabbed: undefined, far: false };
     area()?.setPointerCapture(event.pointerId);
     if (event.button === 1) {
       // Without this, the browser starts its own scrolling.
       event.preventDefault();
-      drag = { ...pan, far: true };
+      drag = { ...start, far: true };
       return;
     }
     if (placing() !== undefined) {
       place(from);
       return;
     }
-    const hit = instanceAt(placed(), layer().id, toScene(view(), from))?.instance;
+    const hit = instanceAt(placed(), layer().id, origin)?.instance;
     if (hit === undefined) {
-      drag = pan;
+      drag = start;
     } else if (event.shiftKey || event.ctrlKey || event.metaKey) {
       const ids = new Set(selection());
       if (!ids.delete(hit.id)) ids.add(hit.id);
       setSelection(ids);
     } else {
       if (!selection().has(hit.id)) setSelection(new Set([hit.id]));
-      drag = { kind: "move", from, grabbed: hit, far: false };
+      drag = { ...start, grabbed: hit };
     }
   };
 
   const onPointerMove = (event: PointerEvent) => {
-    if (drag === undefined) return;
+    if (drag?.pointerId !== event.pointerId) return;
     const at = pointOf(event);
-    const x = at.x - drag.from.x;
-    const y = at.y - drag.from.y;
-    if (!drag.far && Math.hypot(x, y) < DRAG_START) return;
+    const { from, origin, grabbed } = drag;
+    if (!drag.far && Math.hypot(at.x - from.x, at.y - from.y) < DRAG_START) return;
     drag.far = true;
-    if (drag.kind === "pan") {
-      const { view: start } = drag;
-      setView({ ...start, x: start.x - x / start.zoom, y: start.y - y / start.zoom });
+    // What was under the pointer stays under it, even when the view moves meanwhile.
+    if (grabbed === undefined) {
+      const { zoom: scale } = view();
+      setView({ zoom: scale, x: origin.x - at.x / scale, y: origin.y - at.y / scale });
       return;
     }
-    const { grabbed } = drag;
+    const now = toScene(view(), at);
     moveSelected({
-      x: snap(grabbed.x + x / view().zoom, step()) - grabbed.x,
-      y: snap(grabbed.y + y / view().zoom, step()) - grabbed.y,
+      x: snap(grabbed.x + now.x - origin.x, step()) - grabbed.x,
+      y: snap(grabbed.y + now.y - origin.y, step()) - grabbed.y,
     });
   };
 
@@ -138,10 +143,11 @@ export function createSceneGestures(
     setMoved(new Map(selected().map(({ id, x, y }) => [id, { x: x + by.x, y: y + by.y }])));
   };
 
-  const onPointerUp = () => {
-    if (drag?.kind === "move") commitMove();
+  const onPointerUp = (event: PointerEvent) => {
+    if (drag?.pointerId !== event.pointerId) return;
+    if (drag.grabbed !== undefined) commitMove();
     // A click beside every instance.
-    else if (drag?.kind === "pan" && !drag.far) setSelection(NOTHING_SELECTED);
+    else if (!drag.far) setSelection(NOTHING_SELECTED);
     drag = undefined;
   };
 
@@ -171,7 +177,12 @@ export function createSceneGestures(
 
   /** What each key does in the scene; true when it did something. */
   const onKey = (event: KeyboardEvent): boolean => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return false;
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+      // A shortcut such as undo, which the app handles next: it must not meet half a move.
+      if (event.key.length === 1 && drag !== undefined) cancelDrag();
+      else if (event.key.length === 1) commitMove();
+      return false;
+    }
     const arrow = ARROWS[event.key];
     if (arrow !== undefined) {
       if (selected().length === 0) {
@@ -193,7 +204,8 @@ export function createSceneGestures(
     }
     switch (event.key) {
       case "Enter":
-        place(center());
+        // Held down, it would stack copies in one place.
+        if (!event.repeat) place(center());
         return placing() !== undefined;
       case "Delete":
       case "Backspace":
@@ -228,7 +240,9 @@ export function createSceneGestures(
     onPointerDown,
     onPointerMove,
     onPointerUp,
-    onPointerCancel: cancelDrag,
+    onPointerCancel: (event: PointerEvent) => {
+      if (drag?.pointerId === event.pointerId) cancelDrag();
+    },
     onKeyDown: (event: KeyboardEvent) => {
       if (onKey(event)) event.preventDefault();
     },

@@ -26,9 +26,11 @@ export const test = base.extend({
 });
 
 /** The sample project in a folder of a zip, with a file that is not Fennec's. */
-export function sampleZip(changes: Record<string, string> = {}) {
+export function sampleZip(changes: Record<string, string | Uint8Array<ArrayBuffer>> = {}) {
   const files = new Map([...sampleFiles(), ["README.md", strToU8("My game")] as const]);
-  for (const [path, text] of Object.entries(changes)) files.set(path, strToU8(text));
+  for (const [path, content] of Object.entries(changes)) {
+    files.set(path, typeof content === "string" ? strToU8(content) : content);
+  }
   const entries = [...files].map(([path, bytes]) => [`my-game/${path}`, bytes] as const);
   return {
     name: "my-game.zip",

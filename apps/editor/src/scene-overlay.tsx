@@ -25,9 +25,16 @@ export function SceneOverlay(props: {
   const outline = (rectangles: readonly Rectangle[]) => {
     const { x, y, zoom } = props.view;
     return rectangles
-      .map(({ x: left, y: top, width, height }) => {
-        const across = width * zoom;
-        return `M${(left - x) * zoom} ${(top - y) * zoom}h${across}v${height * zoom}h${-across}z`;
+      .map((rectangle) => {
+        const [left, top] = [(rectangle.x - x) * zoom, (rectangle.y - y) * zoom];
+        const [width, height] = [rectangle.width * zoom, rectangle.height * zoom];
+        // Out of sight. A place too far for SVG to read would also hide the rectangles after it.
+        const isSeen =
+          left <= props.screen.width &&
+          top <= props.screen.height &&
+          left + width >= 0 &&
+          top + height >= 0;
+        return isSeen ? `M${left} ${top}h${width}v${height}h${-width}z` : "";
       })
       .join("");
   };

@@ -33,6 +33,29 @@ export type Look = Size &
     | { readonly kind: "unknown" }
   );
 
+/**
+ * Most pixels of a project's images, all together: decoded, they take about 8 bytes each. A
+ * file of a few KB can hold a picture of gigabytes.
+ */
+const MAX_IMAGE_PIXELS = 100_000_000;
+
+/** Throws when the images of a project would take too much memory to draw. */
+export function checkImagePixels(images: Project["images"]): void {
+  let pixels = 0;
+  for (const { path, width, height } of images) {
+    if (width === undefined || height === undefined) {
+      throw new Error(`The size of ${path} is not known, so it may be too large to draw`);
+    }
+    pixels += width * height;
+    if (pixels > MAX_IMAGE_PIXELS) {
+      const most = MAX_IMAGE_PIXELS / 1_000_000;
+      throw new Error(
+        `The images are too large to draw: more than ${most} million pixels all together, reached at ${path}`,
+      );
+    }
+  }
+}
+
 /** Measures a text in the font the game uses. */
 export type MeasureText = (text: string, fontSize: number) => Size;
 

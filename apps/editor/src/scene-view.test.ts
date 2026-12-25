@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { memoryStorage } from "./memory-storage.fixture.ts";
 import { openProject } from "./open-project.ts";
 import {
+  checkImagePixels,
   fitView,
   instanceAt,
   type Look,
@@ -23,6 +24,20 @@ async function sample() {
   const look = (name: string) => looks.get(project.objects.find((o) => o.name === name)?.id ?? "");
   return { project, scene, looks, look };
 }
+
+describe("checkImagePixels", () => {
+  it("refuses images too large together, or whose size is not known", async () => {
+    const { project } = await sample();
+    const [image] = project.images;
+    if (image === undefined) throw new Error("no image");
+    const large = { ...image, width: 8000, height: 8000 };
+    expect(() => checkImagePixels(project.images)).not.toThrow();
+    expect(() => checkImagePixels([large])).not.toThrow();
+    expect(() => checkImagePixels([large, large])).toThrow("more than 100 million pixels");
+    const { path, settings } = image;
+    expect(() => checkImagePixels([{ path, settings }])).toThrow("is not known");
+  });
+});
 
 describe("objectLooks", () => {
   it("shows an object as its plugin starts it, and a box for an unknown plugin", async () => {

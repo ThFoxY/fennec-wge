@@ -67,10 +67,18 @@ export function App() {
     ),
   );
 
-  /**
-   * Runs one action at a time, and shows its error. Buttons are disabled meanwhile, which
-   * takes the focus away from them: it is given back, or goes to the status line.
-   */
+  /** Gives the focus back when a button was disabled with it, or to the status line. */
+  const restoreFocus = (focused: Element | null) => {
+    flush();
+    // A button just disabled stays the active element until the page is next drawn.
+    const isLost = () =>
+      document.activeElement === document.body || document.activeElement?.matches(":disabled");
+    if (!isLost()) return;
+    if (focused instanceof HTMLElement) focused.focus();
+    if (isLost()) statusLine?.focus();
+  };
+
+  /** Runs one action at a time, and shows its error. Buttons are disabled meanwhile. */
   const run = async (action: () => Promise<void>): Promise<void> => {
     if (busy()) return;
     const focused = document.activeElement;
@@ -85,11 +93,7 @@ export function App() {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       setBusy(false);
-      flush();
-      if (document.activeElement === document.body) {
-        if (focused instanceof HTMLElement) focused.focus();
-        if (document.activeElement === document.body) statusLine?.focus();
-      }
+      restoreFocus(focused);
     }
   };
 
@@ -98,6 +102,7 @@ export function App() {
     const current = open();
     // Saving ends with the project it started from: an edit made meanwhile would be lost.
     if (busy() || current === undefined) return false;
+    const focused = document.activeElement;
     setStatus("");
     try {
       setOpen(change(current));
@@ -108,8 +113,8 @@ export function App() {
       setError(caught instanceof Error ? caught.message : String(caught));
       return false;
     } finally {
-      // The next edit of the same event must start from this one.
-      flush();
+      // Also applies the edit: the next one of the same event must start from it.
+      restoreFocus(focused);
     }
   };
 

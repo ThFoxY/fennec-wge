@@ -44,4 +44,8 @@ Rejected alternatives:
 - New images, or new settings, make a new backend: a short wait, with the old picture shown.
 - A text's size is measured by the browser, so its selection box is approximate.
 - Zoom stops at 800 %: texts are drawn at the zoom, and a long one would not fit in a texture.
+- A small file can hold a huge picture. Above 100 million pixels for all the images, the
+  editor draws none, says why, and shows boxes: the scene can still be edited.
+- Texts have no such limit yet: many long texts in large sizes are slow and take a lot of
+  memory.
 - Plugins of the community (after v0.1) will need to be loaded for the editor to show them.

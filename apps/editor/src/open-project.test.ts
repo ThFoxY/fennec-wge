@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { memoryStorage } from "./memory-storage.fixture.ts";
 import {
   canSave,
+  editFiles,
   hasUnsavedChanges,
   isBlocked,
   MAX_UNDO_STEPS,
@@ -184,6 +185,11 @@ describe("openProject and saveProject", () => {
 describe("undo and redo", () => {
   const pixel = { ...DEFAULT_IMAGE_SETTINGS, filtering: "pixel" } as const;
   const smooth = { ...DEFAULT_IMAGE_SETTINGS, filtering: "smooth" } as const;
+  const imageOf = (open: OpenProject): Blob => {
+    const image = open.current.images.get(HERO);
+    if (image === undefined) throw new Error("no image");
+    return image;
+  };
   const filtering = (open: OpenProject) =>
     open.project?.images.find(({ path }) => path === HERO)?.settings.filtering;
 
@@ -227,6 +233,57 @@ describe("undo and redo", () => {
     expect(await bytesOf(blobs)).toEqual(before);
     await saveProject(redo(savedAgain));
     expect(await bytesOf(blobs)).toEqual(after);
+  });
+
+  it("keeps an image that an undo removes from a disk read later, as browsers do", async () => {
+    const memory = memoryStorage();
+    /** Fails once its file is gone, like a file of a folder open in a browser. */
+    class DiskFile extends Blob {
+      readonly path: string;
+      constructor(path: string, content: Blob, bytes: ArrayBuffer) {
+        super([bytes]);
+        this.path = path;
+        this.content = content;
+      }
+      private readonly content: Blob;
+      override async arrayBuffer() {
+        if (memory.blobs.get(this.path) !== this.content) throw new Error("the file is gone");
+        return super.arrayBuffer();
+      }
+    }
+    const list = async () => {
+      const entries = [...memory.blobs].map(
+        async ([path, blob]) => [path, new DiskFile(path, blob, await blob.arrayBuffer())] as const,
+      );
+      return new Map(await Promise.all(entries));
+    };
+    const png = samplePng();
+    let open = await openProject({ ...memory.storage, list });
+    open = await saveProject(await setImage(open, HERO, png, pixel));
+    open = await saveProject(await setImage(open, HERO, imageOf(open), smooth));
+    open = await saveProject(undo(undo(open)));
+    expect(memory.blobs.has(HERO)).toBe(false);
+    await saveProject(redo(redo(open)));
+    expect(await memory.blobs.get(HERO)?.arrayBuffer()).toEqual(await png.arrayBuffer());
+  });
+
+  it("shares the images between steps, even after a save", async () => {
+    const { open } = await canonicalProject();
+    const path = "fennec.json";
+    const text = open.current.files.get(path) ?? "";
+    const renamed = editFiles(open, new Map([[path, text.replace('"name": "', '"name": "New ')]]));
+    const saved = await saveProject(renamed);
+    expect(undo(saved).current.images).toBe(saved.current.images);
+  });
+
+  it("adds no step for settings that do not change", async () => {
+    const { open } = await canonicalProject();
+    const edited = undo(await setImage(open, HERO, samplePng(), pixel));
+    const path = "assets/sprites/gem-0.png";
+    const image = edited.project?.images.find((candidate) => candidate.path === path);
+    const content = edited.current.images.get(path);
+    if (image === undefined || content === undefined) throw new Error("no gem");
+    expect(await setImage(edited, path, content, image.settings)).toBe(edited);
   });
 
   it("forgets the edits when a save finds other files changed, so undo keeps them", async () => {

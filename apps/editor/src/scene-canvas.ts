@@ -4,12 +4,15 @@
  */
 import type { Project } from "@fennec-wge/format";
 import type { Frame, RenderBackend } from "@fennec-wge/renderer";
-import type { Size, View } from "./scene-view.ts";
+import { checkImagePixels, type Size, type View } from "./scene-view.ts";
 
 /** A place in the page where a scene is drawn. */
 export interface SceneCanvas {
-  /** Loads the project's images. Rejects when they cannot be drawn here. */
-  load(project: Project, images: ReadonlyMap<string, Blob>): Promise<void>;
+  /**
+   * Loads the project's images. Rejects when they cannot be drawn here; gives false when a
+   * later load, or the end of the canvas, took its place.
+   */
+  load(project: Project, images: ReadonlyMap<string, Blob>): Promise<boolean>;
   /** Shows a frame, now or as soon as the images are loaded. */
   show(frame: Frame, view: View, screen: Size): void;
   destroy(): void;
@@ -45,27 +48,29 @@ export function createSceneCanvas(host: HTMLElement): SceneCanvas {
       const load = ++loads;
       loading = true;
       const { createPixiBackend } = await import("@fennec-wge/renderer/pixi");
-      if (load !== loads) return;
+      if (load !== loads) return false;
       // The backend may replace its canvas: this element keeps its place.
       const holder = document.createElement("div");
       const canvas = holder.appendChild(document.createElement("canvas"));
       host.append(holder);
       const urls = new Map([...images].map(([path, blob]) => [path, URL.createObjectURL(blob)]));
       try {
+        checkImagePixels(project.images);
         const imageUrl = (path: string) => urls.get(path) ?? "";
         const backend = await createPixiBackend({ canvas, data: project, imageUrl });
         if (load !== loads) {
           backend.destroy();
           holder.remove();
-          return;
+          return false;
         }
         clear();
         current = { backend, holder };
         loading = false;
         draw();
+        return true;
       } catch (error) {
         holder.remove();
-        if (load !== loads) return;
+        if (load !== loads) return false;
         // What the old backend shows is out of date.
         clear();
         throw error;

@@ -140,6 +140,7 @@ export async function setImage(
     ...settings,
     grid: settings.grid === null ? null : { ...settings.grid },
   });
+  if (images.get(path) === image && files.get(imageSettingsPath(path)) === text) return open;
   return edit(open, {
     files: new Map(files).set(path, "").set(imageSettingsPath(path), text),
     images: new Map(images).set(path, image),
@@ -221,40 +222,45 @@ export async function saveProject(open: OpenProject): Promise<OpenProject> {
       throw new SaveError({ ...open, attempts: [...attempts, attempt] }, error);
     }
   }
-  return keepHistory(open, await openProject(storage), text, new Set(write.keys()));
+  return keepHistory(open, await openProject(storage), text);
 }
 
 /**
  * Gives a project just saved the edits it had. Its images were read again: the edits point to
- * the new ones, as an image that did not change must stay the same value. The images just
- * written stay those in memory, since saving an undone import removes them from the disk.
+ * the new ones, as an image that did not change must stay the same value.
  */
-function keepHistory(
+async function keepHistory(
   before: OpenProject,
   after: OpenProject,
   expected: ReadonlyMap<string, string>,
-  written: ReadonlySet<string>,
-): OpenProject {
+): Promise<OpenProject> {
   // Something else changed other files, such as a git pull: undoing would undo that too.
   if (differ(expected, after.saved.files)) return after;
+  const steps = [...before.past, ...before.future];
   const renewed = new Map<Blob, Blob>();
   const images = new Map(after.saved.images);
   for (const [path, image] of before.current.images) {
     const read = images.get(path);
     if (read === undefined) continue;
-    if (written.has(path)) images.set(path, image);
-    else renewed.set(image, read);
+    // Saving a step without this image removes its file, which a browser may read only later:
+    // redoing needs a copy.
+    const removable = steps.some((step) => !step.images.has(path));
+    const kept = removable ? new Blob([await read.arrayBuffer()]) : read;
+    images.set(path, kept);
+    renewed.set(image, kept);
   }
-  const renew = (files: StoredFiles): StoredFiles => ({
-    ...files,
-    images: new Map([...files.images].map(([path, image]) => [path, renewed.get(image) ?? image])),
-    imageHeaders: new Map(
-      [...files.imageHeaders].map(([path, header]) => [
-        path,
-        written.has(path) ? header : (after.saved.imageHeaders.get(path) ?? header),
-      ]),
-    ),
-  });
+  // Steps with the same images keep sharing one map, so undoing does not load them again.
+  const maps = new Map([[before.current.images, images as ReadonlyMap<string, Blob>]]);
+  const renew = (files: StoredFiles): StoredFiles => {
+    const map =
+      maps.get(files.images) ??
+      new Map([...files.images].map(([path, image]) => [path, renewed.get(image) ?? image]));
+    maps.set(files.images, map);
+    const headers = [...files.imageHeaders].map(
+      ([path, header]) => [path, after.saved.imageHeaders.get(path) ?? header] as const,
+    );
+    return { ...files, images: map, imageHeaders: new Map(headers) };
+  };
   const saved = { ...after.saved, images };
   return {
     ...after,

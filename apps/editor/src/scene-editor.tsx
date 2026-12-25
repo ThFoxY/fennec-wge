@@ -55,16 +55,18 @@ export function SceneEditor(props: SceneEditorProps) {
   const imageSettings = createMemo(() =>
     JSON.stringify([props.project.images, props.project.manifest.settings]),
   );
+  const images = createMemo(() => props.images);
   createEffect(
-    () => ({ target: canvas(), images: props.images, settings: imageSettings() }),
-    ({ target, images }) => {
+    () => ({ target: canvas(), pictures: images(), settings: imageSettings() }),
+    ({ target, pictures }) => {
       target
         ?.load(
           untrack(() => props.project),
-          images,
+          pictures,
         )
         .then(
-          () => {
+          (shown) => {
+            if (!shown) return;
             setDrawn(true);
             setDrawError("");
           },

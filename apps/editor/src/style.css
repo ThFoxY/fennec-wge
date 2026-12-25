@@ -270,7 +270,8 @@ button[aria-current="true"] {
 }
 
 .scene-view .outside {
-  fill: var(--background);
+  /* Instances out of the scene can still be seen. */
+  fill: color-mix(in srgb, var(--background) 75%, transparent);
 }
 
 .scene-view .edge,

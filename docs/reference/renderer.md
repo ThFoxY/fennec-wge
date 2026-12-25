@@ -102,8 +102,9 @@ are not used. Pass `preference: "webgpu"` or `"webgl2"` to use only that one: wh
 missing or does not start, `createPixiBackend` throws a `BackendUnavailableError`. `renderer.backendName` tells which
 API runs.
 
-PixiJS keeps some state per module, sized for the first renderer made. Use one renderer
-per document: to show two, put each in its own frame, as the render demo does.
+PixiJS keeps some state per module, sized for the first renderer made. Do not
+mix WebGPU and WebGL2 in one document: put each in its own frame, as the render demo does. A
+renderer can take the place of another with the same API, as in the scene editor.
 
 The backend runs on pages whose Content Security Policy forbids `unsafe-eval`: it loads
 PixiJS's replacement for the functions PixiJS would write at run time

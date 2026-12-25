@@ -71,8 +71,12 @@ export function LayersPanel(props: {
           type="checkbox"
           checked={!props.layer.followsCamera}
           onChange={(event) => {
-            const followsCamera = !event.currentTarget.checked;
-            props.onEdit((open) => changeLayer(open, sceneId(), props.layer.id, { followsCamera }));
+            const input = event.currentTarget;
+            const { id } = props.layer;
+            const followsCamera = !input.checked;
+            if (!props.onEdit((open) => changeLayer(open, sceneId(), id, { followsCamera }))) {
+              input.checked = !props.layer.followsCamera;
+            }
           }}
         />
         Fixed to the screen
