@@ -5,11 +5,12 @@ import { sampleFiles } from "./project-files.fixture.ts";
 import {
   addInstance,
   addLayer,
+  changeInstances,
   changeLayer,
-  moveInstances,
   moveLayer,
   removeInstances,
   removeLayer,
+  setInstanceVariable,
 } from "./scene-edits.ts";
 
 const LEVEL = "4hx2k9q7wm3a";
@@ -57,7 +58,7 @@ describe("instances", () => {
       [first?.id ?? "", { x: 1, y: 2 }],
       [second?.id ?? "", { x: 3, y: 4 }],
     ]);
-    const after = moveInstances(before, LEVEL, places);
+    const after = changeInstances(before, LEVEL, places);
     expect(level(after).instances.slice(0, 3)).toMatchObject([
       { x: 1, y: 2 },
       { x: 3, y: 4 },
@@ -70,10 +71,32 @@ describe("instances", () => {
     const { open: before } = await open();
     const place = level(before).instances[0];
     if (place === undefined) throw new Error("no instance");
-    expect(moveInstances(before, LEVEL, new Map([[place.id, place]]))).toBe(before);
+    expect(changeInstances(before, LEVEL, new Map([[place.id, place]]))).toBe(before);
     expect(removeInstances(before, LEVEL, new Set(["000000000000"]))).toBe(before);
     expect(changeLayer(before, LEVEL, MAIN, { name: "Main" })).toBe(before);
     expect(moveLayer(before, LEVEL, HUD, 1)).toBe(before);
+  });
+
+  it("writes a size and variables on the instance's line only, and takes them out again", async () => {
+    const { open: before } = await open();
+    const player = (project: OpenProject) => {
+      const found = level(project).instances.find(({ id }) => id === PLAYER);
+      if (found === undefined) throw new Error("no player");
+      return found;
+    };
+    const size = new Map([[PLAYER, { width: 64, height: 48 }]]);
+    const sized = changeInstances(before, LEVEL, size);
+    const set = setInstanceVariable(sized, LEVEL, player(sized), "lives", 5);
+    const other = lines(before).filter((line) => !line.includes(PLAYER));
+    expect(lines(set).filter((line) => !other.includes(line))).toEqual([
+      '{"height":48,"id":"5n6m7b8v9c0x","layerId":"9e2r8w4t6y1u","objectId":"p3l9y8e7r2ab","variables":{"lives":5},"width":64,"x":32,"y":200}',
+    ]);
+    expect(set.problems).toEqual([]);
+    const reset = setInstanceVariable(set, LEVEL, player(set), "lives", undefined);
+    const none = new Map([[PLAYER, { width: undefined, height: undefined }]]);
+    expect(changeInstances(reset, LEVEL, none).current.files).toEqual(before.current.files);
+    // A value of another type is an error of the project: the edit is refused.
+    expect(() => setInstanceVariable(set, LEVEL, player(set), "lives", "5")).toThrow();
   });
 
   it("removes instances, down to none", async () => {

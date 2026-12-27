@@ -45,6 +45,7 @@ describe("@fennec-wge/runtime public API", () => {
       "SCROLL_KEYS",
       "Scene",
       "SceneInstance",
+      "Size",
       "SpatialGrid",
       "Sprite",
       "TICK_RATE",

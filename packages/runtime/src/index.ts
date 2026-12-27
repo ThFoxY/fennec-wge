@@ -90,6 +90,7 @@ export {
   Position,
   Scene,
   SceneInstance,
+  Size,
   Sprite,
   sceneEntity,
   Variables,

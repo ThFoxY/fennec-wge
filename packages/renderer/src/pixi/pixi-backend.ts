@@ -17,6 +17,7 @@ import {
   Sprite,
   Text,
   Texture,
+  TilingSprite,
   type WebGLRenderer,
 } from "pixi.js";
 import { cellRegion, gridSize, resolveFiltering } from "../images.ts";
@@ -54,11 +55,17 @@ interface LoadedImage {
   whole: Texture | undefined;
   /** Grid cells by index: an array, so a frame builds no key per sprite. */
   readonly cells: (Texture | undefined)[];
+  /**
+   * The same image for sprites that repeat it, made on first use. PixiJS makes the edges of its
+   * source wrap, which would show on the sprites that do not repeat it.
+   */
+  repeated: LoadedImage | undefined;
 }
 
-/** A sprite or a text on the stage, and the last frame that drew it. */
+/** What the stage shows for an item, and the last frame that drew it. */
 type StageItem =
   | { readonly kind: "sprite"; readonly node: Sprite; drawn: number }
+  | { readonly kind: "tiles"; readonly node: TilingSprite; drawn: number }
   | { readonly kind: "label"; readonly node: Text; drawn: number };
 
 /** An image file decoded, with its settings, before any graphics API is chosen. */
@@ -151,12 +158,9 @@ async function startWithImages(
   try {
     for (const { path, bitmap, settings: imageSettings } of decoded) {
       const filtering = resolveFiltering(imageSettings.filtering, settings.textureFiltering);
-      const source = new ImageSource({
-        resource: bitmap,
-        scaleMode: filtering === "pixel" ? "nearest" : "linear",
-      });
-      images.set(path, { bitmap, source, settings: imageSettings, whole: undefined, cells: [] });
-      renderer.texture.initSource(source);
+      const image = toLoaded(bitmap, filtering === "pixel" ? "nearest" : "linear", imageSettings);
+      images.set(path, image);
+      renderer.texture.initSource(image.source);
     }
   } catch (error) {
     for (const image of images.values()) freeTextures(image);
@@ -165,6 +169,16 @@ async function startWithImages(
     throw new Error(`The images could not be sent to the GPU: ${reason}`, { cause: error });
   }
   return { renderer, images };
+}
+
+/** Makes a source of its own for a bitmap, and no texture yet. */
+function toLoaded(
+  bitmap: ImageBitmap,
+  scaleMode: "nearest" | "linear",
+  settings: ImageSettings,
+): LoadedImage {
+  const source = new ImageSource({ resource: bitmap, scaleMode });
+  return { bitmap, source, settings, whole: undefined, cells: [], repeated: undefined };
 }
 
 /** Puts a new canvas, with the same attributes, in place of one. */
@@ -212,6 +226,7 @@ async function loadImage(path: string, url: string): Promise<ImageBitmap> {
 
 /** Frees an image's textures and source, but keeps its bitmap for another renderer. */
 function freeTextures(image: LoadedImage): void {
+  if (image.repeated !== undefined) freeTextures(image.repeated);
   image.whole?.destroy();
   for (const texture of image.cells) texture?.destroy();
   image.source.destroy();
@@ -235,7 +250,7 @@ class PixiBackend implements RenderBackend {
   private readonly stage = new Container();
   private readonly items = new Map<number, StageItem>();
   /** This frame's sprites and texts, from back to front: kept to spare an array per frame. */
-  private readonly ordered: (Sprite | Text)[] = [];
+  private readonly ordered: StageItem["node"][] = [];
   /**
    * Device pixels per game pixel: texts are drawn at this resolution, so the stage's scale
    * does not blur them.
@@ -280,7 +295,8 @@ class PixiBackend implements RenderBackend {
     ordered.length = 0;
     for (const item of frame.items) {
       let known = items.get(item.entity);
-      if (known !== undefined && known.kind !== item.kind) {
+      const kind = item.kind === "sprite" && item.size?.repeat === true ? "tiles" : item.kind;
+      if (known !== undefined && known.kind !== kind) {
         known.node.destroy();
         items.delete(item.entity);
         known = undefined;
@@ -299,15 +315,27 @@ class PixiBackend implements RenderBackend {
         continue;
       }
       if (known === undefined) {
-        known = { kind: "sprite", node: new Sprite(), drawn };
+        known =
+          kind === "tiles"
+            ? { kind, node: new TilingSprite(), drawn }
+            : { kind: "sprite", node: new Sprite(), drawn };
         items.set(item.entity, known);
       }
       known.drawn = drawn;
-      const sprite = known.node as Sprite;
-      const texture = this.texture(item.image, item.cell);
+      const sprite = known.node as Sprite | TilingSprite;
+      const texture = this.texture(item.image, item.cell, known.kind === "tiles");
       sprite.texture = texture;
-      sprite.scale.x = item.flipX ? -1 : 1;
-      sprite.x = item.flipX ? item.x + texture.width : item.x;
+      const { width, height } = item.size ?? texture;
+      let scaleX = 1;
+      if (known.kind === "tiles") {
+        const { node } = known;
+        if (node.width !== width || node.height !== height) node.setSize(width, height);
+      } else {
+        scaleX = width / texture.width;
+        sprite.scale.y = height / texture.height;
+      }
+      sprite.scale.x = item.flipX ? -scaleX : scaleX;
+      sprite.x = item.flipX ? item.x + width : item.x;
       sprite.y = item.y;
       ordered.push(sprite);
     }
@@ -321,7 +349,7 @@ class PixiBackend implements RenderBackend {
       }
     }
     for (let index = 0; index < ordered.length; index++) {
-      const node = ordered[index] as Sprite | Text;
+      const node = ordered[index] as StageItem["node"];
       if (stage.children[index] !== node) stage.addChildAt(node, index);
     }
     if (frame.background !== this.background) {
@@ -349,10 +377,15 @@ class PixiBackend implements RenderBackend {
     return text;
   }
 
-  /** The texture of an image or one of its cells, made once. */
-  private texture(path: string, cell: number | null): Texture {
-    const image = this.images.get(path);
-    if (image === undefined) throw new Error(`The image ${path} is not part of the project`);
+  /** The texture of an image or one of its cells, made once; another one to repeat it. */
+  private texture(path: string, cell: number | null, repeats: boolean): Texture {
+    const loaded = this.images.get(path);
+    if (loaded === undefined) throw new Error(`The image ${path} is not part of the project`);
+    if (repeats) {
+      const { bitmap, source, settings } = loaded;
+      loaded.repeated ??= toLoaded(bitmap, source.scaleMode as "nearest" | "linear", settings);
+    }
+    const image = repeats ? (loaded.repeated as LoadedImage) : loaded;
     const { grid } = image.settings;
     if (grid === null || cell === null) {
       image.whole ??= new Texture({ source: image.source });

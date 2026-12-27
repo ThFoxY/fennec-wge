@@ -7,7 +7,7 @@ import {
   setCollisionImages,
 } from "./collisions.ts";
 import type { GameImage } from "./game-data.ts";
-import { Position, Sprite } from "./scene-components.ts";
+import { Position, Size, Sprite } from "./scene-components.ts";
 import { type Entity, World } from "./world.ts";
 
 const IMAGES: GameImage[] = [
@@ -47,6 +47,12 @@ describe("rectangleOf", () => {
     const world = worldWith([1, 2], [3, 4, "sheet.png"]);
     expect(rectangleOf(world, 1)).toEqual({ x: 1, y: 2, width: 10, height: 20 });
     expect(rectangleOf(world, 2)).toEqual({ x: 3, y: 4, width: 16, height: 8 });
+  });
+
+  it("gives the instance's own size, whatever the picture's", () => {
+    const world = worldWith([1, 2, "unknown.png"]);
+    world.add(1, Size, { width: 300, height: 5, repeat: true });
+    expect(rectangleOf(world, 1)).toEqual({ x: 1, y: 2, width: 300, height: 5 });
   });
 
   it("gives none without a sprite, and stops on a plain image of unknown size", () => {
@@ -90,6 +96,15 @@ describe("SpatialGrid", () => {
     expect(grid.search({ x: 0, y: 0, width: 5, height: 5 })).toEqual([4]);
     expect(grid.search({ x: 1e20, y: 0, width: 5, height: 5 })).toEqual([]);
     expect(overlappingPairs(world, [1, 2, 3], [4])).toEqual([]);
+  });
+
+  it("finds the largest instances, and searches the largest areas, without visiting every cell", () => {
+    const world = worldWith([-500_000, -500_000], [5, 5], [2_000_000, 0], [Number.NaN, 0]);
+    world.add(1, Size, { width: 1_000_000, height: 1_000_000, repeat: true });
+    const grid = new SpatialGrid(world, [4, 3, 2, 1]);
+    expect(grid.search({ x: 0, y: 0, width: 10, height: 10 })).toEqual([1, 2]);
+    expect(grid.search({ x: 600_000, y: 0, width: 10, height: 10 })).toEqual([]);
+    expect(grid.search({ x: 0, y: 0, width: 5_000_000, height: 5_000_000 })).toEqual([1, 2, 3]);
   });
 
   it("leaves out entities without a rectangle", () => {

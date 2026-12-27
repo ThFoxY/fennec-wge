@@ -11,10 +11,19 @@ import {
   Position,
   Scene,
   SceneInstance,
+  Size,
   Sprite,
   sceneEntity,
 } from "@fennec-wge/runtime";
 import { fitScreen, type ScreenFit } from "./screen.ts";
+
+/** The size a sprite fills when it is not its picture's (docs/adr/0071), in game pixels. */
+export interface DrawnSize {
+  readonly width: number;
+  readonly height: number;
+  /** True to repeat the picture from the top-left corner, false to stretch it. */
+  readonly repeat: boolean;
+}
 
 /** A sprite to draw, at its place on the screen, in game pixels. */
 export interface DrawnSprite {
@@ -23,6 +32,8 @@ export interface DrawnSprite {
   readonly image: string;
   readonly cell: number | null;
   readonly flipX: boolean;
+  /** None for the picture's own size. */
+  readonly size?: DrawnSize;
   /** Top-left corner on the screen, in game pixels. */
   readonly x: number;
   readonly y: number;
@@ -97,6 +108,8 @@ interface Captured {
   image: string;
   cell: number | null;
   flipX: boolean;
+  /** The size a sprite fills, copied: undefined for its picture's. */
+  fill: DrawnSize | undefined;
   text: string;
   size: number;
   color: string;
@@ -172,6 +185,7 @@ export class Renderer {
           image: "",
           cell: null,
           flipX: false,
+          fill: undefined,
           text: "",
           size: 0,
           color: "",
@@ -187,6 +201,8 @@ export class Renderer {
         known.image = sprite.image;
         known.cell = sprite.cell;
         known.flipX = sprite.flipX;
+        const size = world.get(entity, Size);
+        known.fill = size === undefined ? undefined : { ...size };
       } else if (label !== undefined) {
         known.kind = "label";
         known.text = label.text;
@@ -263,6 +279,7 @@ export class Renderer {
               image: now.image,
               cell: now.cell,
               flipX: now.flipX,
+              ...(now.fill === undefined ? undefined : { size: now.fill }),
               x: screenX,
               y: screenY,
             }

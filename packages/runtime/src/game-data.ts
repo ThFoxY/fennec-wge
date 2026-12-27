@@ -86,6 +86,11 @@ export interface GameInstance {
   readonly layerId: string;
   readonly x: number;
   readonly y: number;
+  /** Size, in pixels: both or neither. The picture's size when left out (docs/adr/0071). */
+  readonly width?: number;
+  readonly height?: number;
+  /** Values that replace those of its object's variables. */
+  readonly variables?: GameVariables;
 }
 
 /** A scene: its settings, and the instances it starts with. */

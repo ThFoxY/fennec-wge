@@ -1,11 +1,28 @@
 /** The lines drawn over a scene: its edge, the grid, the selection and the boxes. */
 import type { Layer, ProjectScene } from "@fennec-wge/format";
 import type { Rectangle } from "@fennec-wge/runtime";
-import { Show } from "solid-js";
+import { For, Show } from "solid-js";
+import type { Point } from "./scene-edits.ts";
 import type { PlacedInstance, Size, View } from "./scene-view.ts";
 
 /** Closest lines of the grid that are drawn, in screen pixels: closer ones hide the scene. */
 const MIN_GRID_GAP = 6;
+
+/** Side of a size handle, and its distance from the instance, in screen pixels. */
+const HANDLE = 10;
+const HANDLE_GAP = 2;
+
+/** The edges and corners that change the size, with the pointer over each. */
+const EDGES: readonly (Point & { readonly cursor: string })[] = [
+  { x: -1, y: -1, cursor: "nwse-resize" },
+  { x: 0, y: -1, cursor: "ns-resize" },
+  { x: 1, y: -1, cursor: "nesw-resize" },
+  { x: -1, y: 0, cursor: "ew-resize" },
+  { x: 1, y: 0, cursor: "ew-resize" },
+  { x: -1, y: 1, cursor: "nesw-resize" },
+  { x: 0, y: 1, cursor: "ns-resize" },
+  { x: 1, y: 1, cursor: "nwse-resize" },
+];
 
 export function SceneOverlay(props: {
   readonly scene: ProjectScene;
@@ -17,6 +34,8 @@ export function SceneOverlay(props: {
   readonly selection: ReadonlySet<string>;
   /** False when the renderer shows no picture: every instance gets a box. */
   readonly drawn: boolean;
+  /** The instance whose size can be dragged. */
+  readonly sizing: Rectangle | undefined;
   readonly view: View;
   readonly screen: Size;
   readonly step: number;
@@ -54,6 +73,13 @@ export function SceneOverlay(props: {
         .map(({ at }) => at),
     );
   const gap = () => props.step * props.view.zoom;
+  /** Where a handle goes: around the instance, which must stay free to be dragged itself. */
+  const handleAt = (start: number, side: number, edge: number) =>
+    edge < 0
+      ? start - HANDLE_GAP - HANDLE
+      : edge > 0
+        ? start + side + HANDLE_GAP
+        : start + (side - HANDLE) / 2;
 
   return (
     <svg aria-hidden="true" data-drawn={props.drawn ? "true" : "false"}>
@@ -81,6 +107,31 @@ export function SceneOverlay(props: {
       </Show>
       <path class="boxes" d={boxes()} />
       <path class="selected" d={selected()} />
+      <Show when={props.sizing}>
+        {(at) => (
+          <For each={EDGES}>
+            {(edge) => (
+              <rect
+                class="handle"
+                data-edge={`${edge.x} ${edge.y}`}
+                style={{ cursor: edge.cursor }}
+                width={HANDLE}
+                height={HANDLE}
+                x={handleAt(
+                  (at().x - props.view.x) * props.view.zoom,
+                  at().width * props.view.zoom,
+                  edge.x,
+                )}
+                y={handleAt(
+                  (at().y - props.view.y) * props.view.zoom,
+                  at().height * props.view.zoom,
+                  edge.y,
+                )}
+              />
+            )}
+          </For>
+        )}
+      </Show>
     </svg>
   );
 }

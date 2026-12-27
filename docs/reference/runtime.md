@@ -209,7 +209,8 @@ all the errors at once. Then it creates one entity for the scene (the start scen
 | --------------- | --------------------------------------------------------- |
 | `Position`      | `x`, `y`: the top-left corner, in game pixels             |
 | `SceneInstance` | the instance's `id`, its `objectId` and its `layer` index |
-| `Variables`     | its object's variables, copied; only if it declares some  |
+| `Variables`     | its object's variables, with the instance's own values; only if the object declares some |
+| `Size`          | the instance's own `width` and `height`, and whether its picture repeats; only if it has a size |
 | (its type's)    | whatever the object type adds, such as a `Sprite` to draw |
 
 A `Sprite` is the image an entity shows: its `image` path, the `cell` of the image's grid
@@ -226,9 +227,11 @@ Variables are game state, in the state hash
 of the behavior types first, in the order of `behaviorTypes`, then the event sheet, then
 the systems given in `systems`, then the systems of the object types.
 
-An **object type** is a plugin: `{ type, parse, create, systems?, conditions?, actions?, values? }`.
+An **object type** is a plugin: `{ type, parse, create, resize?, systems?, conditions?, actions?, values? }`.
 `parse` checks an object's properties and returns them typed, or a list of issues; `create`
-adds the components of a new instance; `systems` gives the systems that run each tick for
+adds the components of a new instance; `resize` says how a sprite fills the size of an
+instance, `"repeat"` or `"stretch"`, and without it instances have no size of their own
+([ADR-0071](../adr/0071-size-and-variables-per-instance.md)); `systems` gives the systems that run each tick for
 every object of the type; `conditions`, `actions` and `values` are what event sheets may use on its
 instances. `checkObjectProperties` runs `parse` for `fennec check`, so property
 errors show at their file and line. The built-in types are in `@fennec-wge/plugins-core`;
@@ -244,7 +247,8 @@ through the behavior's name.
 
 An instance's collision rectangle is the picture its `Sprite` shows, at its `Position`
 ([ADR-0061](../adr/0061-image-rectangle-collisions.md)): a grid cell's size, or the
-`width` and `height` that `loadProject` read from a plain image's header. Instances without
+`width` and `height` that `loadProject` read from a plain image's header. An instance with a
+`Size` has that size instead. Instances without
 a sprite have none.
 
 | Function                                   | Gives                                                                 |

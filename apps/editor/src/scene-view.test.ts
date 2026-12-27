@@ -8,6 +8,7 @@ import {
   type Look,
   objectLooks,
   placeInstances,
+  resized,
   sceneFrame,
   snap,
   toScene,
@@ -117,6 +118,52 @@ describe("placed instances", () => {
     expect(instanceAt(placed, "back", { x: 5, y: 5 })?.instance.id).toBe("c");
     expect(instanceAt(placed, "back", { x: 10, y: 5 })).toBeUndefined();
     expect(instanceAt(placeInstances(small, looks), "back", { x: 6, y: 5 })?.instance.id).toBe("c");
+  });
+
+  it("keeps the edge opposite to the one dragged, and lands on the grid", () => {
+    const from = { x: 10, y: 20, width: 32, height: 16 };
+    expect(resized(from, { x: 1, y: 1 }, { x: 20, y: 2 }, 16)).toEqual({
+      x: 10,
+      y: 20,
+      width: 54,
+      height: 12,
+    });
+    expect(resized(from, { x: -1, y: 0 }, { x: -9, y: 50 }, 1)).toEqual({
+      ...from,
+      x: 1,
+      width: 41,
+    });
+    // Never past the opposite edge, and whole even from a place that is not.
+    expect(resized(from, { x: -1, y: -1 }, { x: 99, y: 99 }, 1)).toEqual({
+      x: 41,
+      y: 35,
+      width: 1,
+      height: 1,
+    });
+    expect(resized({ ...from, x: 0.5 }, { x: 1, y: 0 }, { x: 3, y: 0 }, 1).width).toBe(36);
+  });
+
+  it("shows an instance with its own size, which a text ignores", async () => {
+    const { scene, looks, look } = await sample();
+    const [first] = scene.instances;
+    const text = {
+      kind: "label",
+      text: "A",
+      size: 8,
+      color: "#000000",
+      width: 8,
+      height: 8,
+    } as const;
+    if (first === undefined) throw new Error("no instance");
+    const own = { ...scene, instances: [{ ...first, width: 100, height: 50 }] };
+    const [ground] = placeInstances(own, looks);
+    expect(ground?.at).toMatchObject({ width: 100, height: 50 });
+    expect(
+      sceneFrame(own, placeInstances(own, looks), { x: 0, y: 0, zoom: 1 }).items,
+    ).toMatchObject([{ size: { width: 100, height: 50, repeat: true } }]);
+    expect(look("Player")).toMatchObject({ resize: "stretch" });
+    const [label] = placeInstances(own, new Map([[first.objectId, text]]));
+    expect(label?.at).toMatchObject({ width: 8, height: 8 });
   });
 
   it("gives the renderer each picture where the view shows it", async () => {

@@ -10,6 +10,7 @@ export {
   type BackendPreference,
   type DrawnItem,
   type DrawnLabel,
+  type DrawnSize,
   type DrawnSprite,
   type Frame,
   type RenderBackend,

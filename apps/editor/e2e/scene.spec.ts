@@ -1,3 +1,4 @@
+import { crc32, deflateSync } from "node:zlib";
 import type { Page } from "@playwright/test";
 import { strFromU8 } from "fflate";
 import { sampleFiles } from "../src/project-files.fixture.ts";
@@ -19,6 +20,8 @@ async function place(page: Page) {
 test.beforeEach(async ({ page }) => {
   await openZip(page, sampleZip());
   await expect(view(page)).toBeVisible();
+  // The zoom is 100% until the editor has measured the view and fitted the scene in it.
+  await expect(page.locator(".scene-tools span").first()).not.toHaveText("100%");
 });
 
 test("draws the scene with the game's renderer", async ({ page }) => {
@@ -235,4 +238,225 @@ test("does not decode images that would fill the memory", async ({ page }) => {
   await page.getByRole("button", { name: "Coin" }).click();
   await view(page).click();
   await expect(info(page)).toContainText("Coin at");
+});
+
+/** The rectangle of the selection, on the screen. */
+async function outline(page: Page) {
+  const path = await view(page).locator(".selected").getAttribute("d");
+  const [x = 0, y = 0, width = 0, height = 0] = (path ?? "").match(/-?[\d.]+/g)?.map(Number) ?? [];
+  return { x, y, width, height };
+}
+
+test("changes the size of an instance with its handles", async ({ page }) => {
+  await page.getByRole("button", { name: "Ground" }).click();
+  await view(page).click({ position: { x: 150, y: 150 } });
+  // While an object is being placed, a click beside the last one places another.
+  await expect(view(page).locator(".handle")).toHaveCount(0);
+  await view(page).press("Escape");
+  await expect(view(page).locator(".handle")).toHaveCount(8);
+  const before = await outline(page);
+  const box = await view(page).boundingBox();
+  const handle = await view(page).locator('[data-edge="1 0"]').boundingBox();
+  if (box === null || handle === null) throw new Error("the scene is not shown");
+  await page.mouse.move(handle.x + 5, handle.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 105, handle.y + 45, { steps: 4 });
+  await page.mouse.up();
+  const after = await outline(page);
+  expect(after).toMatchObject({ x: before.x, y: before.y, height: before.height });
+  expect(Math.abs(after.width - before.width - 100)).toBeLessThan(5);
+  // The instance itself can still be dragged, at its new size.
+  await page.mouse.move(box.x + after.x + after.width - 4, box.y + after.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(box.x + after.x + after.width - 4, box.y + after.y + 44, { steps: 4 });
+  await page.mouse.up();
+  expect((await outline(page)).width).toBeCloseTo(after.width);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  expect(await outline(page)).toEqual(before);
+});
+
+test("changes the settings of an instance, and saves only its line", async ({ page }) => {
+  await instances(page).selectOption({ label: "Player (32, 200)" });
+  const settings = page.getByRole("group", { name: "Selected: Player" });
+  await settings.getByLabel("Width").fill("64.4");
+  // Leaving a field for the scene keeps what was typed, for the instance it was typed for.
+  await view(page).click({ position: { x: 5, y: 5 } });
+  await expect(settings).toBeHidden();
+  await instances(page).selectOption({ label: "Player (32, 200)" });
+  await expect(settings.getByLabel("Width")).toHaveValue("64");
+  await settings.getByLabel("lives").fill("5");
+  await settings.getByLabel("lives").press("Enter");
+  await settings.getByLabel("hasKey").check();
+  await expect(settings.getByRole("button", { name: "Reset hasKey to false" })).toBeVisible();
+  await settings.getByRole("button", { name: "Reset hasKey to false" }).press("Enter");
+  await expect(settings.getByLabel("hasKey")).not.toBeChecked();
+  await settings.getByLabel("Layer").selectOption("HUD");
+  await expect(page.getByRole("radio", { name: "HUD" })).toBeChecked();
+  await expect(info(page)).toHaveText("Player at 32, 200");
+
+  const before = strFromU8(sampleFiles().get(INSTANCES) ?? new Uint8Array()).split("\n");
+  const saved = (await download(page)).get(INSTANCES)?.toString().split("\n") ?? [];
+  const height = await settings.getByLabel("Height").inputValue();
+  expect(saved.filter((line) => !before.includes(line))).toEqual([
+    `{"height":${height},"id":"5n6m7b8v9c0x","layerId":"m5p0a7s3d9fg","objectId":"p3l9y8e7r2ab","variables":{"lives":5},"width":64,"x":32,"y":200}`,
+  ]);
+  await settings.getByRole("button", { name: "Use the picture's size" }).press("Enter");
+  await expect(settings.getByLabel("Width")).toHaveValue(height);
+});
+
+test("goes from one field to the next, with one edit for each", async ({ page }) => {
+  await instances(page).selectOption({ label: "Player (32, 200)" });
+  const settings = page.getByRole("group", { name: "Selected: Player" });
+  await settings.getByLabel("X", { exact: true }).fill("40");
+  await page.keyboard.press("Tab");
+  await expect(settings.getByLabel("Y", { exact: true })).toBeFocused();
+  await expect(info(page)).toHaveText("Player at 40, 200");
+  await settings.getByLabel("X", { exact: true }).fill("50");
+  await settings.getByLabel("hasKey").click();
+  await expect(settings.getByLabel("hasKey")).toBeChecked();
+  await expect(info(page)).toHaveText("Player at 50, 200");
+
+  // An arrow key held down is one edit, made when it is released.
+  await settings.getByLabel("Y", { exact: true }).focus();
+  for (let press = 0; press < 4; press++) await page.keyboard.down("ArrowUp");
+  await page.keyboard.up("ArrowUp");
+  await expect(info(page)).toHaveText("Player at 50, 204");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(info(page)).toHaveText("Player at 50, 200");
+
+  // The instance goes to another layer, and its settings with it.
+  const layer = settings.getByLabel("Layer");
+  await layer.focus();
+  await layer.selectOption("HUD");
+  await expect(page.getByRole("radio", { name: "HUD" })).toBeChecked();
+  await expect(layer).toBeFocused();
+  await expect(layer).toHaveValue("m5p0a7s3d9fg");
+});
+
+test("shows the variables of the object as they are, whatever their names", async ({ page }) => {
+  const path = "objects/player.object.json";
+  const player = JSON.parse(strFromU8(sampleFiles().get(path) ?? new Uint8Array()));
+  player.variables = { constructor: 1, lives: 3, story: "One\ntwo" };
+  await openZip(page, sampleZip({ [path]: JSON.stringify(player) }));
+  await instances(page).selectOption({ label: "Player (32, 200)" });
+  const settings = page.getByRole("group", { name: "Selected: Player" });
+  await settings.getByLabel("lives").fill("5");
+  await settings.getByLabel("lives").press("Enter");
+  await expect(settings.getByLabel("constructor")).toHaveValue("1");
+  await expect(settings.getByRole("button", { name: /^Reset/ })).toHaveCount(1);
+  await expect(settings.getByLabel("story")).toHaveValue("One\ntwo");
+});
+
+test("leaves the size alone when a handle comes back to where it was", async ({ page }) => {
+  await instances(page).selectOption({ label: "Player (32, 200)" });
+  const handle = await view(page).locator('[data-edge="1 1"]').boundingBox();
+  if (handle === null) throw new Error("no handle");
+  await page.mouse.move(handle.x + 5, handle.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 65, handle.y + 45);
+  await page.mouse.move(handle.x + 5, handle.y + 5);
+  await page.mouse.up();
+  await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
+});
+
+/** A PNG image: 8 × 8 pixels, the left half red and the right half blue. */
+function stripes(): Uint8Array<ArrayBuffer> {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const [length, check] = [Buffer.alloc(4), Buffer.alloc(4)];
+    length.writeUInt32BE(data.length);
+    check.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, check]);
+  };
+  // 8 × 8, 8 bits for each of red, green and blue; each row starts with its filter, none.
+  const header = Buffer.from([0, 0, 0, 8, 0, 0, 0, 8, 8, 2, 0, 0, 0]);
+  const row = [0, ...Array(4).fill([255, 0, 0]).flat(), ...Array(4).fill([0, 0, 255]).flat()];
+  const rows = Buffer.from(Array(8).fill(row).flat());
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  return new Uint8Array(
+    Buffer.concat([
+      signature,
+      chunk("IHDR", header),
+      chunk("IDAT", deflateSync(rows)),
+      chunk("IEND", Buffer.alloc(0)),
+    ]),
+  );
+}
+
+test.describe(() => {
+  // To take a screenshot in WebKit, Playwright adds a style that the policy of the page refuses.
+  test.use({ bypassCSP: true });
+
+  test("repeats the picture of a backdrop, and stretches the one of an active", async ({
+    page,
+  }) => {
+    const read = (path: string) =>
+      JSON.parse(strFromU8(sampleFiles().get(path) ?? new Uint8Array()));
+    const [ground, player] = ["objects/ground.object.json", "objects/player.object.json"];
+    const image = "assets/stripes.png";
+    const animations = { idle: { fps: 1, frames: [{ image }], loop: true } };
+    const place = (id: string, objectId: string, more: object) =>
+      JSON.stringify({ id, objectId, layerId: "9e2r8w4t6y1u", ...more });
+    await openZip(
+      page,
+      sampleZip({
+        [image]: stripes(),
+        [`${image}.json`]: '{"filtering":"smooth","grid":null}',
+        [ground]: JSON.stringify({ ...read(ground), properties: { image } }),
+        [player]: JSON.stringify({
+          ...read(player),
+          properties: { animations, startAnimation: "idle" },
+        }),
+        [INSTANCES]: [
+          place("a00000000001", "g7r0u6n1d4wv", { x: 960, y: 256 }),
+          place("a00000000002", "g7r0u6n1d4wv", { x: 960, y: 266, width: 36, height: 8 }),
+          place("a00000000003", "p3l9y8e7r2ab", { x: 960, y: 276, width: 40, height: 8 }),
+        ].join("\n"),
+      }),
+    );
+    await expect(view(page).locator("svg")).toHaveAttribute("data-drawn", "true");
+    await page.getByRole("button", { name: "Show all" }).click();
+    await view(page).focus();
+    for (let press = 0; press < 12; press++) await page.keyboard.press("+");
+    const edge = (await view(page).locator(".edge").getAttribute("d")) ?? "";
+    const [left = 0, top = 0, width = 0] = edge.match(/-?[\d.]+/g)?.map(Number) ?? [];
+    const zoom = width / 1920;
+    expect(zoom).toBeCloseTo(8);
+    /** The color at a place of the scene, from its center line. */
+    const shot = (await view(page).screenshot({ scale: "css" })).toString("base64");
+    const colorAt = (x: number, y: number) =>
+      page.evaluate(
+        async ({ data, at }) => {
+          const bytes = Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0));
+          const picture = await createImageBitmap(new Blob([bytes]));
+          const canvas = document.createElement("canvas");
+          canvas.width = picture.width;
+          canvas.height = picture.height;
+          const context = canvas.getContext("2d");
+          context?.drawImage(picture, 0, 0);
+          const [red = 0, , blue = 0] = context?.getImageData(at.x, at.y, 1, 1).data ?? [];
+          return red > 240 && blue < 15
+            ? "red"
+            : blue > 240 && red < 15
+              ? "blue"
+              : `${red} ${blue}`;
+        },
+        { data: shot, at: { x: Math.floor(left + x * zoom), y: Math.floor(top + y * zoom) } },
+      );
+    const colors = (y: number, places: readonly number[]) =>
+      Promise.all(places.map((x) => colorAt(960 + x, y)));
+    // Its edges are clean: the repeated picture beside it does not make it repeat too.
+    expect(await colors(260, [0.2, 2, 6, 7.8])).toEqual(["red", "red", "blue", "blue"]);
+    // The last one is cut in its red half.
+    expect(await colors(270, [2, 6, 10, 14, 30, 34])).toEqual([
+      "red",
+      "blue",
+      "red",
+      "blue",
+      "blue",
+      "red",
+    ]);
+    expect(await colors(280, [2, 14, 26, 38])).toEqual(["red", "red", "blue", "blue"]);
+  });
 });

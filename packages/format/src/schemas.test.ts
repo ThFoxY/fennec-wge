@@ -211,8 +211,19 @@ describe("InstanceSchema", () => {
     [{ ...INSTANCE, x: "1" }, /x: Invalid type: Expected number/],
     [{ ...INSTANCE, objectId: "" }, /objectId: Expected an ID/],
     [{ ...INSTANCE, z: 1 }, /^1:\d+ Unknown key "z"/],
+    [{ ...INSTANCE, width: 32 }, /both width and height, or neither/],
+    [{ ...INSTANCE, width: 32, height: 0 }, /height: Expected a size of at least 1/],
+    [{ ...INSTANCE, width: 1.5, height: 1 }, /width: Expected a whole number/],
+    [{ ...INSTANCE, width: 1, height: 1_000_001 }, /height: Expected a size of at most 1000000/],
+    [{ ...INSTANCE, variables: {} }, /variables: Leave variables out/],
+    [{ ...INSTANCE, variables: { lives: null } }, /variables.lives: A variable's initial value/],
   ])("rejects %j", (value, message) => {
     expect(problemsOf(InstanceSchema, JSON.stringify(value)).join("\n")).toMatch(message);
+  });
+
+  it("accepts a size, and values for variables", () => {
+    const value = { ...INSTANCE, width: 1, height: 1_000_000, variables: { lives: 5 } };
+    expect(problemsOf(InstanceSchema, JSON.stringify(value))).toEqual([]);
   });
 });
 

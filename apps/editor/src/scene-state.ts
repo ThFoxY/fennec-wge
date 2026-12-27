@@ -3,9 +3,9 @@
  * view. None of it is saved (DESIGN.md, "Safe for teams").
  */
 import type { Project, ProjectScene } from "@fennec-wge/format";
+import type { Rectangle } from "@fennec-wge/runtime";
 import { createMemo, createSignal } from "solid-js";
 import type { OpenProject } from "./open-project.ts";
-import type { Point } from "./scene-edits.ts";
 import { objectLooks, placeInstances, type Size, type View } from "./scene-view.ts";
 
 /** What the app gives the scene editor. */
@@ -18,7 +18,7 @@ export interface SceneEditorProps {
   readonly onEdit: (change: (open: OpenProject) => OpenProject) => boolean;
 }
 
-export const NOTHING_MOVED: ReadonlyMap<string, Point> = new Map();
+export const NOTHING_MOVED: ReadonlyMap<string, Partial<Rectangle>> = new Map();
 export const NOTHING_SELECTED: ReadonlySet<string> = new Set();
 
 /** Measures a text as the renderer draws it. */
@@ -40,8 +40,8 @@ export function createSceneState(props: SceneEditorProps) {
   const [step, setStep] = createSignal(1);
   const [screen, setScreen] = createSignal<Size>({ width: 0, height: 0 });
   const [view, setView] = createSignal<View>({ x: 0, y: 0, zoom: 1 });
-  /** Where a drag, or an arrow key held down, shows instances before it ends. */
-  const [moved, setMoved] = createSignal<ReadonlyMap<string, Point>>(NOTHING_MOVED);
+  /** Where a drag, or an arrow key held down, shows instances before it ends, and their size. */
+  const [moved, setMoved] = createSignal<ReadonlyMap<string, Partial<Rectangle>>>(NOTHING_MOVED);
 
   const sceneId = () => props.scene.definition.id;
   const layer = createMemo(() => {
@@ -61,6 +61,12 @@ export function createSceneState(props: SceneEditorProps) {
     props.scene.instances.filter((instance) => instance.layerId === layer().id),
   );
   const selected = createMemo(() => inLayer().filter(({ id }) => selection().has(id)));
+  /** The instance selected, when there is only one, as it is shown: the one with settings. */
+  const single = createMemo(() => {
+    const [first, ...others] = selected();
+    if (first === undefined || others.length > 0) return undefined;
+    return placed().find(({ instance }) => instance.id === first.id);
+  });
 
   return {
     sceneId,
@@ -70,6 +76,7 @@ export function createSceneState(props: SceneEditorProps) {
     placed,
     inLayer,
     selected,
+    single,
     selection,
     setSelection,
     placing,

@@ -454,6 +454,25 @@ describe("consistency", () => {
     ]);
   });
 
+  it("keeps the size and variables of an instance, and checks them with its object", () => {
+    const set = (variables: string) =>
+      sampleWith(
+        edit(
+          LEVEL_INSTANCES,
+          '{"id":"5n6m7b8v9c0x","layerId":"9e2r8w4t6y1u","objectId":"p3l9y8e7r2ab","x":32,"y":200}',
+          `{"height":48,"id":"5n6m7b8v9c0x","layerId":"9e2r8w4t6y1u","objectId":"p3l9y8e7r2ab","variables":${variables},"width":64,"x":32,"y":200}`,
+        ),
+      );
+    const files = set('{"lives":5}');
+    const { project, problems } = loadProject(files);
+    expect(problems).toEqual([]);
+    expect(project && saveProject(project).get(LEVEL_INSTANCES)).toBe(files.get(LEVEL_INSTANCES));
+    expect(problemsOf(set('{"constructor":1,"lives":"5"}'))).toEqual([
+      'scenes/level-1/instances.jsonl:2:112  error  broken-reference  The instance "5n6m7b8v9c0x" sets the variable "constructor", which the object "Player" does not have',
+      'scenes/level-1/instances.jsonl:2:122  error  invalid-value  The instance "5n6m7b8v9c0x" sets the variable "lives", which is a number, to a string',
+    ]);
+  });
+
   it("reports files named after an old name, as fixable", () => {
     const files = sampleWith({
       ...edit(COIN, '"Coin"', '"Gem"'),

@@ -19,6 +19,7 @@ export type BackdropProperties = Picture;
 /** The Backdrop object type. */
 export const BackdropObject: ObjectType<BackdropProperties> = {
   type: "fennec.backdrop",
+  resize: "repeat",
   parse(properties, { images }) {
     const issues = new IssueList();
     const picture = readPicture(properties, [], images, issues);

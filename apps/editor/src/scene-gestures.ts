@@ -3,14 +3,15 @@
  * is one edit, made when it ends.
  */
 import { createId } from "@fennec-wge/format";
-import { addInstance, moveInstances, type Point, removeInstances } from "./scene-edits.ts";
+import type { Rectangle } from "@fennec-wge/runtime";
+import { addInstance, changeInstances, type Point, removeInstances } from "./scene-edits.ts";
 import {
   NOTHING_MOVED,
   NOTHING_SELECTED,
   type SceneEditorProps,
   type SceneState,
 } from "./scene-state.ts";
-import { fitView, instanceAt, snap, toScene, zoomAt } from "./scene-view.ts";
+import { fitView, instanceAt, resized, snap, toScene, zoomAt } from "./scene-view.ts";
 
 /** How far the pointer goes before a click becomes a drag, in screen pixels. */
 const DRAG_START = 3;
@@ -36,8 +37,18 @@ interface Drag {
    * the drag moves the view.
    */
   readonly grabbed: Point | undefined;
+  /** The size handle dragged, and the rectangle it changes. */
+  readonly sizing?: { readonly edge: Point; readonly from: Rectangle };
   /** True once it is more than a click. */
   far: boolean;
+}
+
+/** The edge or corner a size handle of the overlay is for, from its `data-edge`. */
+function edgeOf(target: EventTarget | null): Point | undefined {
+  const edge = target instanceof SVGElement ? target.dataset["edge"] : undefined;
+  if (edge === undefined) return undefined;
+  const [x = 0, y = 0] = edge.split(" ").map(Number);
+  return { x, y };
 }
 
 /** Creates the handlers of a scene shown in `area`. */
@@ -56,11 +67,11 @@ export function createSceneGestures(
   };
   const center = (): Point => ({ x: screen().width / 2, y: screen().height / 2 });
 
-  /** Ends a move: what was shown becomes one edit. */
+  /** Ends a move or a change of size: what was shown becomes one edit. */
   const commitMove = () => {
     const places = moved();
     if (places.size === 0) return;
-    props.onEdit((open) => moveInstances(open, sceneId(), places));
+    props.onEdit((open) => changeInstances(open, sceneId(), places));
     setMoved(NOTHING_MOVED);
   };
 
@@ -91,6 +102,8 @@ export function createSceneGestures(
 
   const onPointerDown = (event: PointerEvent) => {
     if (props.busy || drag !== undefined || (event.button !== 0 && event.button !== 1)) return;
+    // Ends what is typed in a field first: it belongs to what is selected now.
+    area()?.focus({ preventScroll: true });
     commitMove();
     const from = pointOf(event);
     const origin = toScene(view(), from);
@@ -104,6 +117,12 @@ export function createSceneGestures(
     }
     if (placing() !== undefined) {
       place(from);
+      return;
+    }
+    const edge = edgeOf(event.target);
+    const shown = state.single();
+    if (edge !== undefined && shown !== undefined) {
+      drag = { ...start, grabbed: shown.at, sizing: { edge, from: shown.at } };
       return;
     }
     const hit = instanceAt(placed(), layer().id, origin)?.instance;
@@ -132,6 +151,17 @@ export function createSceneGestures(
       return;
     }
     const now = toScene(view(), at);
+    const { sizing } = drag;
+    const [first] = selected();
+    if (sizing !== undefined && first !== undefined) {
+      const by = { x: now.x - origin.x, y: now.y - origin.y };
+      const next = resized(sizing.from, sizing.edge, by, step());
+      const { width, height } = sizing.from;
+      // Back at its size: it must not get one of its own.
+      const same = next.width === width && next.height === height;
+      setMoved(same ? NOTHING_MOVED : new Map([[first.id, next]]));
+      return;
+    }
     moveSelected({
       x: snap(grabbed.x + now.x - origin.x, step()) - grabbed.x,
       y: snap(grabbed.y + now.y - origin.y, step()) - grabbed.y,
@@ -196,9 +226,9 @@ export function createSceneGestures(
         // Shift moves by one pixel, whatever the grid.
         const by = event.shiftKey ? 1 : step();
         const [first] = selected();
-        const now = moved().get(first?.id ?? "") ?? first;
-        if (first === undefined || now === undefined) return false;
-        moveSelected({ x: now.x - first.x + arrow.x * by, y: now.y - first.y + arrow.y * by });
+        if (first === undefined) return false;
+        const { x, y } = { ...first, ...moved().get(first.id) };
+        moveSelected({ x: x - first.x + arrow.x * by, y: y - first.y + arrow.y * by });
       }
       return true;
     }

@@ -302,6 +302,11 @@ button[aria-current="true"] {
   filter: drop-shadow(0 0 1px #000000) drop-shadow(0 0 1px #000000);
 }
 
+.scene-view .handle {
+  fill: #ffffff;
+  stroke: #000000;
+}
+
 .scene-side {
   display: grid;
   gap: 0.75rem;
@@ -316,6 +321,20 @@ button[aria-current="true"] {
 .layers {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* Under the scene, so that the lists beside it stay in place when it appears. */
+.instance {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  align-items: end;
+}
+
+.instance input:not([type="checkbox"]),
+.instance textarea,
+.instance select {
+  width: 100%;
 }
 
 .layers .buttons {

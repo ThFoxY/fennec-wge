@@ -147,6 +147,22 @@ describe("the platform behavior", () => {
     expect(position(game, entity).y).toBe(84);
   });
 
+  it("lands on a wall widened into a floor, longer than the collision grid's rows", () => {
+    const data = level([
+      [HERO, 20_000, 40],
+      [WALL, 0, 100],
+    ]);
+    const scenes = data.scenes.map((scene) => ({
+      ...scene,
+      instances: scene.instances.map((instance) =>
+        instance.objectId === WALL ? { ...instance, width: 30_000, height: 8 } : instance,
+      ),
+    }));
+    const { game, entity } = start({ ...data, scenes });
+    steps(game, 60);
+    expect(position(game, entity)).toEqual({ x: 20_000, y: 84 });
+  });
+
   it("jumps when the key is pressed on the floor, about 50 pixels high, and lands", () => {
     const { game, entity } = start(
       level([

@@ -74,8 +74,9 @@ export function App() {
     const isLost = () =>
       document.activeElement === document.body || document.activeElement?.matches(":disabled");
     if (!isLost()) return;
-    if (focused instanceof HTMLElement) focused.focus();
-    if (isLost()) statusLine?.focus();
+    // Not a scroll to the top of the page for each edit.
+    if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+    if (isLost()) statusLine?.focus({ preventScroll: true });
   };
 
   /** Runs one action at a time, and shows its error. Buttons are disabled meanwhile. */
@@ -113,8 +114,10 @@ export function App() {
       setError(caught instanceof Error ? caught.message : String(caught));
       return false;
     } finally {
-      // Also applies the edit: the next one of the same event must start from it.
-      restoreFocus(focused);
+      // Also applies the edit: the next one of the same event must start from it. With no focus
+      // before, it is on its way from one field to another: the browser gives it next.
+      if (focused === document.body) flush();
+      else restoreFocus(focused);
     }
   };
 

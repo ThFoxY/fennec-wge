@@ -48,6 +48,8 @@ export async function download(page: Page): Promise<Map<string, Buffer>> {
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download zip" }).press("Enter");
   const path = await (await downloading).path();
+  // The download starts just before the end of saving, which disables the buttons and fields.
+  await expect(page.getByRole("status")).toHaveText(/^Saved /);
   const files = Object.entries(unzipSync(new Uint8Array(readFileSync(path))));
   return new Map(files.map(([name, bytes]) => [name.replace("my-game/", ""), Buffer.from(bytes)]));
 }
