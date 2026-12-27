@@ -14,7 +14,7 @@ import {
   type Variables,
 } from "@fennec-wge/format";
 import { isTauri } from "@tauri-apps/api/core";
-import { createMemo, createSignal, flush, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, flush, onSettled, Show } from "solid-js";
 import { canPickFolder, download, guardClosing, pickFolder } from "./browser-files.ts";
 import { LabelDialog, ObjectDialog, ProjectDialog, SceneDialog } from "./create-dialogs.tsx";
 import {
@@ -27,6 +27,7 @@ import {
   type NewScene,
   zipFolder,
 } from "./create-project.ts";
+import { EventEditor } from "./event-editor.tsx";
 import { type EditedImage, ImageDialog } from "./image-dialog.tsx";
 import { suggestImagePath } from "./image-import.ts";
 import {
@@ -65,6 +66,10 @@ type Creating = "project" | "scene" | "label" | "variables" | EditedImage | unde
 /** The image an object is being created from. */
 const imageOf = (what: Creating) => (typeof what === "object" ? what : undefined);
 
+/** What the main part of the window edits. */
+const VIEWS = { scene: "Scene", events: "Events", functions: "Shared functions" } as const;
+type View = keyof typeof VIEWS;
+
 /** Fields where Ctrl+Z belongs to the browser. */
 const TEXT_FIELDS = "input:not([type=checkbox], [type=radio])";
 
@@ -78,8 +83,11 @@ export function App() {
   /** The scene or object whose settings are open, as it was when they opened. */
   const [sceneSettings, setSceneSettings] = createSignal<ProjectScene | undefined>(undefined);
   const [objectSettings, setObjectSettings] = createSignal<ObjectDefinition | undefined>(undefined);
+  const [view, setView] = createSignal<View>("scene");
+  const [inEvents, setInEvents] = createSignal(false);
   /** A dialog shows its own errors, over the window. */
   const inDialog = () =>
+    inEvents() ||
     [edited(), creating(), sceneSettings(), objectSettings()].some((what) => what !== undefined);
 
   const [pickedScene, setPickedScene] = createSignal<string | undefined>(undefined);
@@ -451,7 +459,50 @@ export function App() {
         >
           {(current) => (
             <>
-              <Show when={scene()?.definition.id} keyed>
+              <Show when={current().project}>
+                <fieldset class="views">
+                  <legend>Edit</legend>
+                  <For each={Object.entries(VIEWS) as [View, string][]}>
+                    {([shown, label]) => (
+                      <button
+                        type="button"
+                        aria-pressed={view() === shown ? "true" : "false"}
+                        onClick={() => setView(shown)}
+                      >
+                        {label}
+                      </button>
+                    )}
+                  </For>
+                </fieldset>
+              </Show>
+              <Show when={view() === "scene" ? undefined : current().project}>
+                {(project) => (
+                  <Show
+                    when={view() === "events" ? (scene()?.definition.id ?? "") : "functions"}
+                    keyed
+                  >
+                    {(_sheet) => (
+                      <EventEditor
+                        project={project()}
+                        sceneId={view() === "events" ? scene()?.definition.id : undefined}
+                        title={
+                          view() === "events"
+                            ? `Events of ${scene()?.definition.name}`
+                            : "Functions every scene can call"
+                        }
+                        busy={busy()}
+                        error={error()}
+                        onEdit={edit}
+                        onDialog={(isOpen) => {
+                          setError("");
+                          setInEvents(isOpen);
+                        }}
+                      />
+                    )}
+                  </Show>
+                )}
+              </Show>
+              <Show when={view() === "scene" ? scene()?.definition.id : undefined} keyed>
                 {(_sceneId) => (
                   <Show when={scene()}>
                     {(shown) => (

@@ -221,8 +221,8 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
   creation and timers in events; 6. the mouse in events and in replays.
 - **Out of scope:** sounds, gamepads, changing the game while it runs (M11), export (M12).
 - **ADRs:** [0073](docs/adr/0073-rename-objects-in-event-sheets.md) (renaming and removing),
-  [0074](docs/adr/0074-names-events-take-from-objects.md) (variables and animations in events);
-  round-trip between the visual editor and the text syntax; Play; scene changes; object
+  [0074](docs/adr/0074-names-events-take-from-objects.md) (variables and animations in events),
+  [0075](docs/adr/0075-event-editor-edits-the-syntax-tree.md) (the event editor); Play; scene changes; object
   creation and timers; the mouse.
 - **Acceptance test:** make a small platform game with a score, a "Lost" screen and a "Play
   again" button, without writing code.

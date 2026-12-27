@@ -205,6 +205,12 @@ function readPrimary(reader: LineReader): ExpressionNode {
   const before = reader.save();
   reader.spaces();
   if (reader.peek() === "(") {
+    if (!MEMBER.test(word)) {
+      throw new LineError(
+        at.column,
+        `A function has a camelCase name, such as str or addScore, not ${word}`,
+      );
+    }
     return { kind: "function", name: word, at, arguments: readArguments(reader) };
   }
   reader.restore(before);
