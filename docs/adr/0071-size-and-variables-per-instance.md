@@ -39,6 +39,9 @@ Rejected alternatives:
 
 - A long floor is one instance, one line of text, and one rectangle to collide with.
 - An instance keeps its size when its picture changes, as in an animation.
+- An image that repeats is sent to the GPU twice: PixiJS wraps the edges of what it repeats,
+  which must not show on its other sprites. A repeated cell of a grid costs one draw call per
+  instance, so thousands of them are slow; a few long floors are not.
 - Events cannot read or change a size yet.
 - Renaming or removing a variable of an object makes `fennec check` report the instances that
   set it.
