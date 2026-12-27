@@ -23,7 +23,8 @@ export function setCollisionImages(world: World, images: readonly GameImage[]): 
 
 /**
  * The rectangle an instance collides with: the image or grid cell its sprite shows, or the
- * instance's own size, at its position. Undefined for an entity without a sprite or a position, such as a Text.
+ * instance's own size, at its position. Undefined for an entity without a sprite or a
+ * position, such as a Text.
  */
 export function rectangleOf(world: World, entity: Entity): Rectangle | undefined {
   const sprite = world.get(entity, Sprite);
@@ -111,7 +112,7 @@ export class SpatialGrid {
     const fits = this.forCells(rectangle, (column, row) => {
       look(this.cells.get(column)?.get(row) ?? []);
     });
-    // As many cells as that hold more than the entities themselves.
+    // With too many cells to visit, looking at every entity is cheaper.
     look(fits ? this.large : this.rectangles.keys());
     // Entities are numbered in creation order, and never reused.
     return [...found].sort((a, b) => a - b);
