@@ -47,6 +47,12 @@ select {
   background: var(--surface);
 }
 
+input[type="color"] {
+  width: 4rem;
+  height: 2.5rem;
+  padding: 0.25rem;
+}
+
 button:disabled {
   opacity: 0.55;
 }

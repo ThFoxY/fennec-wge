@@ -33,7 +33,7 @@ export async function readImageHeader(image: Blob): Promise<Uint8Array> {
   return new Uint8Array(await image.slice(0, IMAGE_HEADER_BYTES).arrayBuffer());
 }
 
-/** Reads the files that belong to the format, and reports those that are out of place. */
+/** Reads the project a storage holds. */
 export async function readProject(
   storage: ProjectStorage,
   limits: ReadLimits = DEFAULT_READ_LIMITS,
@@ -44,6 +44,14 @@ export async function readProject(
       `${storage.name} has no ${MANIFEST_PATH}, so it is not a Fennec project`,
     );
   }
+  return readFiles(stored, limits);
+}
+
+/** Reads the files that belong to the format, and reports those that are out of place. */
+export async function readFiles(
+  stored: ReadonlyMap<string, Blob>,
+  limits: ReadLimits = DEFAULT_READ_LIMITS,
+): Promise<StoredFiles> {
   const files = new Map<string, string>();
   const images = new Map<string, Blob>();
   const imageHeaders = new Map<string, Uint8Array>();

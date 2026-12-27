@@ -33,6 +33,12 @@ export interface FolderAccess {
   explain(error: unknown): string | undefined;
 }
 
+/** The folders a file is in: `a/b/c` → `a`, `a/b`. */
+function foldersOf(path: string): string[] {
+  const parts = path.split("/").slice(0, -1);
+  return parts.map((_, index) => parts.slice(0, index + 1).join("/"));
+}
+
 /** Gives the project in a folder. */
 export function folderStorage(access: FolderAccess): ProjectStorage {
   /** Runs a call to the disk; its error becomes a message for the user. */
@@ -43,6 +49,31 @@ export function folderStorage(access: FolderAccess): ProjectStorage {
       const reason = access.explain(error);
       if (reason === undefined) throw error;
       throw new ProjectStorageError(`Cannot ${action}: ${reason}`, { cause: error });
+    }
+  };
+  /**
+   * Refuses to write in a folder whose name differs only by case, such as `Scenes`: Windows and
+   * macOS would use it, and Fennec would not find the files. `list` leaves out empty folders.
+   */
+  const refuseOtherCase = async (paths: Iterable<string>): Promise<void> => {
+    const missing = new Set<string>();
+    // Each folder comes after the one it is in.
+    for (const folder of new Set([...paths].flatMap(foldersOf))) {
+      const parts = folder.split("/");
+      const name = parts.pop() ?? "";
+      const parent = parts.join("/");
+      if (!missing.has(parent)) {
+        const where = parent || access.name;
+        const entries = await disk(`read the folder ${where}`, () => access.readFolder(parent));
+        if (entries.some((entry) => entry.name === name)) continue;
+        const other = entries.find((entry) => entry.name.toLowerCase() === name.toLowerCase());
+        if (other !== undefined) {
+          throw new ProjectStorageError(
+            `Cannot save: in ${where}, rename ${other.name} to ${name} first, then save again. Some systems take them for the same folder`,
+          );
+        }
+      }
+      missing.add(folder);
     }
   };
   return {
@@ -93,6 +124,7 @@ export function folderStorage(access: FolderAccess): ProjectStorage {
       return files;
     },
     async apply({ write, remove }) {
+      await refuseOtherCase(write.keys());
       for (const [path, content] of write) {
         await disk(`write ${path}`, () => access.writeFile(path, content));
       }

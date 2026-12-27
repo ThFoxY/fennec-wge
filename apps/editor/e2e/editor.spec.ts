@@ -24,7 +24,7 @@ async function importHero(page: Page) {
   await expect(dialog.locator("figure path")).toHaveAttribute("d", /^M0 0h16v16h-16z/);
   await dialog.getByRole("button", { name: "Import" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("button", { name: "assets/hero.png" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "assets/hero.png", exact: true })).toBeFocused();
   await expect(page.getByText("Unsaved changes")).toBeVisible();
 }
 
@@ -60,7 +60,7 @@ test("opens a zip, imports an image and downloads the project", async ({ page })
 
 test("changes the settings of an image with the keyboard alone", async ({ page }) => {
   await openZip(page, sampleZip());
-  const button = page.getByRole("button", { name: "assets/sprites/gem-0.png" });
+  const button = page.getByRole("button", { name: "assets/sprites/gem-0.png", exact: true });
   await button.focus();
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "assets/sprites/gem-0.png" });
@@ -79,7 +79,7 @@ test("changes the settings of an image with the keyboard alone", async ({ page }
 test("opens an image again as soon as its dialog closes", async ({ page }) => {
   await openZip(page, sampleZip());
   const name = "assets/sprites/gem-0.png";
-  await page.getByRole("button", { name }).click();
+  await page.getByRole("button", { name, exact: true }).click();
   await expect(page.getByRole("dialog", { name })).toBeVisible();
   // The browser says that a dialog closed a moment later: both happen before that.
   await page.evaluate((path) => {
@@ -97,7 +97,7 @@ test("saves the image as it was imported, even if the file changes after", async
   writeFileSync(file, image("").buffer);
   await page.locator('input[aria-label="Import image"]').setInputFiles(file);
   await page.getByRole("dialog").getByRole("button", { name: "Import" }).click();
-  await expect(page.getByRole("button", { name: "assets/hero.png" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "assets/hero.png", exact: true })).toBeFocused();
   writeFileSync(file, "changed since");
   const saved = await download(page);
   expect(saved.get("assets/hero.png")?.equals(image("").buffer)).toBe(true);

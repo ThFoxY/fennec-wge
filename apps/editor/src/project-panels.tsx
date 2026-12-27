@@ -55,6 +55,10 @@ export function Problems(props: { readonly open: OpenProject }) {
   );
 }
 
+function describeGrid({ settings: { grid } }: ProjectImage): string {
+  return grid === null ? "plain image" : `${grid.columns} × ${grid.rows} cells`;
+}
+
 export function Contents(props: {
   readonly project: Project;
   /** ID of the scene in the scene editor. */
@@ -63,6 +67,8 @@ export function Contents(props: {
   readonly onOpenScene: (sceneId: string) => void;
   readonly onImport: (file: File) => void;
   readonly onEditImage: (image: ProjectImage) => void;
+  readonly onNewScene: () => void;
+  readonly onNewObject: (image: ProjectImage) => void;
 }) {
   const settings = () => props.project.manifest.settings;
   return (
@@ -75,19 +81,23 @@ export function Contents(props: {
       </section>
       <section>
         <h2>Scenes ({props.project.scenes.length})</h2>
+        <button type="button" disabled={props.busy} onClick={() => props.onNewScene()}>
+          New scene
+        </button>
         <ul>
-          <For each={props.project.scenes}>
+          {/* Rows stay from one edit to the next, with the focus. */}
+          <For each={props.project.scenes} keyed={(scene) => scene.definition.id}>
             {(scene) => (
               <li>
                 <button
                   type="button"
                   class="link"
-                  aria-current={scene.definition.id === props.sceneId ? "true" : undefined}
-                  onClick={() => props.onOpenScene(scene.definition.id)}
+                  aria-current={scene().definition.id === props.sceneId ? "true" : undefined}
+                  onClick={() => props.onOpenScene(scene().definition.id)}
                 >
-                  {scene.definition.name}
+                  {scene().definition.name}
                 </button>
-                <span class="detail">{scene.instances.length} instances</span>
+                <span class="detail">{scene().instances.length} instances</span>
               </li>
             )}
           </For>
@@ -102,23 +112,28 @@ export function Contents(props: {
           onPick={props.onImport}
         />
         <ul>
-          <For each={props.project.images}>
+          <For each={props.project.images} keyed={(image) => image.path}>
             {(image) => (
               <li>
                 <button
                   type="button"
                   class="link"
-                  data-image={image.path}
+                  data-image={image().path}
                   disabled={props.busy}
-                  onClick={() => props.onEditImage(image)}
+                  onClick={() => props.onEditImage(image())}
                 >
-                  {image.path}
+                  {image().path}
                 </button>
-                <span class="detail">
-                  {image.settings.grid === null
-                    ? "plain image"
-                    : `${image.settings.grid.columns} × ${image.settings.grid.rows} cells`}
-                </span>
+                <span class="detail">{describeGrid(image())}</span>
+                <button
+                  type="button"
+                  class="link detail"
+                  aria-label={`New object from ${image().path}`}
+                  disabled={props.busy}
+                  onClick={() => props.onNewObject(image())}
+                >
+                  New object
+                </button>
               </li>
             )}
           </For>
