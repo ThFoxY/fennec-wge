@@ -46,6 +46,9 @@ function mapNames(
   const providers = new Set(context.providers.map(({ name }) => name));
   /** An argument: a string is a name where the plugin expects one, and only there. */
   const argument = (call: CallNode, node: ExpressionNode, index: number): ExpressionNode => {
+    if (node.kind === "group") {
+      return { ...node, expression: argument(call, node.expression, index) };
+    }
     if (node.kind !== "literal" || typeof node.value !== "string") return expression(node);
     const parameter = checker.parameterOf(call, index);
     if (parameter?.keysOf !== undefined) {

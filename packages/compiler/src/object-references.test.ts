@@ -157,12 +157,20 @@ describe("renameInSheet", () => {
   it("renames a key of a property where the plugin expects one, for this object only", () => {
     const sheet = `event
   do Coin.show("happy", "happy")
+  do Coin.show((("happy")), "happy")
   do Hero.show("happy", "happy")
+
+  disabled event q8m2c5v0b7ne
+    do Coin.show("happy", "happy")
 `;
     const keys = { moods: new Map([["happy", "glad"]]) };
     expect(renameInSheet(sheet, { object: { name: "Coin", keys } }, CONTEXT)).toBe(`event
   do Coin.show("glad", "happy")
+  do Coin.show((("glad")), "happy")
   do Hero.show("happy", "happy")
+
+  disabled event q8m2c5v0b7ne
+    do Coin.show("glad", "happy")
 `);
   });
 });
@@ -184,6 +192,23 @@ describe("a parameter with keysOf", () => {
         message: 'The value for mood must be one of "happy", "sad", the moods of Coin',
       },
     ]);
+  });
+
+  it("keeps the message short, whatever the project holds, and refuses inherited names", () => {
+    const names = [
+      "m".repeat(100_000),
+      ...Array.from({ length: 50 }, (_, index) => `mood${index}`),
+    ];
+    const moods = Object.fromEntries(names.map((name) => [name, {}]));
+    const [issue] = check('event\n  do Coin.show("constructor", "Any")\n', { moods });
+    expect(issue?.message).toMatch(/^The value for mood must be one of "m{64}…", "mood0", /);
+    expect(issue?.message).toMatch(/"mood8" and 41 more, the moods of Coin$/);
+  });
+
+  it("checks a name in parentheses too", () => {
+    expect(check('event\n  do Coin.show(("sda"), "Any")\n', { moods: { sad: {} } })).toHaveLength(
+      1,
+    );
   });
 
   it("accepts anything when the property is not known, or the value is computed", () => {
