@@ -3,7 +3,7 @@
  * Shared by the CLI and the editor, as `@fennec-wge/cli/project-rules`: nothing here
  * touches the disk or Node.js, so it also runs in a browser (docs/adr/0067).
  */
-import { createEventsCheck } from "@fennec-wge/compiler";
+import { createEventsCheck, type EventPlugins } from "@fennec-wge/compiler";
 import {
   ASSETS_FOLDER,
   type EventsCheck,
@@ -96,12 +96,15 @@ export const checkProperties: PropertiesCheck = (object, images) => {
   ];
 };
 
-/** Checks event sheets with the built-in objects and providers (docs/adr/0055). */
-export const checkEvents: EventsCheck = createEventsCheck({
+/** The built-in objects, behaviors and providers, which event sheets may use. */
+export const EVENT_PLUGINS = {
   objectTypes: CORE_OBJECT_TYPES,
   providers: CORE_EVENT_PROVIDERS,
   behaviorTypes: CORE_BEHAVIOR_TYPES,
-});
+} satisfies EventPlugins;
+
+/** Checks event sheets with the built-in objects and providers (docs/adr/0055). */
+export const checkEvents: EventsCheck = createEventsCheck(EVENT_PLUGINS);
 
 /** Tells whether a name at the top of a folder is one Fennec reads, or one in the wrong case. */
 export function isProjectName(name: string): boolean {
