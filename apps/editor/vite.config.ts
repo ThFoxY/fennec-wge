@@ -1,5 +1,6 @@
 import solid from "@solidjs/vite-plugin";
 import { defaultClientConditions, defineConfig, type Plugin } from "vite";
+import { playPage } from "./play-page-plugin.ts";
 import { EDITOR_HOST, EDITOR_PORT } from "./server-address.ts";
 
 /**
@@ -31,7 +32,7 @@ const contentSecurityPolicy: Plugin = {
 
 // Workspace packages are served from their TypeScript sources (docs/adr/0032).
 export default defineConfig({
-  plugins: [solid(), contentSecurityPolicy],
+  plugins: [solid(), contentSecurityPolicy, playPage()],
   resolve: { conditions: ["@fennec-wge/source", ...defaultClientConditions] },
   server: { host: EDITOR_HOST, port: EDITOR_PORT, strictPort: true },
   preview: { host: EDITOR_HOST, port: EDITOR_PORT, strictPort: true },

@@ -51,6 +51,9 @@ import {
   setImage,
   undo,
 } from "./open-project.ts";
+import { PlayDialog } from "./play-dialog.tsx";
+import { gameToPlay } from "./play-game.ts";
+import type { PlayGame } from "./play-message.ts";
 import { Contents, FileButton, Problems } from "./project-panels.tsx";
 import { type ProjectStorage, ProjectStorageError } from "./project-storage.ts";
 import { readImageHeader } from "./read-project.ts";
@@ -85,10 +88,13 @@ export function App() {
   const [objectSettings, setObjectSettings] = createSignal<ObjectDefinition | undefined>(undefined);
   const [view, setView] = createSignal<View>("scene");
   const [inEvents, setInEvents] = createSignal(false);
+  const [playing, setPlaying] = createSignal<PlayGame | undefined>(undefined);
   /** A dialog shows its own errors, over the window. */
   const inDialog = () =>
     inEvents() ||
-    [edited(), creating(), sceneSettings(), objectSettings()].some((what) => what !== undefined);
+    [edited(), creating(), sceneSettings(), objectSettings(), playing()].some(
+      (what) => what !== undefined,
+    );
 
   const [pickedScene, setPickedScene] = createSignal<string | undefined>(undefined);
   /** The scene in the scene editor: the one picked, or the one the game starts with. */
@@ -324,6 +330,19 @@ export function App() {
       setStatus(`Saved ${current.storage.name}`);
     });
 
+  /** Plays the scene shown, from its beginning. */
+  const play = () => {
+    const current = open();
+    if (current === undefined) return;
+    try {
+      setPlaying(gameToPlay(current, scene()?.definition.id ?? ""));
+      setError("");
+    } catch (caught) {
+      if (!(caught instanceof ProjectStorageError)) console.error(caught);
+      setError(toPrintable(caught instanceof Error ? caught.message : String(caught)));
+    }
+  };
+
   const importImage = (file: File) =>
     run(async () => {
       const size = readImageSize(await readImageHeader(file));
@@ -405,6 +424,9 @@ export function App() {
                   <span class="unsaved">Unsaved changes</span>
                 </Show>
               </p>
+              <button type="button" disabled={busy()} onClick={play}>
+                Play
+              </button>
               <button
                 type="button"
                 disabled={busy() || current().past.length === 0}
@@ -551,6 +573,9 @@ export function App() {
           )}
         </Show>
       </main>
+      <Show when={playing()} keyed>
+        {(game) => <PlayDialog game={game} onClose={() => setPlaying(undefined)} />}
+      </Show>
       <Show when={creating() === "project"}>
         <ProjectDialog
           inFolder={canPickFolder()}

@@ -2,7 +2,7 @@
 
 Parses event sheets written in the [Fennec event syntax](../../docs/reference/events.md)
 into a syntax tree, checks it against the project and the plugins, formats it, and
-generates a TypeScript module that runs in the runtime. Pure: it reads no file, so it runs
+generates a TypeScript or JavaScript module that runs in the runtime. Pure: it reads no file, so it runs
 in Node and in the browser.
 
 |                       |                                                                            |
@@ -10,7 +10,7 @@ in Node and in the browser.
 | Layer                 | Project (see [ARCHITECTURE.md](../../ARCHITECTURE.md))                     |
 | Status                | Events, sub-events and `not` (M4); variables, expressions, `or`, `for each` and functions (M5); behavior members (M6) |
 | Internal dependencies | `@fennec-wge/format`, `@fennec-wge/runtime`                                |
-| Reference             | [Events](../../docs/reference/events.md), ADR-0052 to ADR-0062, ADR-0073             |
+| Reference             | [Events](../../docs/reference/events.md), ADR-0052 to ADR-0062, ADR-0073, ADR-0076   |
 
 ## Usage
 
@@ -26,6 +26,7 @@ const { code, issues } = compileEventSheet(text, {
   gameVariables: project.manifest.variables,
   sceneVariables: scene.definition.variables,
   functions: { path: "functions.events", text: sharedFunctions }, // optional
+  language: "javascript", // optional: TypeScript by default
 });
 // code: a module exporting createEventSystem, or undefined; issues: line, column, message
 
