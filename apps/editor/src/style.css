@@ -1,14 +1,16 @@
 /* Colors and type of the editor: see DESIGN.md. */
 :root {
   color-scheme: light dark;
-  --background: light-dark(#fbf7f0, #1f1a17);
-  --surface: light-dark(#ffffff, #2b2420);
-  --border: light-dark(#8a7a6b, #8f7f70);
-  --text: light-dark(#2b2118, #f5ece1);
-  --muted: light-dark(#66574a, #c4b3a2);
-  --accent: light-dark(#a3430a, #ffb27a);
-  --on-accent: light-dark(#ffffff, #2b2118);
-  --danger: light-dark(#a81818, #ff9d94);
+  accent-color: var(--accent);
+  --background: light-dark(#f7f6f1, #20222c);
+  --surface: light-dark(#ffffff, #2b2d3a);
+  --border: light-dark(#7d7c76, #888a99);
+  --text: light-dark(#2b2d3a, #f4f2ea);
+  --muted: light-dark(#5c5b57, #b9b9c2);
+  --accent: light-dark(#c9293c, #ff8c99);
+  --on-accent: light-dark(#ffffff, #20222c);
+  /* Amber: the accent is red. */
+  --danger: light-dark(#8a4b00, #ffc266);
   font:
     1rem / 1.5 system-ui,
     sans-serif;

@@ -11,6 +11,8 @@ export default defineConfig({
   srcDir: "../../docs",
   srcExclude: ["archive/**"],
   base: "/fennec-wge/",
+  // VitePress does not add the base to links in `head`.
+  head: [["link", { rel: "icon", type: "image/svg+xml", href: "/fennec-wge/icon.svg" }]],
   cleanUrls: true,
   lastUpdated: false,
   rewrites: {
