@@ -62,7 +62,8 @@ export async function openProject(storage: ProjectStorage): Promise<OpenProject>
   return withFiles({ storage, saved, attempts: [], past: [], future: [] }, saved);
 }
 
-function withFiles(
+/** Gives an open project other files, and what they mean. */
+export function withFiles(
   from: Omit<OpenProject, "current" | "project" | "problems">,
   current: StoredFiles,
 ): OpenProject {

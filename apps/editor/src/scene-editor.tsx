@@ -143,6 +143,9 @@ export function SceneEditor(props: SceneEditorProps) {
       </div>
       <div class="scene-objects">
         <h2>Objects ({props.project.objects.length})</h2>
+        <Show when={props.project.objects.length === 0}>
+          <p>Import an image, then choose New object beside it.</p>
+        </Show>
         <ul>
           <For each={byName()} keyed={(object) => object.id}>
             {(object) => (

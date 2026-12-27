@@ -2,14 +2,25 @@
  * The editor's window: opens a project, shows what it holds and its problems, and saves it.
  */
 import {
+  createId,
   DEFAULT_IMAGE_SETTINGS,
   type ImageSettings,
   type ProjectImage,
+  type ProjectSettings,
   readImageSize,
+  toSlug,
 } from "@fennec-wge/format";
 import { isTauri } from "@tauri-apps/api/core";
 import { createMemo, createSignal, flush, onSettled, Show } from "solid-js";
 import { canPickFolder, download, guardClosing, pickFolder } from "./browser-files.ts";
+import { ObjectDialog, ProjectDialog, SceneDialog } from "./create-dialogs.tsx";
+import {
+  addObject,
+  addScene,
+  createProject,
+  type NewObject,
+  type NewScene,
+} from "./create-project.ts";
 import { type EditedImage, ImageDialog } from "./image-dialog.tsx";
 import { suggestImagePath } from "./image-import.ts";
 import {
@@ -27,7 +38,11 @@ import { Contents, FileButton, Problems } from "./project-panels.tsx";
 import { type ProjectStorage, ProjectStorageError } from "./project-storage.ts";
 import { readImageHeader } from "./read-project.ts";
 import { SceneEditor } from "./scene-editor.tsx";
-import { zipStorage } from "./zip-storage.ts";
+import { newZipStorage, zipStorage } from "./zip-storage.ts";
+
+/** The image an object is being created from. */
+const imageOf = (what: "project" | "scene" | EditedImage | undefined) =>
+  typeof what === "object" ? what : undefined;
 
 /** Fields where Ctrl+Z belongs to the browser. */
 const TEXT_FIELDS = "input:not([type=checkbox], [type=radio])";
@@ -38,6 +53,12 @@ export function App() {
   const [error, setError] = createSignal("");
   const [status, setStatus] = createSignal("");
   const [edited, setEdited] = createSignal<EditedImage | undefined>(undefined);
+  /** What is being created, an object being given by its image. */
+  const [creating, setCreating] = createSignal<"project" | "scene" | EditedImage | undefined>(
+    undefined,
+  );
+  /** A dialog shows its own errors, over the window. */
+  const inDialog = () => edited() !== undefined || creating() !== undefined;
 
   const [pickedScene, setPickedScene] = createSignal<string | undefined>(undefined);
   /** The scene in the scene editor: the one picked, or the one the game starts with. */
@@ -123,7 +144,7 @@ export function App() {
 
   onSettled(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || edited() !== undefined) return;
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || inDialog()) return;
       // Text fields undo what is typed in them.
       if (event.target instanceof Element && event.target.matches(TEXT_FIELDS)) return;
       const key = event.key.toLowerCase();
@@ -135,19 +156,54 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const openFrom = (pick: () => Promise<ProjectStorage | undefined>) =>
-    run(async () => {
+  /** Opens what the user picks. Gives true once it is open. */
+  const openFrom = async (
+    pick: () => Promise<ProjectStorage | undefined>,
+    read: (storage: ProjectStorage) => Promise<OpenProject> = openProject,
+  ) => {
+    let opened = false;
+    await run(async () => {
       // Asked after picking: browsers open the picker only just after a click.
       const storage = await pick();
       if (storage === undefined) return;
       // The desktop app answers later, with a promise, unlike browsers.
       const question = "Open another project and lose the unsaved changes?";
       if (unsaved() && !(await window.confirm(question))) return;
-      setOpen(await openProject(storage));
+      setOpen(await read(storage));
+      opened = true;
     });
+    return opened;
+  };
 
   const openZip = (file: File) =>
     openFrom(async () => zipStorage(file.name, new Uint8Array(await file.arrayBuffer()), download));
+
+  const newProject = (name: string, settings: ProjectSettings) =>
+    openFrom(
+      async () =>
+        canPickFolder()
+          ? pickFolder("Pick an empty folder for the project")
+          : newZipStorage(toSlug(name) || "game", download),
+      (storage) => createProject(storage, name, settings),
+    );
+
+  const newScene = (scene: NewScene) => {
+    const id = createId();
+    const created = edit((current) => addScene(current, scene, id));
+    if (created) setPickedScene(id);
+    return created;
+  };
+
+  const newObject = (object: NewObject) => {
+    const created = edit((current) => addObject(current, object));
+    if (created) setStatus(`Added ${object.name}: pick it in Objects to place it in the scene`);
+    return created;
+  };
+
+  const startCreating = (what: "project" | "scene" | EditedImage | undefined) => {
+    setError("");
+    setCreating(what);
+  };
 
   const save = () =>
     run(async () => {
@@ -173,17 +229,16 @@ export function App() {
       });
     });
 
+  /** An image of the project, for a dialog; undefined when it cannot be read. */
+  const toEdited = ({ path, width, height, settings }: ProjectImage): EditedImage | undefined => {
+    const content = open()?.current.images.get(path);
+    if (content === undefined || width === undefined || height === undefined) return undefined;
+    return { path, isNew: false, content, size: { width, height }, settings };
+  };
+
   const editImage = (image: ProjectImage) => {
-    const content = open()?.current.images.get(image.path);
     setError("");
-    if (content === undefined || image.width === undefined || image.height === undefined) return;
-    setEdited({
-      path: image.path,
-      isNew: false,
-      content,
-      size: { width: image.width, height: image.height },
-      settings: image.settings,
-    });
+    setEdited(toEdited(image));
   };
 
   const submitImage = async (path: string, content: Blob, settings: ImageSettings) => {
@@ -203,8 +258,15 @@ export function App() {
     <>
       <header class="toolbar">
         <h1>Fennec</h1>
+        <button type="button" disabled={busy()} onClick={() => startCreating("project")}>
+          New project
+        </button>
         <Show when={canPickFolder()}>
-          <button type="button" disabled={busy()} onClick={() => openFrom(pickFolder)}>
+          <button
+            type="button"
+            disabled={busy()}
+            onClick={() => openFrom(() => pickFolder("Open a Fennec project"))}
+          >
             Open folder
           </button>
         </Show>
@@ -247,7 +309,7 @@ export function App() {
         </Show>
       </header>
       <p role="alert" class="error">
-        {edited() === undefined ? error() : ""}
+        {inDialog() ? "" : error()}
       </p>
       <p
         role="status"
@@ -263,7 +325,7 @@ export function App() {
           when={open()}
           fallback={
             <section class="welcome">
-              <h2>Open a project to start</h2>
+              <h2>Create or open a project to start</h2>
               <p>
                 {canPickFolder()
                   ? "A Fennec project is a folder: pick the one that holds fennec.json."
@@ -303,6 +365,8 @@ export function App() {
                     onOpenScene={setPickedScene}
                     onImport={importImage}
                     onEditImage={editImage}
+                    onNewScene={() => startCreating("scene")}
+                    onNewObject={(image) => startCreating(toEdited(image))}
                   />
                 )}
               </Show>
@@ -310,6 +374,37 @@ export function App() {
           )}
         </Show>
       </main>
+      <Show when={creating() === "project"}>
+        <ProjectDialog
+          inFolder={canPickFolder()}
+          error={error()}
+          onClose={() => startCreating(undefined)}
+          onSubmit={newProject}
+        />
+      </Show>
+      <Show when={creating() === "scene" ? open()?.project : undefined}>
+        {(project) => (
+          <SceneDialog
+            size={project().manifest.settings}
+            error={error()}
+            onClose={() => startCreating(undefined)}
+            onSubmit={newScene}
+          />
+        )}
+      </Show>
+      <Show when={imageOf(creating())} keyed>
+        {(image) => (
+          <ObjectDialog
+            image={image}
+            error={error()}
+            onClose={() => {
+              // As below: another dialog may already be open.
+              if (creating() === image) startCreating(undefined);
+            }}
+            onSubmit={newObject}
+          />
+        )}
+      </Show>
       <Show when={edited()} keyed>
         {(image) => (
           <ImageDialog

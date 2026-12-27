@@ -11,6 +11,7 @@ import {
 } from "@fennec-wge/format";
 import { cellRegion } from "@fennec-wge/renderer";
 import { createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { FormDialog } from "./form-dialog.tsx";
 import { changeGrid, fitGrid, gridError, imagePathError } from "./image-import.ts";
 
 /** The image the dialog shows. */
@@ -68,7 +69,6 @@ export function ImageDialog(props: {
   const [path, setPath] = createSignal(image.path);
   const [filtering, setFiltering] = createSignal<ImageFiltering>(image.settings.filtering);
   const [grid, setGrid] = createSignal<ImageGrid | null>(image.settings.grid);
-  let dialog: HTMLDialogElement | undefined;
 
   const pathError = () => (image.isNew ? imagePathError(path(), taken) : undefined);
   const cellsError = () => {
@@ -76,113 +76,95 @@ export function ImageDialog(props: {
     return current === null ? undefined : gridError(current, image.size);
   };
 
-  onSettled(() => dialog?.showModal());
-
   return (
-    <dialog
-      aria-labelledby="image-dialog-title"
-      ref={(element) => {
-        dialog = element;
+    <FormDialog
+      title={image.isNew ? "Import image" : image.path}
+      submitLabel={image.isNew ? "Import" : "Apply"}
+      submitDisabled={pathError() !== undefined || cellsError() !== undefined}
+      error={props.error}
+      onClose={props.onClose}
+      onSubmit={() => {
+        if (pathError() === undefined && cellsError() === undefined) {
+          props.onSubmit(path(), { filtering: filtering(), grid: grid() });
+        }
       }}
-      onClose={() => props.onClose()}
     >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (pathError() === undefined && cellsError() === undefined) {
-            props.onSubmit(path(), { filtering: filtering(), grid: grid() });
-          }
-        }}
-      >
-        <h2 id="image-dialog-title">{image.isNew ? "Import image" : image.path}</h2>
-        <Preview image={image} grid={cellsError() === undefined ? grid() : null} />
-        <Show when={image.isNew}>
-          <label>
-            Path in the project
-            <input
-              type="text"
-              value={path()}
-              aria-invalid={pathError() === undefined ? "false" : "true"}
-              aria-describedby="path-error"
-              onInput={(event) => setPath(event.currentTarget.value)}
-            />
-          </label>
-          <p id="path-error" class="error">
-            {pathError()}
-          </p>
-        </Show>
+      <Preview image={image} grid={cellsError() === undefined ? grid() : null} />
+      <Show when={image.isNew}>
         <label>
-          Filtering
-          <select onChange={(event) => setFiltering(event.currentTarget.value as ImageFiltering)}>
-            <For each={IMAGE_FILTERING_MODES}>
-              {(mode) => (
-                <option value={mode} selected={mode === image.settings.filtering}>
-                  {FILTERING_LABELS[mode]}
-                </option>
+          Path in the project
+          <input
+            type="text"
+            value={path()}
+            aria-invalid={pathError() === undefined ? "false" : "true"}
+            aria-describedby="path-error"
+            onInput={(event) => setPath(event.currentTarget.value)}
+          />
+        </label>
+        <p id="path-error" class="error">
+          {pathError()}
+        </p>
+      </Show>
+      <label>
+        Filtering
+        <select onChange={(event) => setFiltering(event.currentTarget.value as ImageFiltering)}>
+          <For each={IMAGE_FILTERING_MODES}>
+            {(mode) => (
+              <option value={mode} selected={mode === image.settings.filtering}>
+                {FILTERING_LABELS[mode]}
+              </option>
+            )}
+          </For>
+        </select>
+      </label>
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={grid() !== null}
+          onChange={(event) =>
+            setGrid(event.currentTarget.checked ? fitGrid(NEW_GRID, image.size) : null)
+          }
+        />
+        Cut into a grid (sprite sheet or tileset)
+      </label>
+      <Show when={grid()}>
+        {(current) => (
+          <fieldset aria-describedby="grid-error">
+            <legend>Grid, in pixels</legend>
+            <For each={GRID_FIELDS}>
+              {([key, label, min]) => (
+                <label>
+                  {label}
+                  <input
+                    type="number"
+                    min={min}
+                    required
+                    value={Number.isNaN(current()[key]) ? "" : current()[key]}
+                    onInput={(event) =>
+                      setGrid(
+                        changeGrid(current(), key, event.currentTarget.valueAsNumber, image.size),
+                      )
+                    }
+                  />
+                </label>
               )}
             </For>
-          </select>
-        </label>
-        <label class="check">
-          <input
-            type="checkbox"
-            checked={grid() !== null}
-            onChange={(event) =>
-              setGrid(event.currentTarget.checked ? fitGrid(NEW_GRID, image.size) : null)
-            }
-          />
-          Cut into a grid (sprite sheet or tileset)
-        </label>
-        <Show when={grid()}>
-          {(current) => (
-            <fieldset aria-describedby="grid-error">
-              <legend>Grid, in pixels</legend>
-              <For each={GRID_FIELDS}>
-                {([key, label, min]) => (
-                  <label>
-                    {label}
-                    <input
-                      type="number"
-                      min={min}
-                      required
-                      value={Number.isNaN(current()[key]) ? "" : current()[key]}
-                      onInput={(event) =>
-                        setGrid(
-                          changeGrid(current(), key, event.currentTarget.valueAsNumber, image.size),
-                        )
-                      }
-                    />
-                  </label>
-                )}
-              </For>
-            </fieldset>
-          )}
-        </Show>
-        <p id="grid-error" class="error">
-          {cellsError()}
-        </p>
-        <p role="alert" class="error">
-          {props.error}
-        </p>
-        <div class="buttons">
-          <button type="button" onClick={() => dialog?.close()}>
-            Cancel
-          </button>
-          <button
-            type="submit"
-            class="primary"
-            disabled={pathError() !== undefined || cellsError() !== undefined}
-          >
-            {image.isNew ? "Import" : "Apply"}
-          </button>
-        </div>
-      </form>
-    </dialog>
+          </fieldset>
+        )}
+      </Show>
+      <p id="grid-error" class="error">
+        {cellsError()}
+      </p>
+    </FormDialog>
   );
 }
 
-/** The image with the outline of each cell. */
-function Preview(props: { readonly image: EditedImage; readonly grid: ImageGrid | null }) {
+/** The image with the outline of each cell, or of one only. */
+export function Preview(props: {
+  readonly image: EditedImage;
+  readonly grid: ImageGrid | null;
+  readonly cell?: number;
+}) {
   const { content, size } = untrack(() => props.image);
   const url = URL.createObjectURL(content);
   onSettled(() => () => URL.revokeObjectURL(url));
@@ -190,11 +172,14 @@ function Preview(props: { readonly image: EditedImage; readonly grid: ImageGrid 
   const outlines = () => {
     const { grid } = props;
     if (grid === null) return "";
-    // shortcut: draws the first 10,000 cells, draw on a canvas when bigger grids need more.
-    return Array.from({ length: Math.min(cells(), MAX_DRAWN_CELLS) }, (_, cell) => {
+    const outline = (cell: number) => {
       const { x, y, width, height } = cellRegion(grid, cell);
       return `M${x} ${y}h${width}v${height}h${-width}z`;
-    }).join("");
+    };
+    if (props.cell !== undefined) return outline(props.cell);
+    // shortcut: draws the first 10,000 cells, draw on a canvas when bigger grids need more.
+    const drawn = Math.min(cells(), MAX_DRAWN_CELLS);
+    return Array.from({ length: drawn }, (_, cell) => outline(cell)).join("");
   };
   return (
     <figure>

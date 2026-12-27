@@ -22,11 +22,14 @@ export function canPickFolder(): boolean {
   return isTauri() || window.showDirectoryPicker !== undefined;
 }
 
-/** Lets the user pick a project folder; undefined when they close the picker. */
-export async function pickFolder(): Promise<ProjectStorage | undefined> {
+/**
+ * Lets the user pick a folder; undefined when they close the picker. Only the desktop app can
+ * show a title.
+ */
+export async function pickFolder(title: string): Promise<ProjectStorage | undefined> {
   if (isTauri()) {
     const { pickDesktopFolder } = await import("./desktop-folder.ts");
-    const folder = await pickDesktopFolder();
+    const folder = await pickDesktopFolder(title);
     return folder === undefined ? undefined : folderStorage(folder);
   }
   try {

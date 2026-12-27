@@ -22,8 +22,25 @@ export function zipStorage(
   maxUnpackedSize = MAX_SIZE_IN_MEMORY,
 ): ProjectStorage {
   // shortcut: unpacks on the page's thread, move to a worker when large projects freeze it.
-  let entries = unpack(name, zip, maxUnpackedSize);
-  const root = projectRoot(name, [...entries.keys()]);
+  const entries = unpack(name, zip, maxUnpackedSize);
+  return storageOf(name, entries, projectRoot(name, [...entries.keys()]), download);
+}
+
+/** Gives a zip with nothing in it yet, for a new project: its files go in a folder. */
+export function newZipStorage(
+  folder: string,
+  download: (name: string, zip: Blob) => void,
+): ProjectStorage {
+  return storageOf(`${folder}.zip`, new Map(), `${folder}/`, download);
+}
+
+function storageOf(
+  name: string,
+  files: ReadonlyMap<string, Uint8Array<ArrayBuffer>>,
+  root: string,
+  download: (name: string, zip: Blob) => void,
+): ProjectStorage {
+  let entries = files;
   return {
     name,
     saveLabel: "Download zip",

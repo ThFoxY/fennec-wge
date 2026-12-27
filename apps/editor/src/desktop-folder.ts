@@ -14,8 +14,8 @@ import { MAX_SIZE_IN_MEMORY, ProjectStorageError } from "./project-storage.ts";
 const LOCAL_FOLDER = ".fennec";
 
 /** Lets the user pick a folder, the only one the app may then read and write. */
-export async function pickDesktopFolder(): Promise<FolderAccess | undefined> {
-  const root = await open({ directory: true, recursive: true, title: "Open a Fennec project" });
+export async function pickDesktopFolder(title: string): Promise<FolderAccess | undefined> {
+  const root = await open({ directory: true, recursive: true, title });
   return root === null ? undefined : desktopFolder(root);
 }
 
