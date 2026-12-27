@@ -30,4 +30,4 @@ The first build compiles Tauri and takes several minutes.
 | `src-tauri/src/main.rs`             | Opens the window, keeps it on the editor and loads the plugins    |
 | `src-tauri/tauri.conf.json`         | Window, build commands, icons                                     |
 | `src-tauri/capabilities/main.json`  | What the page may ask of the system; keep it as short as possible |
-| `src-tauri/icons/`                  | `icon.svg`, provisional, and the files `tauri icon` makes from it  |
+| `src-tauri/icons/`                  | `icon.svg` and the files `tauri icon` makes from it  |
