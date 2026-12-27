@@ -43,7 +43,7 @@ to the three desktop OSes.
 | [M6](#m6-behaviors-and-collisions) | Behaviors and collisions | A character runs and jumps across platforms                  | Done        |
 | [M7](#m7-record-and-replay)        | Record and replay        | A replay reaches the same final state hash                   | Done        |
 | [M8](#m8-editor-shell)             | Editor shell             | The same project opens in the browser and in the desktop app | Done        |
-| [M9](#m9-scene-editor)             | Scene editor             | Build a level visually and save it                           | In progress |
+| [M9](#m9-scene-editor)             | Scene editor             | Build a level visually and save it                           | In review   |
 | [M10](#m10-minimal-event-editor)   | Minimal event editor     | Make a small game without writing code                       | Not started |
 | [M11](#m11-one-click-preview)      | One-click preview        | A change shows in under one second                           | Not started |
 | [M12](#m12-export)                 | Export                   | The exported game runs on all three OSes                     | Not started |
