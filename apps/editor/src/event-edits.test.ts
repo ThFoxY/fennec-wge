@@ -1,0 +1,205 @@
+import {
+  type EventLine,
+  formatEventSheet,
+  parseEventLine,
+  parseEventSheet,
+} from "@fennec-wge/compiler";
+import { describe, expect, it } from "vitest";
+import {
+  addBlock,
+  addLine,
+  addSubEvent,
+  changeEvent,
+  commentAt,
+  duplicateEvent,
+  type Edited,
+  eventSettings,
+  moveItem,
+  NEW_EVENT,
+  removeItem,
+  replaceItem,
+  setComment,
+} from "./event-edits.ts";
+import { itemAt, type Path } from "./event-tree.ts";
+
+const SHEET = `# About the whole sheet.
+
+# Walks.
+event k3x9w2a7p1qd "Walk"
+  when A.a()
+  # Or this one.
+  or A.b()
+  when A.c()
+  do A.d()
+
+  # Inside.
+  event q8m2c5v0b7ne
+    do A.e()
+
+event 7tq0h2kd9w1c "Last"
+  do A.f()
+  do A.g()
+`;
+const WALK = [2];
+const LAST = [3];
+
+const read = (text: string) => parseEventSheet(text).sheet;
+const line = (text: string): EventLine => {
+  const result = parseEventLine(text);
+  if ("error" in result) throw new Error(result.error);
+  return result.line;
+};
+const text = ({ sheet }: Edited) => formatEventSheet(sheet);
+/** What the path of an edit points at, in the text read again. */
+const shown = (edited: Edited) => {
+  const item = edited.path && itemAt(read(text(edited)), edited.path);
+  return item && formatEventSheet({ items: [{ ...item, body: [] } as never] }).trim();
+};
+/** The lines of an edit, or of the sheet, from one to another. */
+const lines = (all: string, from: number, to: number) => all.split("\n").slice(from - 1, to);
+
+describe("moveItem", () => {
+  it("moves an event with its comments, and leaves the others and the layout", () => {
+    const edited = moveItem(read(SHEET), LAST, -1);
+    expect(text(edited)).toBe(`# About the whole sheet.
+
+event 7tq0h2kd9w1c "Last"
+  do A.f()
+  do A.g()
+
+# Walks.
+event k3x9w2a7p1qd "Walk"
+${lines(SHEET, 5, 13).join("\n")}
+`);
+    expect(shown(edited)).toBe('event 7tq0h2kd9w1c "Last"');
+    expect(text(moveItem(edited.sheet, edited.path as Path, 1))).toBe(SHEET);
+  });
+
+  it("moves a when with its or lines, so that the event tests the same", () => {
+    const edited = moveItem(read(SHEET), [2, 3], -1);
+    expect(lines(text(edited), 5, 8)).toEqual([
+      "  when A.c()",
+      "  when A.a()",
+      "  # Or this one.",
+      "  or A.b()",
+    ]);
+    expect(shown(edited)).toBe("when A.c()");
+    expect(text(moveItem(edited.sheet, [2, 0], 1))).toBe(SHEET);
+  });
+
+  it("moves an or in its group only, whose first line starts with when", () => {
+    const edited = moveItem(read(SHEET), [2, 2], -1);
+    expect(lines(text(edited), 5, 8)).toEqual([
+      "  # Or this one.",
+      "  when A.b()",
+      "  or A.a()",
+      "  when A.c()",
+    ]);
+    expect(shown(edited)).toBe("when A.b()");
+    const last = moveItem(read(SHEET), [2, 2], 1);
+    expect(text(last)).toBe(SHEET);
+  });
+
+  it("does nothing at the ends", () => {
+    expect(text(moveItem(read(SHEET), WALK, -1))).toBe(SHEET);
+    expect(text(moveItem(read(SHEET), [3, 1], 1))).toBe(SHEET);
+    expect(text(moveItem(read(SHEET), [2, 4], -1))).toBe(SHEET);
+    expect(text(moveItem(read(SHEET), [0], 1))).toBe(SHEET);
+  });
+});
+
+describe("removeItem", () => {
+  it("takes the comments of an event with it, not those apart", () => {
+    const edited = removeItem(read(SHEET), WALK);
+    expect(text(edited)).toBe(`# About the whole sheet.\n\n${lines(SHEET, 15, 18).join("\n")}`);
+    expect(shown(edited)).toBe('event 7tq0h2kd9w1c "Last"');
+    expect(text(removeItem(read(SHEET), [0]))).toBe(SHEET.slice(SHEET.indexOf("# Walks")));
+  });
+
+  it("keeps comments apart from the event that comes up", () => {
+    const sheet = read("# Apart.\n\nevent\nevent\n  do A.f()\n");
+    expect(text(removeItem(sheet, [1]))).toBe("# Apart.\n\nevent\n  do A.f()\n");
+  });
+
+  it("makes the or that follows a when start the group", () => {
+    const sheet = read("event\n  when A.z()\n  when A.a()\n  or A.b()\n");
+    expect(text(removeItem(sheet, [0, 1]))).toBe("event\n  when A.z()\n  when A.b()\n");
+    expect(text(removeItem(sheet, [0, 2]))).toBe("event\n  when A.z()\n  when A.a()\n");
+  });
+
+  it("gives the event when its last line goes, and nothing when the sheet is empty", () => {
+    expect(removeItem(read("event\n  do A.a()\n"), [0, 0]).path).toEqual([0]);
+    const empty = removeItem(read("# Mine.\nevent\n"), [1]);
+    expect(empty.path).toBeUndefined();
+    expect(text(empty)).toBe("");
+  });
+});
+
+describe("adding", () => {
+  it("puts conditions after conditions, and actions after actions", () => {
+    const condition = addLine(read(SHEET), WALK, line("or A.x()"));
+    expect(lines(text(condition), 8, 10)).toEqual(["  when A.c()", "  or A.x()", "  do A.d()"]);
+    expect(shown(condition)).toBe("or A.x()");
+    const action = addLine(read(SHEET), WALK, line("do A.x()"));
+    expect(lines(text(action), 9, 12)).toEqual(["  do A.d()", "  do A.x()", "", "  # Inside."]);
+    const only = addLine(read("event\n  # In.\n  event\n"), [0], line("do A.x()"));
+    expect(text(only)).toBe("event\n  do A.x()\n  # In.\n  event\n");
+  });
+
+  it("adds events after another, inside it, or at the end", () => {
+    const sheet = read(SHEET);
+    expect(text(addBlock(sheet, NEW_EVENT))).toBe(`${SHEET}\nevent\n`);
+    expect(addBlock(sheet, NEW_EVENT, WALK).path).toEqual([3]);
+    expect(addBlock(sheet, NEW_EVENT, [2, 5]).path).toEqual([2, 6]);
+    expect(shown(addSubEvent(sheet, LAST))).toBe("event");
+    expect(text(addBlock(read(""), NEW_EVENT))).toBe("event\n");
+  });
+
+  it("copies an event with its comments and sub-events, without their IDs", () => {
+    const edited = duplicateEvent(read(SHEET), WALK);
+    const copy = lines(SHEET, 3, 13)
+      .join("\n")
+      .replace(/ (k3x9w2a7p1qd|q8m2c5v0b7ne)/g, "");
+    expect(text(edited)).toContain(`    do A.e()\n\n${copy}\n\nevent 7tq0h2kd9w1c`);
+    expect(shown(edited)).toBe('event "Walk"');
+  });
+});
+
+describe("changing", () => {
+  it("replaces a line in its place", () => {
+    const edited = replaceItem(read(SHEET), [2, 4], line("do A.x()"));
+    expect(text(edited)).toBe(SHEET.replace("A.d()", "A.x()"));
+  });
+
+  it("changes the comments of an item, those apart, or removes them", () => {
+    const sheet = read(SHEET);
+    expect(commentAt(sheet, WALK)).toBe("Walks.");
+    expect(commentAt(sheet, [0])).toBe("About the whole sheet.");
+    const edited = setComment(sheet, WALK, "One\n\nTwo  \n");
+    expect(text(edited)).toBe(SHEET.replace("# Walks.", "# One\n#\n# Two"));
+    expect(shown(edited)).toBe('event k3x9w2a7p1qd "Walk"');
+    expect(text(setComment(edited.sheet, edited.path as Path, " "))).toBe(
+      SHEET.replace("# Walks.\n", ""),
+    );
+    expect(text(setComment(sheet, LAST, "New"))).toBe(
+      SHEET.replace("event 7tq", "# New\nevent 7tq"),
+    );
+    expect(text(setComment(sheet, [0], ""))).toBe(SHEET.slice(SHEET.indexOf("# Walks")));
+  });
+
+  it("changes the name of an event, whether it runs, and its loop", () => {
+    const sheet = read(SHEET);
+    const event = itemAt(sheet, LAST);
+    if (event?.kind !== "event") throw new Error("LAST is an event");
+    expect(eventSettings(event)).toEqual({ name: "Last", disabled: false, forEach: "" });
+    const looped = changeEvent(sheet, LAST, { name: " ", disabled: true, forEach: "Big coin" });
+    expect(text(looped)).toBe(
+      SHEET.replace(
+        'event 7tq0h2kd9w1c "Last"',
+        'disabled event 7tq0h2kd9w1c\n  for each "Big coin"',
+      ),
+    );
+    const back = { name: "Last", disabled: false, forEach: "" };
+    expect(text(changeEvent(looped.sheet, LAST, back))).toBe(SHEET);
+  });
+});

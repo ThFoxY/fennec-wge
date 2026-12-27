@@ -4,7 +4,7 @@ Game logic in Fennec is a list of **events**. Each event has **conditions** and
 **actions**: when its conditions are true, its actions run. Each scene has one event sheet,
 `scenes/<name>/<name>.events`, a text file you can read, write and merge in Git, and every
 scene may call the [functions](#functions) of `functions.events`. The visual event editor
-(M10) shows the same list.
+shows and edits [the same list](#the-event-editor).
 
 Decisions: [ADR-0052](../adr/0052-event-text-syntax.md) (syntax),
 [ADR-0053](../adr/0053-syntax-tree-and-generated-code.md) (compiled code),
@@ -41,6 +41,23 @@ function addScore(points: number)
   do scene.score += points
   do Score.setText("Score: " + str(scene.score))
 ```
+
+## The event editor
+
+In the editor, **Events** shows the sheet of the scene, conditions on the left and actions on
+the right, and **Shared functions** shows `functions.events`. It edits the text file: comments,
+names and blank lines stay ([ADR-0075](../adr/0075-event-editor-edits-the-syntax-tree.md)).
+
+- **Add** a condition or an action with menus: choose an object or a built-in, then what it
+  does, then the values. **Compare values**, **Change a variable** and **Call a function** are
+  in the same menu.
+- **Values** are written as in the file, such as `Fennec.x() + 8`; a menu inserts variables and
+  values. A text needs no quotes, unless you choose to calculate it.
+- **Edit as text** opens any line as the file writes it.
+- **Keys:** the arrows go from line to line, Enter changes a line, Delete removes it, and Alt
+  with an arrow moves it.
+- A mistake is refused at once, with its reason. A file with mistakes made elsewhere must be
+  corrected there first.
 
 ## Syntax
 

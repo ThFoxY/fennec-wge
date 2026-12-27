@@ -459,3 +459,133 @@ button[aria-current="true"] {
   height: auto;
   max-height: 18rem;
 }
+
+.code,
+code,
+.formula {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 0.9375rem;
+}
+
+fieldset.views {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  padding: 0;
+  border: 0;
+}
+
+.event-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-column: 1 / -1;
+  gap: 0.75rem;
+}
+
+.event-tools {
+  display: flex;
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding-block: 0.5rem;
+  background: var(--surface);
+}
+
+ul.events {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+/* Events inside another. */
+.event ul.events {
+  margin: 0.5rem 0.5rem 0.5rem 1.5rem;
+}
+
+.event {
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+}
+
+.event.disabled {
+  border-style: dashed;
+}
+
+.event.disabled .code {
+  text-decoration: line-through;
+}
+
+.event-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--border);
+}
+
+.event-lines {
+  display: grid;
+  gap: 0.25rem;
+  align-content: start;
+  justify-items: start;
+  padding: 0.5rem;
+}
+
+.event-lines + .event-lines {
+  border-inline-start: 1px solid var(--border);
+}
+
+@media (width < 40rem) {
+  .event-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .event-lines + .event-lines {
+    border-block-start: 1px solid var(--border);
+    border-inline-start: 0;
+  }
+}
+
+.event-row {
+  width: 100%;
+  /* The tools stay over the list. */
+  scroll-margin-block: 7rem 1rem;
+  padding: 0.125rem 0.5rem;
+  border-color: transparent;
+  text-align: start;
+  /* Names of the project cannot reorder the rest of the page. */
+  unicode-bidi: isolate;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  background: none;
+}
+
+.event-row[aria-current="true"] {
+  border-color: var(--accent);
+  font-weight: normal;
+}
+
+.event-row.event-name {
+  padding-block: 0.375rem;
+  font-weight: bold;
+}
+
+.event-row.comment {
+  color: var(--muted);
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.value-field {
+  display: grid;
+  gap: 0.25rem;
+}
+
+/* Of use to calculations only. */
+form:not(:has(.formula)) .insert {
+  display: none;
+}

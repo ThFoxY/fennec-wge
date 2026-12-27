@@ -127,9 +127,9 @@ W's place types Z:
 
 Use **positions** for keys chosen for where they are, such as W, A, S and D for moving: a
 WASD game then works as ZQSD on AZERTY, with no change. Use **characters** for keys chosen
-for what they mean, such as F for "fire" or N for "new". The event editor will offer each
-as its own condition: "When key Z is pressed (position)" and "When key Z is pressed
-(character)".
+for what they mean, such as F for "fire" or N for "new". The event editor offers each
+as its own condition, such as `keyPressedByPosition` and `keyPressedByCharacter`, and can
+wait for the key to be pressed instead of written.
 
 | Question            | By position                   | By character                |
 | ------------------- | ----------------------------- | --------------------------- |

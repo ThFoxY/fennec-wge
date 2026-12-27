@@ -3,15 +3,15 @@
 The Fennec editor, a SolidJS web app ([ADR-0011](../../docs/adr/0011-solidjs-for-the-editor.md)).
 It creates a game project, or opens one from a folder (Chromium browsers) or a zip file (every
 browser), shows what it holds and its problems, imports images with a preview of their grid,
-makes objects and changes their animations, behaviors and variables, edits scenes, renames and
-removes both, and saves. Every edit can be undone. The event editor comes in M10 and the preview
-in M11: see [ROADMAP.md](../../ROADMAP.md).
+makes objects and changes their animations, behaviors and variables, edits scenes and their events,
+renames and removes scenes and objects, and saves. Every edit can be undone. The Play button
+comes in M10 and the live preview in M11: see [ROADMAP.md](../../ROADMAP.md).
 
 |                       |                                                                                                              |
 | --------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Layer                 | Authoring (see [ARCHITECTURE.md](../../ARCHITECTURE.md))                                                     |
-| Internal dependencies | `@fennec-wge/format`, `@fennec-wge/cli` (`project-rules` only), `@fennec-wge/compiler` (to rename objects, variables and animations in events), `@fennec-wge/renderer`, `@fennec-wge/plugins-core` and `@fennec-wge/runtime` (to draw scenes) |
-| Decisions             | [ADR-0066](../../docs/adr/0066-editor-state-is-the-project-text.md) (state), [ADR-0067](../../docs/adr/0067-project-storage-per-platform.md) (files), [ADR-0069](../../docs/adr/0069-undo-and-redo-keep-earlier-files.md) (undo), [ADR-0070](../../docs/adr/0070-scene-editor-draws-with-the-game-renderer.md) (scenes), [ADR-0072](../../docs/adr/0072-create-projects-in-memory.md) (new projects), [ADR-0073](../../docs/adr/0073-rename-objects-in-event-sheets.md) (renaming and removing), [ADR-0074](../../docs/adr/0074-names-events-take-from-objects.md) (variables and animations in events) |
+| Internal dependencies | `@fennec-wge/format`, `@fennec-wge/cli` (`project-rules` only), `@fennec-wge/compiler` (to read, change and write events), `@fennec-wge/renderer`, `@fennec-wge/plugins-core` and `@fennec-wge/runtime` (to draw scenes) |
+| Decisions             | [ADR-0066](../../docs/adr/0066-editor-state-is-the-project-text.md) (state), [ADR-0067](../../docs/adr/0067-project-storage-per-platform.md) (files), [ADR-0069](../../docs/adr/0069-undo-and-redo-keep-earlier-files.md) (undo), [ADR-0070](../../docs/adr/0070-scene-editor-draws-with-the-game-renderer.md) (scenes), [ADR-0072](../../docs/adr/0072-create-projects-in-memory.md) (new projects), [ADR-0073](../../docs/adr/0073-rename-objects-in-event-sheets.md) (renaming and removing), [ADR-0074](../../docs/adr/0074-names-events-take-from-objects.md) (variables and animations in events), [ADR-0075](../../docs/adr/0075-event-editor-edits-the-syntax-tree.md) (events) |
 
 ## Usage
 
@@ -38,6 +38,15 @@ To try it, open the folder `apps/demo/project`, or a zip of it.
 | `+`, `-`, `0`                      | Zoom in, zoom out, show the whole scene                       |
 | Ctrl/Cmd + Z, Ctrl/Cmd + Shift + Z | Undo, redo, anywhere but in a text field (Ctrl + Y also redoes) |
 
+## Keys in the events
+
+| Key                  | Action                                                                       |
+| -------------------- | ---------------------------------------------------------------------------- |
+| Up, Down             | Go to the line above or below                                                |
+| Enter, double click  | Change the line, the event or the comment                                    |
+| Alt + Up, Alt + Down | Move it; a condition moves with its `or` lines                               |
+| Delete, Backspace    | Remove it                                                                    |
+
 ## Source files
 
 | File                                  | Role                                                                      |
@@ -57,6 +66,11 @@ To try it, open the folder `apps/demo/project`, or a zip of it.
 | `scene-state.ts`, `scene-gestures.ts` | What the scene editor remembers, and what the pointer and keys do         |
 | `scene-view.ts`, `scene-canvas.ts`    | Looks and places of instances, and the canvas the renderer draws on       |
 | `scene-edits.ts`                      | Edits of instances and layers                                             |
+| `event-editor.tsx`, `event-list.tsx`  | The event editor: its tools and dialogs, and its rows                     |
+| `line-dialog.tsx`, `statement-fields.tsx`, `value-field.tsx` | The dialog of a condition or an action, its menus, and its values |
+| `event-dialogs.tsx`                   | The dialogs of an event, a comment and a function                         |
+| `event-sheets.ts`, `event-edits.ts`, `event-tree.ts` | The sheets of a project, their edits, and the places in their tree |
+| `event-line.ts`, `event-members.ts`   | A line while menus edit it, and what the menus offer                      |
 | `open-project.ts`                     | The open project: edits, undo and redo, unsaved changes, saving           |
 | `read-project.ts`                     | Reads a storage into the files `@fennec-wge/format` takes                 |
 | `project-storage.ts`                  | The interface of a place that holds a project                             |
