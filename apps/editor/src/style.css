@@ -332,6 +332,7 @@ button[aria-current="true"] {
 }
 
 .instance input:not([type="checkbox"]),
+.instance textarea,
 .instance select {
   width: 100%;
 }

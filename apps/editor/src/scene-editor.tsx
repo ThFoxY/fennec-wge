@@ -247,7 +247,8 @@ export function SceneEditor(props: SceneEditorProps) {
             object={objects().get(shown().instance.objectId)}
             busy={props.busy}
             onEdit={props.onEdit}
-            onLayer={(id, layerId) => {
+            onLayer={(layerId) => {
+              const { id } = shown().instance;
               state.pickLayer(layerId);
               setSelection(new Set([id]));
             }}

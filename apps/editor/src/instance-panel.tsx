@@ -5,12 +5,23 @@ import type { OpenProject } from "./open-project.ts";
 import { changeInstances, type InstanceChange, setInstanceVariable } from "./scene-edits.ts";
 import { clampSide, type PlacedInstance } from "./scene-view.ts";
 
-/** A field for a number. It shows the value kept, which may not be the one typed. */
+/**
+ * A field for a number. It shows the value kept, which may not be the one typed. An arrow key
+ * held down makes one change, when it is released.
+ */
 function NumberField(props: {
   readonly label: string;
   readonly value: number;
   readonly onChange: (value: number) => void;
 }) {
+  let stepping = false;
+  const commit = (input: HTMLInputElement) => {
+    stepping = false;
+    const value = input.valueAsNumber + 0;
+    if (Number.isFinite(value) && value !== props.value) props.onChange(value);
+    input.value = String(props.value);
+  };
+
   return (
     <label>
       {props.label}
@@ -19,9 +30,16 @@ function NumberField(props: {
         step="any"
         value={props.value}
         onChange={(event) => {
-          const input = event.currentTarget;
-          if (Number.isFinite(input.valueAsNumber)) props.onChange(input.valueAsNumber + 0);
-          input.value = String(props.value);
+          if (!stepping) commit(event.currentTarget);
+        }}
+        onKeyDown={({ key }) => {
+          if (key === "ArrowUp" || key === "ArrowDown") stepping = true;
+        }}
+        onKeyUp={(event) => {
+          if (stepping) commit(event.currentTarget);
+        }}
+        onBlur={(event) => {
+          if (stepping) commit(event.currentTarget);
         }}
       />
     </label>
@@ -35,8 +53,8 @@ export function InstancePanel(props: {
   readonly busy: boolean;
   /** Makes an edit; false when it is refused. */
   readonly onEdit: (change: (open: OpenProject) => OpenProject) => boolean;
-  /** The instance went to another layer. */
-  readonly onLayer: (id: string, layerId: string) => void;
+  /** Follows the instance to a layer: before the edit, so that this panel stays. */
+  readonly onLayer: (layerId: string) => void;
 }) {
   const instance = () => props.shown.instance;
   const change = (values: InstanceChange) => {
@@ -50,6 +68,9 @@ export function InstancePanel(props: {
     );
   };
   const hasSize = () => props.shown.look.kind === "sprite" && props.shown.look.resize !== undefined;
+  // A variable may be named like something every object has, such as "constructor".
+  const ownValue = (name: string) =>
+    Object.hasOwn(instance().variables ?? {}, name) ? instance().variables?.[name] : undefined;
   const variables = () => Object.keys(props.object?.variables ?? {}).sort();
 
   return (
@@ -82,11 +103,11 @@ export function InstancePanel(props: {
           onChange={(event) => {
             const select = event.currentTarget;
             const layerId = select.value;
-            const { onLayer } = props;
-            const { id } = instance();
-            // Once moved, the instance is not in the layer edited: this panel is gone.
-            if (change({ layerId })) onLayer(id, layerId);
-            else select.value = instance().layerId;
+            const before = instance().layerId;
+            props.onLayer(layerId);
+            if (change({ layerId })) return;
+            props.onLayer(before);
+            select.value = before;
           }}
         >
           <For each={props.scene.definition.layers.toReversed()} keyed={(layer) => layer.id}>
@@ -103,7 +124,7 @@ export function InstancePanel(props: {
           <VariableField
             name={name}
             initial={props.object?.variables[name] ?? ""}
-            own={instance().variables?.[name]}
+            own={ownValue(name)}
             onChange={(value) => setVariable(name, value)}
           />
         )}
@@ -124,6 +145,12 @@ function VariableField(props: {
   // A value like the object's changes nothing: the format leaves it out.
   const set = (next: VariableValue) => props.onChange(next === props.initial ? undefined : next);
 
+  const onText = (event: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) => {
+    const input = event.currentTarget;
+    set(input.value);
+    input.value = String(value());
+  };
+
   return (
     <div class="variable">
       <Show when={typeof props.initial === "number"}>
@@ -132,15 +159,13 @@ function VariableField(props: {
       <Show when={typeof props.initial === "string"}>
         <label>
           {props.name}
-          <input
-            type="text"
-            value={String(value())}
-            onChange={(event) => {
-              const input = event.currentTarget;
-              set(input.value);
-              input.value = String(value());
-            }}
-          />
+          <Show
+            when={String(value()).includes("\n")}
+            fallback={<input type="text" value={String(value())} onChange={onText} />}
+          >
+            {/* A field of one line would drop the line breaks. */}
+            <textarea rows={2} value={String(value())} onChange={onText} />
+          </Show>
         </label>
       </Show>
       <Show when={typeof props.initial === "boolean"}>

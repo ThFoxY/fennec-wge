@@ -155,7 +155,11 @@ export function createSceneGestures(
     const [first] = selected();
     if (sizing !== undefined && first !== undefined) {
       const by = { x: now.x - origin.x, y: now.y - origin.y };
-      setMoved(new Map([[first.id, resized(sizing.from, sizing.edge, by, step())]]));
+      const next = resized(sizing.from, sizing.edge, by, step());
+      const { width, height } = sizing.from;
+      // Back at its size: it must not get one of its own.
+      const same = next.width === width && next.height === height;
+      setMoved(same ? NOTHING_MOVED : new Map([[first.id, next]]));
       return;
     }
     moveSelected({
