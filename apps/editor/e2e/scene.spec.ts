@@ -382,64 +382,79 @@ function stripes(): Uint8Array<ArrayBuffer> {
   );
 }
 
-test("repeats the picture of a backdrop, and stretches the one of an active", async ({ page }) => {
-  const read = (path: string) => JSON.parse(strFromU8(sampleFiles().get(path) ?? new Uint8Array()));
-  const [ground, player] = ["objects/ground.object.json", "objects/player.object.json"];
-  const image = "assets/stripes.png";
-  const animations = { idle: { fps: 1, frames: [{ image }], loop: true } };
-  const place = (id: string, objectId: string, more: object) =>
-    JSON.stringify({ id, objectId, layerId: "9e2r8w4t6y1u", ...more });
-  await openZip(
+test.describe(() => {
+  // To take a screenshot in WebKit, Playwright adds a style that the policy of the page refuses.
+  test.use({ bypassCSP: true });
+
+  test("repeats the picture of a backdrop, and stretches the one of an active", async ({
     page,
-    sampleZip({
-      [image]: stripes(),
-      [`${image}.json`]: '{"filtering":"smooth","grid":null}',
-      [ground]: JSON.stringify({ ...read(ground), properties: { image } }),
-      [player]: JSON.stringify({
-        ...read(player),
-        properties: { animations, startAnimation: "idle" },
+  }) => {
+    const read = (path: string) =>
+      JSON.parse(strFromU8(sampleFiles().get(path) ?? new Uint8Array()));
+    const [ground, player] = ["objects/ground.object.json", "objects/player.object.json"];
+    const image = "assets/stripes.png";
+    const animations = { idle: { fps: 1, frames: [{ image }], loop: true } };
+    const place = (id: string, objectId: string, more: object) =>
+      JSON.stringify({ id, objectId, layerId: "9e2r8w4t6y1u", ...more });
+    await openZip(
+      page,
+      sampleZip({
+        [image]: stripes(),
+        [`${image}.json`]: '{"filtering":"smooth","grid":null}',
+        [ground]: JSON.stringify({ ...read(ground), properties: { image } }),
+        [player]: JSON.stringify({
+          ...read(player),
+          properties: { animations, startAnimation: "idle" },
+        }),
+        [INSTANCES]: [
+          place("a00000000001", "g7r0u6n1d4wv", { x: 960, y: 256 }),
+          place("a00000000002", "g7r0u6n1d4wv", { x: 960, y: 266, width: 36, height: 8 }),
+          place("a00000000003", "p3l9y8e7r2ab", { x: 960, y: 276, width: 40, height: 8 }),
+        ].join("\n"),
       }),
-      [INSTANCES]: [
-        place("a00000000001", "g7r0u6n1d4wv", { x: 960, y: 256 }),
-        place("a00000000002", "g7r0u6n1d4wv", { x: 960, y: 266, width: 36, height: 8 }),
-        place("a00000000003", "p3l9y8e7r2ab", { x: 960, y: 276, width: 40, height: 8 }),
-      ].join("\n"),
-    }),
-  );
-  await expect(view(page).locator("svg")).toHaveAttribute("data-drawn", "true");
-  await page.getByRole("button", { name: "Show all" }).click();
-  await view(page).focus();
-  for (let press = 0; press < 12; press++) await page.keyboard.press("+");
-  const edge = (await view(page).locator(".edge").getAttribute("d")) ?? "";
-  const [left = 0, top = 0, width = 0] = edge.match(/-?[\d.]+/g)?.map(Number) ?? [];
-  const zoom = width / 1920;
-  expect(zoom).toBeCloseTo(8);
-  /** The color at a place of the scene, from its center line. */
-  const shot = (await view(page).screenshot()).toString("base64");
-  const colorAt = (x: number, y: number) =>
-    page.evaluate(
-      async ({ data, at }) => {
-        const bytes = Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0));
-        const picture = await createImageBitmap(new Blob([bytes]));
-        const context = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
-        context?.drawImage(picture, 0, 0);
-        const [red = 0, , blue = 0] = context?.getImageData(at.x, at.y, 1, 1).data ?? [];
-        return red > 240 && blue < 15 ? "red" : blue > 240 && red < 15 ? "blue" : `${red} ${blue}`;
-      },
-      { data: shot, at: { x: Math.floor(left + x * zoom), y: Math.floor(top + y * zoom) } },
     );
-  const colors = (y: number, places: readonly number[]) =>
-    Promise.all(places.map((x) => colorAt(960 + x, y)));
-  // Its edges are clean: the repeated picture beside it does not make it repeat too.
-  expect(await colors(260, [0.2, 2, 6, 7.8])).toEqual(["red", "red", "blue", "blue"]);
-  // The last one is cut in its red half.
-  expect(await colors(270, [2, 6, 10, 14, 30, 34])).toEqual([
-    "red",
-    "blue",
-    "red",
-    "blue",
-    "blue",
-    "red",
-  ]);
-  expect(await colors(280, [2, 14, 26, 38])).toEqual(["red", "red", "blue", "blue"]);
+    await expect(view(page).locator("svg")).toHaveAttribute("data-drawn", "true");
+    await page.getByRole("button", { name: "Show all" }).click();
+    await view(page).focus();
+    for (let press = 0; press < 12; press++) await page.keyboard.press("+");
+    const edge = (await view(page).locator(".edge").getAttribute("d")) ?? "";
+    const [left = 0, top = 0, width = 0] = edge.match(/-?[\d.]+/g)?.map(Number) ?? [];
+    const zoom = width / 1920;
+    expect(zoom).toBeCloseTo(8);
+    /** The color at a place of the scene, from its center line. */
+    const shot = (await view(page).screenshot({ scale: "css" })).toString("base64");
+    const colorAt = (x: number, y: number) =>
+      page.evaluate(
+        async ({ data, at }) => {
+          const bytes = Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0));
+          const picture = await createImageBitmap(new Blob([bytes]));
+          const canvas = document.createElement("canvas");
+          canvas.width = picture.width;
+          canvas.height = picture.height;
+          const context = canvas.getContext("2d");
+          context?.drawImage(picture, 0, 0);
+          const [red = 0, , blue = 0] = context?.getImageData(at.x, at.y, 1, 1).data ?? [];
+          return red > 240 && blue < 15
+            ? "red"
+            : blue > 240 && red < 15
+              ? "blue"
+              : `${red} ${blue}`;
+        },
+        { data: shot, at: { x: Math.floor(left + x * zoom), y: Math.floor(top + y * zoom) } },
+      );
+    const colors = (y: number, places: readonly number[]) =>
+      Promise.all(places.map((x) => colorAt(960 + x, y)));
+    // Its edges are clean: the repeated picture beside it does not make it repeat too.
+    expect(await colors(260, [0.2, 2, 6, 7.8])).toEqual(["red", "red", "blue", "blue"]);
+    // The last one is cut in its red half.
+    expect(await colors(270, [2, 6, 10, 14, 30, 34])).toEqual([
+      "red",
+      "blue",
+      "red",
+      "blue",
+      "blue",
+      "red",
+    ]);
+    expect(await colors(280, [2, 14, 26, 38])).toEqual(["red", "red", "blue", "blue"]);
+  });
 });
