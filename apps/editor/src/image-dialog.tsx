@@ -12,7 +12,7 @@ import {
 import { cellRegion } from "@fennec-wge/renderer";
 import { createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { FormDialog } from "./form-dialog.tsx";
-import { changeGrid, fitGrid, gridError, imagePathError } from "./image-import.ts";
+import { cellAt, changeGrid, fitGrid, gridError, imagePathError } from "./image-import.ts";
 
 /** The image the dialog shows. */
 export interface EditedImage {
@@ -164,7 +164,17 @@ export function Preview(props: {
   readonly image: EditedImage;
   readonly grid: ImageGrid | null;
   readonly cell?: number;
+  /** Called with the cell clicked. Give another way for the keyboard. */
+  readonly onPickCell?: (cell: number) => void;
 }) {
+  let drawing: SVGSVGElement | undefined;
+  const pickCell = (event: MouseEvent) => {
+    const matrix = drawing?.getScreenCTM();
+    if (props.grid === null || matrix === null || matrix === undefined) return;
+    const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+    const cell = cellAt(props.grid, x, y);
+    if (cell !== undefined) props.onPickCell?.(cell);
+  };
   const { content, size } = untrack(() => props.image);
   const url = URL.createObjectURL(content);
   onSettled(() => () => URL.revokeObjectURL(url));
@@ -183,10 +193,16 @@ export function Preview(props: {
   };
   return (
     <figure>
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: who gives onPickCell also gives fields for the keyboard. */}
       <svg
         role="img"
         aria-label="Preview of the image and its grid"
         viewBox={`0 0 ${size.width} ${size.height}`}
+        class={props.onPickCell === undefined ? undefined : "pickable"}
+        ref={(element) => {
+          drawing = element;
+        }}
+        onClick={pickCell}
       >
         <image href={url} width={size.width} height={size.height} />
         <path d={outlines()} />

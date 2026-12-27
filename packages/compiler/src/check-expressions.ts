@@ -9,6 +9,7 @@ import type {
   EventMemberInfo,
   EventProvider,
   GameBehavior,
+  JsonValue,
   ObjectType,
   ParameterInfo,
   ValueType,
@@ -36,6 +37,8 @@ export interface EventSheetObject {
   readonly variables?: Readonly<Record<string, VariableValue>>;
   /** Its behaviors (docs/adr/0062): none when left out. */
   readonly behaviors?: readonly GameBehavior[];
+  /** Its properties. When left out, the names they hold are not checked (docs/adr/0074). */
+  readonly properties?: Readonly<Record<string, JsonValue>>;
 }
 
 /** What an event sheet may use: the project's objects and variables, and the plugins. */
@@ -105,6 +108,40 @@ const FUNCTIONS: Readonly<
 /** Names of the built-in functions, for the code generator. */
 export const FUNCTION_NAMES: readonly string[] = Object.keys(FUNCTIONS);
 
+/** What is inside parentheses, if any. */
+function withoutGroups(node: ExpressionNode): ExpressionNode {
+  let inside = node;
+  while (inside.kind === "group") inside = inside.expression;
+  return inside;
+}
+
+/** The property whose keys a parameter accepts, if it is known. */
+function keyedValue(
+  object: EventSheetObject | undefined,
+  { keysOf: property }: ParameterInfo,
+): object | undefined {
+  if (property === undefined || object?.properties === undefined) return undefined;
+  const value = Object.hasOwn(object.properties, property) ? object.properties[property] : null;
+  return typeof value === "object" && value !== null ? value : undefined;
+}
+
+/** Most names a message lists, and most characters of each: a project may be hostile. */
+const MAX_LISTED_KEYS = 10;
+const MAX_LISTED_LENGTH = 64;
+
+/** Lists the first names: `"idle", "run" and 3 more`. */
+function listNames(names: readonly string[]): string {
+  const listed = names
+    .slice(0, MAX_LISTED_KEYS)
+    .map((name) =>
+      JSON.stringify(
+        name.length > MAX_LISTED_LENGTH ? `${name.slice(0, MAX_LISTED_LENGTH)}…` : name,
+      ),
+    );
+  const more = names.length - listed.length;
+  return listed.join(", ") + (more > 0 ? ` and ${more} more` : "");
+}
+
 /** Checks expressions and calls against the project and the plugins. */
 export class ExpressionChecker {
   readonly resolutions: Resolutions = {
@@ -120,6 +157,8 @@ export class ExpressionChecker {
   parameters: ReadonlyMap<string, ParameterNode> | undefined;
   /** True while shared functions are checked: they cannot read scene variables. */
   shared = false;
+  /** The keys of properties, as messages list them: made once, not for each mistake. */
+  private readonly keyLists = new Map<object, string>();
   private readonly context: EventSheetContext;
   private readonly types: Map<string, ObjectType>;
   private readonly behaviorTypes: Map<string, BehaviorType>;
@@ -153,7 +192,8 @@ export class ExpressionChecker {
     const info = found[call.member] as EventMemberInfo;
     const inner: ExpressionScope =
       owner.object !== undefined ? { subject: owner.object, reads: scope.reads } : scope;
-    if (!this.checkArguments(call, info.parameters, kind === "value" ? scope : inner)) {
+    const argumentScope = kind === "value" ? scope : inner;
+    if (!this.checkArguments(call, info.parameters, argumentScope, owner.object)) {
       return undefined;
     }
     if (kind === "value" && owner.object !== undefined) scope.reads.add(owner.object);
@@ -176,11 +216,12 @@ export class ExpressionChecker {
     return this.findMember(call, kind) !== undefined;
   }
 
-  /** Tells whether an argument of a call names an object, without reporting anything. */
-  takesObject(call: CallNode, index: number): boolean {
-    return (["condition", "action", "value"] as const).some(
-      (kind) => this.findMember(call, kind)?.parameters[index]?.type === "object",
-    );
+  /** The parameter an argument is for, without reporting anything. */
+  parameterOf(call: CallNode, index: number): ParameterInfo | undefined {
+    const kinds = ["condition", "action", "value"] as const;
+    return kinds
+      .map((kind) => this.findMember(call, kind)?.parameters[index])
+      .find((parameter) => parameter !== undefined);
   }
 
   private findMember(call: CallNode, kind: MemberKind): EventMemberInfo | undefined {
@@ -454,6 +495,7 @@ export class ExpressionChecker {
     call: CallNode,
     parameters: readonly ParameterInfo[],
     scope: ExpressionScope,
+    owner: EventSheetObject | undefined,
   ): boolean {
     if (call.arguments.length !== parameters.length) {
       const names = parameters.map((parameter) => parameter.name).join(", ");
@@ -486,21 +528,38 @@ export class ExpressionChecker {
           `The value for ${parameter.name} must be ${article}, not a ${type}`,
         );
         ok = false;
-      } else if (
-        argument.kind === "literal" &&
-        parameter.type === "string" &&
-        parameter.choices !== undefined &&
-        !parameter.choices.includes(argument.value as string)
-      ) {
+      } else if (parameter.type === "string") {
+        const literal = withoutGroups(argument);
+        if (literal.kind !== "literal") return;
+        const accepted = this.acceptedOtherThan(literal.value as string, parameter, owner);
+        if (accepted === undefined) return;
         this.report(
           argument.at,
           "invalid-value",
-          `The value for ${parameter.name} must be one of ${parameter.choices.map((choice) => JSON.stringify(choice)).join(", ")}`,
+          `The value for ${parameter.name} must be one of ${accepted}`,
         );
         ok = false;
       }
     });
     return ok;
+  }
+
+  /** The strings a parameter accepts, for a message; undefined when it accepts this one. */
+  private acceptedOtherThan(
+    text: string,
+    parameter: ParameterInfo,
+    owner: EventSheetObject | undefined,
+  ): string | undefined {
+    const { choices } = parameter;
+    if (choices !== undefined) {
+      if (choices.includes(text)) return undefined;
+      return choices.map((choice) => JSON.stringify(choice)).join(", ");
+    }
+    const keyed = keyedValue(owner, parameter);
+    if (keyed === undefined || Object.hasOwn(keyed, text)) return undefined;
+    const names = this.keyLists.get(keyed) ?? listNames(Object.keys(keyed));
+    this.keyLists.set(keyed, names);
+    return `${names}, the ${parameter.keysOf} of ${owner?.name}`;
   }
 
   /** An object parameter takes an object's name, bare or in quotes. */

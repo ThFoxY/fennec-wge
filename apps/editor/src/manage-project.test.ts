@@ -1,9 +1,18 @@
-import { toCanonicalJson } from "@fennec-wge/format";
+import { type JsonValue, toCanonicalJson, type VariableValue } from "@fennec-wge/format";
 import { describe, expect, it } from "vitest";
-import { changeScene, removeObject, removeScene, renameObject } from "./manage-project.ts";
+import {
+  changeGameVariables,
+  changeObject,
+  changeScene,
+  type ObjectChange,
+  removeObject,
+  removeScene,
+} from "./manage-project.ts";
 import { memoryStorage } from "./memory-storage.fixture.ts";
 import { type OpenProject, openProject, saveProject, undo } from "./open-project.ts";
 import { sampleFiles } from "./project-files.fixture.ts";
+import { changeInstances } from "./scene-edits.ts";
+import { freeName, renamedRows, toRows, type VariableRow } from "./variable-rows.ts";
 
 const COIN = "c0i5n4k2m8qz";
 const LEVEL = "scenes/level-1/level-1.events";
@@ -31,6 +40,29 @@ async function sample(changes: Record<string, string> = {}) {
   return { ...memory, open };
 }
 
+/** Opens the texts of an edited project, whose images are those of the sample. */
+function reopen(texts: Map<string, string>) {
+  const images = [...sampleFiles()].filter(([path]) => path.endsWith(".png"));
+  return openProject(
+    memoryStorage(new Map<string, Uint8Array<ArrayBuffer> | string>([...texts, ...images])).storage,
+  );
+}
+
+/** Changes something of the coin, or of another object, and keeps the rest. */
+function change(open: OpenProject, values: Partial<ObjectChange>, id = COIN): OpenProject {
+  const object = open.project?.objects.find((candidate) => candidate.id === id);
+  if (object === undefined) throw new Error("The sample has this object");
+  const { name, properties, behaviors, variables } = object;
+  return changeObject(open, id, {
+    name,
+    properties,
+    behaviors,
+    variables: toRows(variables),
+    ...values,
+  });
+}
+const renameObject = (open: OpenProject, id: string, name: string) => change(open, { name }, id);
+
 const sceneId = ({ project }: OpenProject, name: string) =>
   project?.scenes.find(({ definition }) => definition.name === name)?.definition.id ?? "";
 
@@ -40,7 +72,7 @@ const changed = (before: OpenProject, after: OpenProject) =>
     .filter((path) => before.current.files.get(path) !== after.current.files.get(path))
     .sort();
 
-describe("renameObject", () => {
+describe("changeObject", () => {
   it("renames its file, and its name in every event sheet, as one edit", async () => {
     const { open, storage } = await sample({ [LEVEL]: EVENTS, "functions.events": FUNCTIONS });
     const after = renameObject(open, COIN, "Gold coin");
@@ -84,6 +116,146 @@ describe("renameObject", () => {
     const files = filesWith({ [LEVEL]: "event\n  do Coin.oops()\n" });
     const open = await openProject(memoryStorage(files).storage);
     expect(() => renameObject(open, COIN, "Gem")).toThrow("Fix the errors of the project first");
+  });
+});
+
+const row = (from: string | undefined, name: string, value: VariableValue): VariableRow => ({
+  key: name,
+  from,
+  name,
+  value,
+});
+
+describe("the variables of an object", () => {
+  /** The coin with two variables, and one instance with its own values. */
+  async function withVariables() {
+    const { open } = await sample();
+    const worth = change(open, {
+      variables: [row(undefined, "worth", 1), row(undefined, "label", "")],
+    });
+    const level = worth.project?.scenes.find(({ definition }) => definition.name === "Level 1");
+    const instance = level?.instances.find(({ objectId }) => objectId === COIN);
+    if (level === undefined || instance === undefined) throw new Error("The sample has a coin");
+    const own = new Map([[instance.id, { variables: { worth: 5, label: "big" } }]]);
+    const files = new Map(changeInstances(worth, level.definition.id, own).current.files);
+    files.set(
+      LEVEL,
+      EVENTS.replace("  do Coin.destroy()", "  do Coin.worth += 1\n  do Coin.destroy()"),
+    );
+    const changed = await reopen(files);
+    expect(changed.problems).toEqual([]);
+    const ownOf = (after: OpenProject) =>
+      after.project?.scenes
+        .flatMap(({ instances }) => instances)
+        .find(({ id }) => id === instance.id)?.variables;
+    return { open: changed, ownOf };
+  }
+
+  it("renames them in events and instances, two names at once too", async () => {
+    const { open, ownOf } = await withVariables();
+    const after = change(open, {
+      variables: [row("worth", "label", 1), row("label", "worth", "")],
+    });
+    expect(after.problems).toEqual([]);
+    expect(after.current.files.get(LEVEL)).toContain("do Coin.label += 1");
+    expect(ownOf(after)).toEqual({ label: 5, worth: "big" });
+  });
+
+  it("refuses to remove one that events use, and says where", async () => {
+    const { open } = await withVariables();
+    expect(() => change(open, { variables: [row("label", "label", "")] })).toThrow(
+      `${LEVEL}, line 4: The object "Coin" has no variable named "worth"`,
+    );
+  });
+
+  it("takes the own values of instances away with a variable, or with its type", async () => {
+    const { open, ownOf } = await withVariables();
+    expect(ownOf(change(open, { variables: [row("worth", "worth", 1)] }))).toEqual({ worth: 5 });
+    const typed = [row("worth", "worth", 1), row("label", "label", true)];
+    expect(ownOf(change(open, { variables: typed }))).toEqual({ worth: 5 });
+  });
+
+  it("refuses the name of one removed in the same edit", () => {
+    const rows = [{ key: "a", from: "a", name: "b", value: 0 }];
+    expect(() => renamedRows(rows, ["a", "b"])).toThrow('"b" is the name of one you removed');
+    expect(renamedRows(rows, ["a"])).toEqual(new Map([["a", "b"]]));
+  });
+
+  it("refuses two of the same name", async () => {
+    const { open } = await sample();
+    const variables = [row(undefined, "worth", 1), row(undefined, "worth", 2)];
+    expect(() => change(open, { variables })).toThrow('Two variables are named "worth"');
+  });
+});
+
+describe("the animations of an object", () => {
+  const PLAYS = 'event k3x9w2a7p1qd\n  do Player.playAnimation("run")\n';
+
+  /** The player with its animations under other names, or without. */
+  function rename(open: OpenProject, names: Record<string, string>, isRename: boolean) {
+    const player = open.project?.objects.find(({ name }) => name === "Player");
+    if (player === undefined) throw new Error("The sample has a player");
+    const { animations, startAnimation } = player.properties as {
+      animations: Record<string, JsonValue>;
+      startAnimation: string;
+    };
+    const properties = {
+      animations: Object.fromEntries(
+        Object.entries(animations).map(([name, value]) => [names[name] ?? name, value]),
+      ),
+      startAnimation: names[startAnimation] ?? startAnimation,
+    };
+    const renamedAnimations = new Map(isRename ? Object.entries(names) : []);
+    return change(open, { properties, renamedAnimations }, player.id);
+  }
+
+  it("renames them in events", async () => {
+    const { open } = await sample({ [LEVEL]: PLAYS });
+    const after = rename(open, { run: "sprint" }, true);
+    expect(after.problems).toEqual([]);
+    expect(after.current.files.get(LEVEL)).toBe(PLAYS.replace("run", "sprint"));
+  });
+
+  it("refuses to take away one that events play", async () => {
+    const { open } = await sample({ [LEVEL]: PLAYS });
+    expect(() => rename(open, { run: "sprint" }, false)).toThrow(`${LEVEL}, line 2: `);
+  });
+});
+
+describe("the variables of a scene and of the game", () => {
+  it("are renamed where events read them", async () => {
+    const { open } = await sample();
+    const id = sceneId(open, "Level 1");
+    const scene = open.project?.scenes.find(({ definition }) => definition.id === id)?.definition;
+    if (scene === undefined) throw new Error("The sample has this scene");
+    const { name, width, height, backgroundColor } = scene;
+    const settings = { name, width, height, backgroundColor };
+    const rows = [...toRows(scene.variables), row(undefined, "goal", 3)];
+    const game = toRows(open.project?.manifest.variables ?? {});
+    const declared = changeGameVariables(changeScene(open, id, settings, true, rows), [
+      ...game,
+      row(undefined, "best", 0),
+    ]);
+    const files = new Map(declared.current.files);
+    files.set(LEVEL, "event k3x9w2a7p1qd\n  do game.best = scene.goal\n");
+    files.set("functions.events", "function clear()\n  do game.best = 0\n");
+    const before = await reopen(files);
+    expect(before.problems).toEqual([]);
+
+    const goal = [...toRows(scene.variables), row("goal", "target", 3)];
+    const after = changeGameVariables(changeScene(before, id, settings, true, goal), [
+      ...game,
+      row("best", "record", 0),
+    ]);
+    expect(after.problems).toEqual([]);
+    expect(after.current.files.get(LEVEL)).toContain("do game.record = scene.target");
+    expect(after.current.files.get("functions.events")).toContain("do game.record = 0");
+    expect(() => changeGameVariables(before, game)).toThrow('no variable named "best"');
+  });
+
+  it("get a name that is free", () => {
+    expect(freeName([], "score")).toBe("score");
+    expect(freeName([row(undefined, "score", 0)], "score")).toBe("score2");
   });
 });
 
@@ -142,7 +314,7 @@ describe("changeScene", () => {
   it("moves its folder and its events, and may make the game start with it", async () => {
     const { open } = await sample({ [LEVEL]: EVENTS });
     const id = sceneId(open, "Level 1");
-    const after = changeScene(open, id, cave, false);
+    const after = changeScene(open, id, cave, false, []);
     expect(after.problems).toEqual([]);
     expect(changed(open, after)).toEqual([
       "scenes/cave/cave.events",
@@ -156,7 +328,7 @@ describe("changeScene", () => {
     expect(after.project?.manifest.startSceneId).toBe(id);
 
     const other = sceneId(open, "Game Over");
-    const started = changeScene(after, other, { ...cave, name: "Game Over" }, true);
+    const started = changeScene(after, other, { ...cave, name: "Game Over" }, true, []);
     expect(started.project?.manifest.startSceneId).toBe(other);
   });
 
@@ -165,15 +337,17 @@ describe("changeScene", () => {
     const undone = undo(renameObject(open, COIN, "Gem"));
     const scene = undone.project?.scenes[0]?.definition;
     if (scene === undefined) throw new Error("The sample has scenes");
-    const { id, name, width, height, backgroundColor } = scene;
+    const { id, name, width, height, backgroundColor, variables } = scene;
     const isStart = undone.project?.manifest.startSceneId === id;
-    expect(changeScene(undone, id, { name, width, height, backgroundColor }, isStart)).toBe(undone);
+    expect(
+      changeScene(undone, id, { name, width, height, backgroundColor }, isStart, toRows(variables)),
+    ).toBe(undone);
   });
 
   it("refuses the name of another scene", async () => {
     const { open } = await sample();
     const change = { ...cave, name: "Game over" };
-    expect(() => changeScene(open, sceneId(open, "Level 1"), change, false)).toThrow(
+    expect(() => changeScene(open, sceneId(open, "Level 1"), change, false, [])).toThrow(
       "already has the name",
     );
   });

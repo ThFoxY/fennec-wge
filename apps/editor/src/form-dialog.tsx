@@ -33,30 +33,32 @@ export function FormDialog(props: {
       >
         <h2 id="dialog-title">{props.title}</h2>
         {props.children}
-        <p role="alert" class="error">
-          {props.error}
-        </p>
-        <div class="buttons">
-          <Show when={props.onRemove}>
-            {(remove) => (
-              <button
-                type="button"
-                class="remove"
-                onClick={async () => {
-                  if ((await remove()()) === true) dialog?.close();
-                }}
-              >
-                Remove
-              </button>
-            )}
-          </Show>
-          <button type="button" onClick={() => dialog?.close()}>
-            Cancel
-          </button>
-          <button type="submit" class="primary" disabled={props.submitDisabled ?? false}>
-            {props.submitLabel}
-          </button>
-        </div>
+        <footer>
+          <p role="alert" class="error">
+            {props.error}
+          </p>
+          <div class="buttons">
+            <Show when={props.onRemove}>
+              {(remove) => (
+                <button
+                  type="button"
+                  class="remove"
+                  onClick={async () => {
+                    if ((await remove()()) === true) dialog?.close();
+                  }}
+                >
+                  Remove
+                </button>
+              )}
+            </Show>
+            <button type="button" onClick={() => dialog?.close()}>
+              Cancel
+            </button>
+            <button type="submit" class="primary" disabled={props.submitDisabled ?? false}>
+              {props.submitLabel}
+            </button>
+          </div>
+        </footer>
       </form>
     </dialog>
   );

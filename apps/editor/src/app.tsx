@@ -11,17 +11,12 @@ import {
   type ProjectSettings,
   readImageSize,
   toPrintable,
+  type Variables,
 } from "@fennec-wge/format";
 import { isTauri } from "@tauri-apps/api/core";
 import { createMemo, createSignal, flush, onSettled, Show } from "solid-js";
 import { canPickFolder, download, guardClosing, pickFolder } from "./browser-files.ts";
-import {
-  LabelDialog,
-  ObjectDialog,
-  ObjectSettingsDialog,
-  ProjectDialog,
-  SceneDialog,
-} from "./create-dialogs.tsx";
+import { LabelDialog, ObjectDialog, ProjectDialog, SceneDialog } from "./create-dialogs.tsx";
 import {
   addLabel,
   addObject,
@@ -34,10 +29,19 @@ import {
 } from "./create-project.ts";
 import { type EditedImage, ImageDialog } from "./image-dialog.tsx";
 import { suggestImagePath } from "./image-import.ts";
-import { changeScene, removeObject, removeScene, renameObject } from "./manage-project.ts";
+import {
+  changeGameVariables,
+  changeObject,
+  changeScene,
+  removeObject,
+  removeScene,
+} from "./manage-project.ts";
+import { ObjectSettingsDialog } from "./object-dialog.tsx";
+import { isTooLarge, toChange } from "./object-draft.ts";
 import {
   canSave,
   hasUnsavedChanges,
+  isBlocked,
   type OpenProject,
   openProject,
   redo,
@@ -50,10 +54,13 @@ import { Contents, FileButton, Problems } from "./project-panels.tsx";
 import { type ProjectStorage, ProjectStorageError } from "./project-storage.ts";
 import { readImageHeader } from "./read-project.ts";
 import { SceneEditor } from "./scene-editor.tsx";
+import { checkImagePixels } from "./scene-view.ts";
+import { GameVariablesDialog } from "./variable-fields.tsx";
+import { MAX_ROWS } from "./variable-rows.ts";
 import { newZipStorage, zipStorage } from "./zip-storage.ts";
 
-/** What a dialog creates: an object with a picture is given by its image. */
-type Creating = "project" | "scene" | "label" | EditedImage | undefined;
+/** What a dialog creates, an object with a picture being given by its image, or changes. */
+type Creating = "project" | "scene" | "label" | "variables" | EditedImage | undefined;
 
 /** The image an object is being created from. */
 const imageOf = (what: Creating) => (typeof what === "object" ? what : undefined);
@@ -147,7 +154,8 @@ export function App() {
       return true;
     } catch (caught) {
       if (!(caught instanceof ProjectStorageError)) console.error(caught);
-      setError(caught instanceof Error ? caught.message : String(caught));
+      // It may hold names of the project, with characters that reorder the text.
+      setError(toPrintable(caught instanceof Error ? caught.message : String(caught)));
       return false;
     } finally {
       // Also applies the edit: the next one of the same event must start from it. With no focus
@@ -231,6 +239,7 @@ export function App() {
   };
 
   const startCreating = (what: Creating) => {
+    if (what === "variables" && isRefused(open()?.project?.manifest.variables)) return;
     setError("");
     setCreating(what);
   };
@@ -240,13 +249,28 @@ export function App() {
     if (creating() === what) startCreating(undefined);
   };
 
+  /** Tells whether errors must be fixed first: the dialogs show what plugins accept only. */
+  const isRefused = (variables: Variables = {}, object?: ObjectDefinition) => {
+    const current = open();
+    if (current === undefined || isBlocked(current)) {
+      setError("Fix the errors of the project first, then change it");
+      return true;
+    }
+    const tooMany = Object.keys(variables).length > MAX_ROWS;
+    if (!tooMany && (object === undefined || !isTooLarge(object))) return false;
+    setError("This holds too much to show here: change its file instead");
+    return true;
+  };
+
   /** Opens the settings of a scene or an object, or closes them. */
   const showSettings = (scene?: ProjectScene, object?: ObjectDefinition) => {
+    const isOpening = scene !== undefined || object !== undefined;
+    if (isOpening && isRefused(scene?.definition.variables, object)) return;
     setError("");
     setSceneSettings(scene);
     setObjectSettings(object);
     // What had the focus may be gone, with the scene or the object removed.
-    if (scene === undefined && object === undefined) restoreFocus(null);
+    if (!isOpening) restoreFocus(null);
   };
 
   /** Removes something after a question; a refusal comes before it, with its reason. */
@@ -313,6 +337,18 @@ export function App() {
     const content = open()?.current.images.get(path);
     if (content === undefined || width === undefined || height === undefined) return undefined;
     return { path, isNew: false, content, size: { width, height }, settings };
+  };
+
+  /** The images of the project, for a dialog that draws them; undefined when too large. */
+  const shownImages = (): EditedImage[] | undefined => {
+    const images = open()?.project?.images ?? [];
+    try {
+      checkImagePixels(images);
+    } catch {
+      // The scene editor says why, and what is wrong.
+      return undefined;
+    }
+    return images.flatMap((image) => toEdited(image) ?? []);
   };
 
   const editImage = (image: ProjectImage) => {
@@ -451,6 +487,7 @@ export function App() {
                     onOpenScene={setPickedScene}
                     onImport={importImage}
                     onEditImage={editImage}
+                    onGameVariables={() => startCreating("variables")}
                     onNewScene={() => startCreating("scene")}
                     onEditScene={(id) =>
                       showSettings(project().scenes.find(({ definition }) => definition.id === id))
@@ -484,6 +521,16 @@ export function App() {
       <Show when={creating() === "label"}>
         <LabelDialog error={error()} onClose={() => stopCreating("label")} onSubmit={newLabel} />
       </Show>
+      <Show when={creating() === "variables" ? open()?.project : undefined}>
+        {(project) => (
+          <GameVariablesDialog
+            variables={project().manifest.variables}
+            error={error()}
+            onClose={() => stopCreating("variables")}
+            onSubmit={(rows) => edit((current) => changeGameVariables(current, rows))}
+          />
+        )}
+      </Show>
       <Show when={sceneSettings()} keyed>
         {(shown) => (
           <SceneDialog
@@ -495,8 +542,10 @@ export function App() {
               if (sceneSettings() === shown) showSettings();
             }}
             onRemove={() => removeSceneAfter(shown)}
-            onSubmit={(scene, isStart) =>
-              edit((current) => changeScene(current, shown.definition.id, scene, isStart))
+            onSubmit={(scene, isStart, variables) =>
+              edit((current) =>
+                changeScene(current, shown.definition.id, scene, isStart, variables),
+              )
             }
           />
         )}
@@ -504,13 +553,16 @@ export function App() {
       <Show when={objectSettings()} keyed>
         {(shown) => (
           <ObjectSettingsDialog
-            name={shown.name}
+            object={shown}
+            images={shownImages()}
             error={error()}
             onClose={() => {
               if (objectSettings() === shown) showSettings();
             }}
             onRemove={() => removeObjectAfter(shown)}
-            onSubmit={(name) => edit((current) => renameObject(current, shown.id, name))}
+            onSubmit={(draft) =>
+              edit((current) => changeObject(current, shown.id, toChange(draft, shown)))
+            }
           />
         )}
       </Show>

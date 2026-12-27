@@ -4,6 +4,7 @@
  */
 import { EVENT_PLUGINS } from "@fennec-wge/cli/project-rules";
 import {
+  type BehaviorDefinition,
   CURRENT_FORMAT_VERSION,
   classifyPath,
   createId,
@@ -31,19 +32,28 @@ export type NewScene = Pick<SceneDefinition, "name" | "width" | "height" | "back
 /** The background of the first scene of a project. */
 export const DEFAULT_BACKGROUND = "#87ceeb";
 
-/** The behaviors of ready-made objects. */
-const behavior = (name: string, type: string) => [{ name, type, properties: {} }];
+/** The names events give to the built-in behaviors. */
+const BEHAVIOR_NAMES: Readonly<Record<string, string>> = {
+  "fennec.platform": "Platform",
+  "fennec.eight-direction": "EightDirection",
+  "fennec.solid": "Solid",
+};
+
+/** A behavior of an object, with the default settings. */
+export function newBehavior(type: string): BehaviorDefinition {
+  return { name: BEHAVIOR_NAMES[type] ?? "Behavior", type, properties: {} };
+}
 
 /** The objects made of one picture: their type, and their behaviors. */
 const PICTURE_KINDS = {
   active: { type: "fennec.active", behaviors: [] },
-  platform: { type: "fennec.active", behaviors: behavior("Platform", "fennec.platform") },
+  platform: { type: "fennec.active", behaviors: [newBehavior("fennec.platform")] },
   eightDirection: {
     type: "fennec.active",
-    behaviors: behavior("EightDirection", "fennec.eight-direction"),
+    behaviors: [newBehavior("fennec.eight-direction")],
   },
   backdrop: { type: "fennec.backdrop", behaviors: [] },
-  solid: { type: "fennec.backdrop", behaviors: behavior("Solid", "fennec.solid") },
+  solid: { type: "fennec.backdrop", behaviors: [newBehavior("fennec.solid")] },
 };
 
 /** What an object made of one picture is for. */

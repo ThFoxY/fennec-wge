@@ -82,3 +82,18 @@ export function gridError(grid: ImageGrid, image: ImageSize): string | undefined
   if (width <= image.width && height <= image.height) return undefined;
   return `This grid needs ${width} × ${height} pixels; the image has ${image.width} × ${image.height}`;
 }
+
+/** The cell of a grid at a point of the image, or undefined between two cells and outside. */
+export function cellAt(grid: ImageGrid, x: number, y: number): number | undefined {
+  const { cellWidth, cellHeight, columns, rows, offsetX, offsetY, spacingX, spacingY } = grid;
+  const column = Math.floor((x - offsetX) / (cellWidth + spacingX));
+  const row = Math.floor((y - offsetY) / (cellHeight + spacingY));
+  const isIn =
+    column >= 0 &&
+    column < columns &&
+    row >= 0 &&
+    row < rows &&
+    x - offsetX - column * (cellWidth + spacingX) < cellWidth &&
+    y - offsetY - row * (cellHeight + spacingY) < cellHeight;
+  return isIn ? row * columns + column : undefined;
+}

@@ -16,7 +16,7 @@ export {
 } from "./compile.ts";
 export { addEventIds, formatEventSheet } from "./format-sheet.ts";
 export type { EventSheetIssue, EventSheetIssueCode } from "./issues.ts";
-export { findObjectReferences, renameObjectInSheet } from "./object-references.ts";
+export { findObjectReferences, renameInSheet, type SheetRenames } from "./object-references.ts";
 export { type ParseResult, parseEventSheet } from "./parse.ts";
 export type {
   ActionNode,

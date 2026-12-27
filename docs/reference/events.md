@@ -79,9 +79,9 @@ function addScore(points: number)
 `fennec check` reports every mistake at its line and column; `fennec format` writes the
 canonical form: spacing, number and string spelling, and at most one blank line in a row.
 
-`fennec check` knows each value's type, but not every meaning of a string yet: a
-misspelled animation name in `playAnimation` stops the game when the action runs, and a
-misspelled key code is never held.
+`fennec check` knows each value's type, and the names of an object's animations, but not every
+meaning of a string: an animation name that is computed, such as `"walk" + str(n)`, or given
+to a function of the sheet, stops the game when it is wrong and the action runs, and a misspelled key code is never held.
 
 ## Variables and expressions
 

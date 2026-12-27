@@ -31,6 +31,11 @@ export interface ParameterInfo {
   readonly description: string;
   /** For a string parameter: the only values it accepts. */
   readonly choices?: readonly string[];
+  /**
+   * For a string parameter: the property of the object that holds the values it accepts, as
+   * keys. `"animations"` accepts the names of the object's animations (docs/adr/0074).
+   */
+  readonly keysOf?: string;
 }
 
 /** What every condition and action declares, as data the compiler and the editor read. */

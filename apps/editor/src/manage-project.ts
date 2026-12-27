@@ -6,9 +6,11 @@ import { EVENT_PLUGINS } from "@fennec-wge/cli/project-rules";
 import {
   type EventSheetContext,
   findObjectReferences,
-  renameObjectInSheet,
+  renameInSheet,
+  type SheetRenames,
 } from "@fennec-wge/compiler";
 import {
+  type Instance,
   type ObjectDefinition,
   type Project,
   type ProjectScene,
@@ -19,6 +21,7 @@ import {
 import { editNamed, editNamedObject, type NewScene } from "./create-project.ts";
 import { editProject, type OpenProject } from "./open-project.ts";
 import { ProjectStorageError } from "./project-storage.ts";
+import { renamedRows, toVariables, type VariableRow } from "./variable-rows.ts";
 
 function objectOf(project: Project | undefined, objectId: string): ObjectDefinition {
   const object = project?.objects.find(({ id }) => id === objectId);
@@ -34,24 +37,77 @@ function sceneOf(project: Project | undefined, sceneId: string): ProjectScene {
 
 const toContext = ({ objects }: Project): EventSheetContext => ({ ...EVENT_PLUGINS, objects });
 
-/** Gives an object another name, in the event sheets too. */
-export function renameObject(open: OpenProject, objectId: string, name: string): OpenProject {
-  const from = objectOf(open.project, objectId).name;
-  if (name === from) return open;
-  return editNamedObject(open, name, (project) => {
-    const context = toContext(project);
-    const inSheet = (text: string) => renameObjectInSheet(text, from, name, context);
+/** Renames in the shared functions, and in the events of every scene or of one. */
+function renameInEvents(project: Project, renames: SheetRenames, sceneId?: string): Project {
+  const context = toContext(project);
+  const inSheet = (text: string) => renameInSheet(text, renames, context);
+  const scenes = project.scenes.map((scene) =>
+    scene.events === undefined || (sceneId !== undefined && scene.definition.id !== sceneId)
+      ? scene
+      : { ...scene, events: inSheet(scene.events) },
+  );
+  return project.functions === undefined || sceneId !== undefined
+    ? { ...project, scenes }
+    : { ...project, scenes, functions: inSheet(project.functions) };
+}
+
+/** The values an instance keeps of its own when the variables of its object change. */
+function keepOwnVariables({ variables = {}, ...instance }: Instance, rows: readonly VariableRow[]) {
+  const kept = rows.flatMap(({ from, name, value }) => {
+    const own = from !== undefined && Object.hasOwn(variables, from) ? variables[from] : undefined;
+    return own !== undefined && typeof own === typeof value ? [[name, own] as const] : [];
+  });
+  return kept.length === 0 ? instance : { ...instance, variables: Object.fromEntries(kept) };
+}
+
+/** What the user may change in an object. */
+export interface ObjectChange extends Pick<ObjectDefinition, "name" | "properties" | "behaviors"> {
+  readonly variables: readonly VariableRow[];
+  /** New names of its animations, by the names they had. */
+  readonly renamedAnimations?: ReadonlyMap<string, string>;
+}
+
+/**
+ * Changes an object. The events follow the new names of the object, of its variables and of
+ * its animations (docs/adr/0074).
+ */
+export function changeObject(
+  open: OpenProject,
+  objectId: string,
+  { variables: rows, renamedAnimations: animations = new Map(), ...change }: ObjectChange,
+): OpenProject {
+  const { name, variables: before } = objectOf(open.project, objectId);
+  const variables = toVariables(rows);
+  const renamedVariables = renamedRows(rows, Object.keys(before));
+  const editAs = change.name === name ? editNamed : editNamedObject;
+  return editAs(open, change.name, (project) => {
+    const renamed = renameInEvents(project, {
+      object: { name, to: change.name, variables: renamedVariables, keys: { animations } },
+    });
     return {
-      ...project,
+      ...renamed,
       objects: project.objects.map((object) =>
-        object.id === objectId ? { ...object, name } : object,
+        object.id === objectId ? { ...object, ...change, variables } : object,
       ),
-      scenes: project.scenes.map((scene) =>
-        scene.events === undefined ? scene : { ...scene, events: inSheet(scene.events) },
-      ),
-      ...(project.functions === undefined ? {} : { functions: inSheet(project.functions) }),
+      scenes: renamed.scenes.map((scene) => ({
+        ...scene,
+        instances: scene.instances.map((instance) =>
+          instance.objectId === objectId ? keepOwnVariables(instance, rows) : instance,
+        ),
+      })),
     };
   });
+}
+
+/** Changes the variables of the game, which every event sheet may read. */
+export function changeGameVariables(open: OpenProject, rows: readonly VariableRow[]): OpenProject {
+  const variables = toVariables(rows);
+  return editProject(open, (project) => ({
+    ...renameInEvents(project, {
+      gameVariables: renamedRows(rows, Object.keys(project.manifest.variables)),
+    }),
+    manifest: { ...project.manifest, variables },
+  }));
 }
 
 /** Most files, and lines of each, that a refusal lists. */
@@ -102,20 +158,23 @@ export function removeObject(open: OpenProject, objectId: string): OpenProject {
   });
 }
 
-/** Changes the name, size or background of a scene, and may make the game start with it. */
+/** Changes the settings and variables of a scene, and may make the game start with it. */
 export function changeScene(
   open: OpenProject,
   sceneId: string,
   change: NewScene,
   isStart: boolean,
+  rows: readonly VariableRow[],
 ): OpenProject {
-  sceneOf(open.project, sceneId);
+  const { definition } = sceneOf(open.project, sceneId);
+  const variables = toVariables(rows);
+  const sceneVariables = renamedRows(rows, Object.keys(definition.variables));
   return editNamed(open, change.name, (project) => ({
     ...project,
     manifest: isStart ? { ...project.manifest, startSceneId: sceneId } : project.manifest,
-    scenes: project.scenes.map((scene) =>
+    scenes: renameInEvents(project, { sceneVariables }, sceneId).scenes.map((scene) =>
       scene.definition.id === sceneId
-        ? { ...scene, definition: { ...scene.definition, ...change } }
+        ? { ...scene, definition: { ...scene.definition, ...change, variables } }
         : scene,
     ),
   }));

@@ -11,7 +11,7 @@ describe("@fennec-wge/compiler public API", () => {
       "findObjectReferences",
       "formatEventSheet",
       "parseEventSheet",
-      "renameObjectInSheet",
+      "renameInSheet",
     ]);
   });
 });

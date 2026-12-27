@@ -326,7 +326,8 @@ describe("fennec test", () => {
 
   it("reports a game that stops with an error", async () => {
     const folder = await walkingSample();
-    editFile(folder, "scenes/level-1/level-1.events", "moveBy(1, 0)", 'playAnimation("fly")');
+    // Computed: the check finds a wrong name that is written whole.
+    editFile(folder, "scenes/level-1/level-1.events", "moveBy(1, 0)", 'playAnimation("f" + "ly")');
     const result = await run(["test", "--update", folder]);
     expect(result.code).toBe(EXIT_CODES.problems);
     expect(result.stdout[0]).toMatch(
