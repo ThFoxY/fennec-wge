@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseEventSheet } from "./parse.ts";
+import { formatEventLine } from "./format-sheet.ts";
+import { parseEventLine, parseEventSheet } from "./parse.ts";
 import type { ConditionNode, EventNode } from "./syntax-tree.ts";
 
 const SHEET = `# Walking
@@ -203,5 +204,31 @@ describe("parseEventSheet", () => {
     expect(sheet.items).toHaveLength(2);
     expect((sheet.items[0] as EventNode).body).toHaveLength(1);
     expect(issues.every((issue) => issue.code === "event-syntax")).toBe(true);
+  });
+});
+
+describe("parseEventLine", () => {
+  it.each([
+    ["  when   not Gem.isNear(Fennec,12) ", "when not Gem.isNear(Fennec, 12)"],
+    ["or scene.score>=10", "or scene.score >= 10"],
+    ['do "Big coin".destroy()', 'do "Big coin".destroy()'],
+    ["do scene.score+=1", "do scene.score += 1"],
+    ["return points*2", "return points * 2"],
+  ])("reads %s on its own", (text, canonical) => {
+    const read = parseEventLine(text);
+    expect("line" in read && formatEventLine(read.line)).toBe(canonical);
+  });
+
+  it.each([
+    ["when Gem.isNear(", /./],
+    ["when true\n  do Gem.destroy()", /^Write one line/],
+    ["# a comment", /^Write one line/],
+    ["event", /^Write one line/],
+    ["", /^Write one line/],
+    ["for each Gem", /./],
+    ["Gem.destroy()", /A line starts with/],
+  ])("refuses %j, and says why", (text, message) => {
+    const read = parseEventLine(text);
+    expect("error" in read && read.error).toMatch(message);
   });
 });

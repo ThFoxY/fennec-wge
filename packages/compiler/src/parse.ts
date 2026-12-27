@@ -366,3 +366,31 @@ function readAction(reader: LineReader, line: number, blankLineBefore: boolean):
   if (reader.spaces() === 0) throw reader.error("Put a space after do");
   return { kind: "action", statement: readStatement(reader), line, blankLineBefore };
 }
+
+/** What one line of an event may be, without the lines that start or loop an event. */
+export type EventLine = ConditionNode | OrNode | ActionNode | ReturnNode;
+
+/**
+ * Reads one line of an event on its own, such as `when Gem.isNear(Fennec, 12)`: what an editor
+ * puts in a sheet. Gives the line, or the mistake it holds; its positions mean nothing.
+ */
+export function parseEventLine(
+  text: string,
+): { readonly line: EventLine } | { readonly error: string } {
+  const only = "Write one line that starts with when, or, do or return";
+  if (/[\r\n]/.test(text)) return { error: only };
+  // In a function, every line is allowed; after a condition, or is too.
+  const { sheet, issues } = parseEventSheet(`function line()\n  when true\n  ${text.trim()}\n`);
+  if (issues[0] !== undefined) return { error: issues[0].message };
+  const [declaration] = sheet.items;
+  const line = declaration?.kind === "functionDeclaration" ? declaration.body[1] : undefined;
+  switch (line?.kind) {
+    case "condition":
+    case "or":
+    case "action":
+    case "return":
+      return { line };
+    default:
+      return { error: only };
+  }
+}

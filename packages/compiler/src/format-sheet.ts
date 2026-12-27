@@ -38,49 +38,42 @@ export function formatEventSheet(sheet: EventSheet): string {
   const lines: string[] = [];
   const write = (item: BodyItem | SheetItem, depth: number): void => {
     if (item.blankLineBefore && lines.length > 0) lines.push("");
-    const indentation = "  ".repeat(depth);
-    switch (item.kind) {
-      case "comment":
-        if (/[\r\n\u2028\u2029]/.test(item.text)) {
-          throw new TypeError(`A comment cannot hold a line break: ${JSON.stringify(item.text)}`);
-        }
-        lines.push(`${indentation}#${item.text === "" ? "" : ` ${item.text}`}`);
-        break;
-      case "condition":
-      case "or":
-        lines.push(
-          `${indentation}${item.kind === "or" ? "or" : "when"} ${item.negated ? "not " : ""}${formatTest(item.test)}`,
-        );
-        break;
-      case "forEach":
-        lines.push(`${indentation}for each ${formatObjectName(item.owner)}`);
-        break;
-      case "action":
-        lines.push(
-          `${indentation}do ${
-            item.statement.kind === "assignment"
-              ? `${formatExpression(item.statement.target)} ${item.statement.operator} ${formatExpression(item.statement.value)}`
-              : formatExpression(item.statement)
-          }`,
-        );
-        break;
-      case "return":
-        lines.push(
-          `${indentation}return${item.value === undefined ? "" : ` ${formatExpression(item.value)}`}`,
-        );
-        break;
-      case "event":
-        lines.push(indentation + formatHeader(item));
-        for (const child of item.body) write(child, depth + 1);
-        break;
-      case "functionDeclaration":
-        lines.push(indentation + formatFunctionHeader(item));
-        for (const child of item.body) write(child, depth + 1);
-        break;
-    }
+    lines.push("  ".repeat(depth) + formatEventLine(item));
+    if (item.kind !== "event" && item.kind !== "functionDeclaration") return;
+    for (const child of item.body) write(child, depth + 1);
   };
   for (const item of sheet.items) write(item, 0);
   return lines.length === 0 ? "" : `${lines.join("\n")}\n`;
+}
+
+/** Writes one line of a sheet, without its indentation: of an event, only its first line. */
+export function formatEventLine(item: BodyItem | SheetItem): string {
+  switch (item.kind) {
+    case "comment":
+      if (/[\r\n\u2028\u2029]/.test(item.text)) {
+        throw new TypeError(`A comment cannot hold a line break: ${JSON.stringify(item.text)}`);
+      }
+      return `#${item.text === "" ? "" : ` ${item.text}`}`;
+    case "condition":
+    case "or":
+      return `${item.kind === "or" ? "or" : "when"} ${item.negated ? "not " : ""}${formatTest(item.test)}`;
+    case "forEach":
+      return `for each ${formatObjectName(item.owner)}`;
+    case "action": {
+      const { statement } = item;
+      return `do ${
+        statement.kind === "assignment"
+          ? `${formatExpression(statement.target)} ${statement.operator} ${formatExpression(statement.value)}`
+          : formatExpression(statement)
+      }`;
+    }
+    case "return":
+      return `return${item.value === undefined ? "" : ` ${formatExpression(item.value)}`}`;
+    case "event":
+      return formatHeader(item);
+    case "functionDeclaration":
+      return formatFunctionHeader(item);
+  }
 }
 
 function formatHeader(event: EventNode): string {
@@ -131,7 +124,7 @@ function formatCall(call: CallNode): string {
 }
 
 /** Writes an expression: one space around binary operators, none inside parentheses. */
-function formatExpression(node: ExpressionNode): string {
+export function formatExpression(node: ExpressionNode): string {
   switch (node.kind) {
     case "literal":
       return typeof node.value === "string" ? JSON.stringify(node.value) : String(node.value);
@@ -159,7 +152,7 @@ function formatArguments(args: readonly ExpressionNode[]): string {
 }
 
 /** A bare object name in quotes when it is not a plain word, or would read as a value. */
-function formatObjectName(owner: string): string {
+export function formatObjectName(owner: string): string {
   return BARE_OWNER.test(owner) && !RESERVED_NAMES.has(owner) ? owner : JSON.stringify(owner);
 }
 

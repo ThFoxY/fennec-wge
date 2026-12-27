@@ -4,6 +4,7 @@
  * modules that run in the runtime (docs/adr/0014, docs/adr/0052 to 0057). Pure: it reads
  * no file, so it runs in Node and in the browser alike.
  */
+export { FUNCTION_NAMES } from "./check-expressions.ts";
 export type { EventSheetContext, EventSheetObject } from "./check-names.ts";
 export {
   type CompileOptions,
@@ -14,10 +15,16 @@ export {
   type EventPlugins,
   type EventSheetCheck,
 } from "./compile.ts";
-export { addEventIds, formatEventSheet } from "./format-sheet.ts";
+export {
+  addEventIds,
+  formatEventLine,
+  formatEventSheet,
+  formatExpression,
+  formatObjectName,
+} from "./format-sheet.ts";
 export type { EventSheetIssue, EventSheetIssueCode } from "./issues.ts";
 export { findObjectReferences, renameInSheet, type SheetRenames } from "./object-references.ts";
-export { type ParseResult, parseEventSheet } from "./parse.ts";
+export { type EventLine, type ParseResult, parseEventLine, parseEventSheet } from "./parse.ts";
 export type {
   ActionNode,
   AssignmentNode,
@@ -33,12 +40,18 @@ export type {
   EventNode,
   EventSheet,
   ExpressionNode,
+  ForEachNode,
+  FunctionDeclarationNode,
   FunctionNode,
   GroupNode,
   LiteralNode,
   NegationNode,
   ObjectNameNode,
   ObjectVariableNode,
+  OrNode,
+  ParameterNode,
+  ReturnNode,
   ScopeVariableNode,
+  SheetItem,
   SourcePosition,
 } from "./syntax-tree.ts";
