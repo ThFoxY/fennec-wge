@@ -144,9 +144,14 @@ export interface Instance {
   /** Position, in pixels. */
   readonly x: number;
   readonly y: number;
+  /** Size, in pixels: both or neither. The picture's size when left out (docs/adr/0071). */
+  readonly width?: number;
+  readonly height?: number;
+  /** Values that replace those of its object's variables. Left out when there are none. */
+  readonly variables?: Variables;
 }
 
-/** Largest game resolution or scene size, in pixels. */
+/** Largest scene or instance size, in pixels. */
 export const MAX_SIZE = 1_000_000;
 
 /**
@@ -403,10 +408,27 @@ export const ImageSettingsSchema: v.GenericSchema<unknown, ImageSettings> = json
 });
 
 /** Schema of one line of `instances.jsonl`. */
-export const InstanceSchema: v.GenericSchema<unknown, Instance> = jsonObject({
-  id: IdSchema,
-  objectId: IdSchema,
-  layerId: IdSchema,
-  x: CoordinateSchema,
-  y: CoordinateSchema,
-});
+export const InstanceSchema: v.GenericSchema<unknown, Instance> = v.pipe(
+  jsonObject({
+    id: IdSchema,
+    objectId: IdSchema,
+    layerId: IdSchema,
+    x: CoordinateSchema,
+    y: CoordinateSchema,
+    width: v.exactOptional(sizeSchema(MAX_SIZE)),
+    height: v.exactOptional(sizeSchema(MAX_SIZE)),
+    variables: v.exactOptional(
+      v.pipe(
+        VariablesSchema,
+        v.check(
+          (variables) => Object.keys(variables).length > 0,
+          "Leave variables out when the instance changes none",
+        ),
+      ),
+    ),
+  }),
+  v.check(
+    ({ width, height }) => (width === undefined) === (height === undefined),
+    "An instance has both width and height, or neither",
+  ),
+);

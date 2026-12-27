@@ -179,6 +179,7 @@ Write `{}` for none.
 - At most 1000 variables in each file.
 - An object's variables are copied to each of its instances. Event sheets read and change
   them: [Events](events.md#variables-and-expressions).
+- An instance can start with [its own values](#scenes-name-instances-jsonl) for some of them.
 
 ### `scenes/<name>/instances.jsonl`
 
@@ -196,6 +197,22 @@ two different instances changes two different lines, which Git merges on its own
 | `objectId` | ID of an object of the project |
 | `layerId`  | ID of a layer of this scene    |
 | `x`, `y`   | Top-left corner, in pixels     |
+
+Three more keys are optional ([ADR-0071](../adr/0071-size-and-variables-per-instance.md)).
+Leave them out when the instance is like its object:
+
+| Key               | Value                                                              |
+| ----------------- | ------------------------------------------------------------------ |
+| `width`, `height` | Its own size, in whole pixels from 1 to 1,000,000: both or neither |
+| `variables`       | Its own values for some [variables](#variables) of its object      |
+
+```
+{"height":32,"id":"1q2w3e4r5t6y","layerId":"9e2r8w4t6y1u","objectId":"g7r0u6n1d4wv","width":800,"x":0,"y":240}
+```
+
+A Backdrop repeats its picture to fill its size, from the top-left corner; an Active
+stretches it. A Text or a Counter ignores it. A variable must exist in the object, with a
+value of the same type.
 
 ### `scenes/<name>/<name>.events`
 
@@ -359,7 +376,8 @@ to jump, by position.
 ## Collisions
 
 An instance's collision shape is the rectangle of the picture it shows: its image, or its
-cell of a grid, at its position ([ADR-0061](../adr/0061-image-rectangle-collisions.md)).
+cell of a grid, at its position ([ADR-0061](../adr/0061-image-rectangle-collisions.md)). An
+instance with its own `width` and `height` collides with that size.
 Fennec reads the size of a plain image from the first bytes of its file; `fennec check`
 reports an image whose size it cannot read.
 

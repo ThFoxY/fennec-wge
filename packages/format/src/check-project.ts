@@ -189,11 +189,12 @@ function checkReferences(project: LocatedProject, problems: ProblemList): void {
       );
     }
   }
-  const objectIds = new Set(project.objects.map((object) => object.value.id));
+  const objects = new Map(project.objects.map((object) => [object.value.id, object.value]));
   for (const scene of project.scenes) {
     const layerIds = new Set(scene.definition.value.layers.map((layer) => layer.id));
     for (const instance of scene.instances) {
-      if (!objectIds.has(instance.value.objectId)) {
+      const object = objects.get(instance.value.objectId);
+      if (object === undefined) {
         problems.add(
           problemAt(
             "broken-reference",
@@ -202,6 +203,8 @@ function checkReferences(project: LocatedProject, problems: ProblemList): void {
             `The instance "${instance.value.id}" uses the object "${instance.value.objectId}", which does not exist`,
           ),
         );
+      } else {
+        checkInstanceVariables(instance, object, problems);
       }
       if (!layerIds.has(instance.value.layerId)) {
         problems.add(
@@ -214,6 +217,30 @@ function checkReferences(project: LocatedProject, problems: ProblemList): void {
         );
       }
     }
+  }
+}
+
+/** Checks that the variables an instance sets are its object's, with values of their type. */
+function checkInstanceVariables(
+  instance: Located<Instance>,
+  object: ObjectDefinition,
+  problems: ProblemList,
+): void {
+  for (const [name, value] of Object.entries(instance.value.variables ?? {})) {
+    const initial = Object.hasOwn(object.variables, name) ? object.variables[name] : undefined;
+    if (typeof initial === typeof value) continue;
+    const [code, message] =
+      initial === undefined
+        ? (["broken-reference", `which the object "${object.name}" does not have`] as const)
+        : (["invalid-value", `which is a ${typeof initial}, to a ${typeof value}`] as const);
+    problems.add(
+      problemAt(
+        code,
+        instance,
+        `/variables/${name}`,
+        `The instance "${instance.value.id}" sets the variable "${name}", ${message}`,
+      ),
+    );
   }
 }
 
