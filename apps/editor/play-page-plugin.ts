@@ -30,13 +30,18 @@ async function buildScript(): Promise<string> {
   return script.code;
 }
 
-/** Gives `play.js`: built once for the editor's build, and for each request in development. */
+/** Gives `play.js`: built once for the editor's build, and when it is asked for in development. */
 export function playPage(): Plugin {
+  /** Requests made during a build share it. */
+  let building: Promise<string> | undefined;
   return {
     name: "fennec:play-page",
     configureServer(server) {
       server.middlewares.use("/play.js", (_request, response, next) => {
-        buildScript().then((code) => {
+        building ??= buildScript().finally(() => {
+          building = undefined;
+        });
+        building.then((code) => {
           response.setHeader("Content-Type", "text/javascript");
           response.end(code);
         }, next);

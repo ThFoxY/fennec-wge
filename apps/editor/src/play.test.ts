@@ -1,4 +1,6 @@
+import { parseEventSheet } from "@fennec-wge/compiler";
 import { describe, expect, it } from "vitest";
+import { editSheet } from "./event-sheets.ts";
 import { memoryStorage } from "./memory-storage.fixture.ts";
 import { openProject } from "./open-project.ts";
 import { gameToPlay } from "./play-game.ts";
@@ -24,6 +26,14 @@ describe("gameToPlay", () => {
     expect(game.project).toBe(open.project);
     expect([...game.images.keys()]).toContain("assets/sprites/fennec.png");
     expect(game.events).toContain("export function createEventSystem(library) {");
+  });
+
+  it("plays edits that are not saved", async () => {
+    const { open, level } = await sample();
+    const events = parseEventSheet("event\n  do Coin.destroy()\n").sheet;
+    const edited = editSheet(open, level, () => events);
+    expect(gameToPlay(open, level).events).not.toContain("destroy");
+    expect(gameToPlay(edited, level).events).toContain("destroy");
   });
 
   it("plays a scene without events", async () => {

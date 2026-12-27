@@ -14,9 +14,13 @@ const GRAPHICS_WARNING = /WebGPU|WebGL|GL Driver Message|No available adapters/;
  */
 const LAYOUT_WARNING = /Layout was forced before the page was fully loaded.*\/play\.html/;
 
-/** Opens the editor. An error in the page, or a warning from Solid, fails the test. */
-export const test = base.extend({
-  page: async ({ page }, use) => {
+/**
+ * Opens the editor. An error in the page, or a warning from Solid, fails the test, unless it
+ * matches `expectedErrors`.
+ */
+export const test = base.extend<{ expectedErrors: RegExp | undefined }>({
+  expectedErrors: [undefined, { option: true }],
+  page: async ({ page, expectedErrors }, use) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (message) => {
@@ -27,7 +31,8 @@ export const test = base.extend({
     });
     await page.goto("/");
     await use(page);
-    expect(errors, "errors in the page").toEqual([]);
+    const unexpected = errors.filter((text) => expectedErrors?.test(text) !== true);
+    expect(unexpected, "errors in the page").toEqual([]);
   },
 });
 

@@ -574,7 +574,12 @@ export function App() {
         </Show>
       </main>
       <Show when={playing()} keyed>
-        {(game) => <PlayDialog game={game} onClose={() => setPlaying(undefined)} />}
+        {(game) => (
+          <PlayDialog
+            game={game}
+            onClose={() => setPlaying((now) => (now === game ? undefined : now))}
+          />
+        )}
       </Show>
       <Show when={creating() === "project"}>
         <ProjectDialog

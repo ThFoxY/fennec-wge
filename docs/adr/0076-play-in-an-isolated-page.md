@@ -17,10 +17,11 @@ files of the user.
 
 - **The game has its own page**, `play.html`, in a frame with `sandbox="allow-scripts"`: it has
   no origin, so it cannot reach the editor's page, its storage or its files. Its own policy
-  allows its script, and code and images from memory. It has no network.
+  allows its script, and code and images from memory. It can send no request, and the editor's
+  policy keeps the frame from going to another site.
 - **Messages are all they share.** The editor sends the project, the images and the compiled
   events. The page answers that it is ready, that the game runs, or why it stopped. The editor
-  takes messages from this frame only, and shows the reason as text.
+  takes messages from this frame only, sends the game once, and shows the reason as text.
 - **The page plays nothing outside such a frame.** Otherwise another site could put `play.html` in
   a frame, send it code, and run it with the rights of the editor.
 - **The editor compiles to JavaScript.** `compileEventSheet` takes `language: "javascript"`: the
@@ -46,7 +47,11 @@ Rejected alternatives:
 - M11 can send changes to the same page, and M12 can start its web export from it.
 - Checked on Windows, in the app: Tauri puts its functions in every frame there, but a command
   called from the isolated page has no effect, while the same command from the editor's page
-  has. Its source limits them to the main page on macOS and Linux. An update of Tauri needs this
-  check again.
+  has. On macOS and Linux, its source keeps these functions, and the key every command needs, in
+  the main page; this was read, not tried. An update of Tauri needs this check again.
+- The isolation protects the files, not everything. Events that make too many calls or loops
+  can freeze the game, and the editor with it in browsers that run both together: the edits not
+  saved are then lost. Code that got past the compiler could still use WebRTC, which these
+  policies do not cover.
 - While the game has the focus, Escape goes to the game. The Tab key leaves the game.
 - The script holds the renderer and the runtime a second time: 650 kB, loaded when a game starts.

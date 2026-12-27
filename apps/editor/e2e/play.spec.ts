@@ -57,6 +57,7 @@ test("plays the scene shown, with its events and the keyboard", async ({ page })
   await expect(playing.getByRole("alert")).toContainText("The game stopped: ");
   await expect(playing.getByRole("alert")).toContainText("again");
   await expect(playing.getByRole("status")).toHaveText("Stopped");
+  await expect(playing.getByRole("heading")).toBeFocused();
 
   await playing.getByRole("button", { name: "Restart" }).click();
   await runs(playing);
@@ -98,7 +99,7 @@ test("refuses to play a project with errors", async ({ page }) => {
   await expect(dialog(page)).toBeHidden();
 });
 
-test("the game cannot reach the editor, its files or the network", async ({ page }) => {
+test("the game cannot reach the editor or what it stores", async ({ page }) => {
   await openZip(page, playable());
   await button(page, "Play").click();
   await runs(dialog(page));
@@ -118,6 +119,44 @@ test("the game cannot reach the editor, its files or the network", async ({ page
     };
   });
   expect(reached).toEqual({ origin: "null", editor: false, storage: false });
+});
+
+test.describe("a hostile game", () => {
+  // Browsers report what the policies refuse.
+  test.use({ expectedErrors: /Content.Security.Policy|Refused to|violates|blocked/i });
+
+  test("cannot reach the network, or take its frame to another site", async ({ page }) => {
+    const reached: string[] = [];
+    await page.route("http://other.test/**", (route) => {
+      reached.push(route.request().url());
+      return route.fulfill({ contentType: "text/html", body: "<p>Reached</p>" });
+    });
+    await openZip(page, playable());
+    await button(page, "Play").click();
+    await runs(dialog(page));
+    const request = gameFrame(page).evaluate(() => fetch("http://other.test/fetch"));
+    await expect(request).rejects.toThrow();
+    const refused = page.waitForEvent("console", (message) => /frame-src/.test(message.text()));
+    await gameFrame(page).evaluate(() => {
+      window.location.href = "http://other.test/page";
+    });
+    await refused;
+    expect(reached).toEqual([]);
+  });
+});
+
+test.describe("without the script of the page", () => {
+  test.use({ expectedErrors: /play\.js|Failed to load|ERR_FAILED|NS_ERROR/ });
+
+  test("says that the game does not load", async ({ page }) => {
+    await page.route("**/play.js", (route) => route.abort());
+    await openZip(page, playable());
+    await button(page, "Play").click();
+    await expect(dialog(page).getByRole("alert")).toHaveText(
+      "The game stopped: its page did not load",
+      { timeout: 15_000 },
+    );
+  });
 });
 
 test("says why a game cannot start", async ({ page }) => {

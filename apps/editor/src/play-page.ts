@@ -54,6 +54,10 @@ const hostWindow: HostWindow = {
   removeEventListener: (type, listener) => window.removeEventListener(type, listener as () => void),
 };
 
+/** Tells about an error that nothing else catches, such as one of the renderer. */
+window.addEventListener("error", ({ error, message }) => stop(error ?? message));
+window.addEventListener("unhandledrejection", ({ reason }) => stop(reason));
+
 async function play({ project, sceneId, images, events }: PlayGame): Promise<void> {
   const urls = new Map([...images].map(([path, blob]) => [path, URL.createObjectURL(blob)]));
   const canvas = document.body.appendChild(document.createElement("canvas"));
