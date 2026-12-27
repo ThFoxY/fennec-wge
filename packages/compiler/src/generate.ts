@@ -1,10 +1,8 @@
 /**
- * Generates the TypeScript module of an event sheet (docs/adr/0053, docs/adr/0057,
- * docs/adr/0059, docs/adr/0060). The
- * code is meant to be read and stepped through in a debugger: one block per event, one
+ * Generates the module of an event sheet, in TypeScript or JavaScript (docs/adr/0053, docs/adr/0057,
+ * docs/adr/0059, docs/adr/0060, docs/adr/0076). The code is meant to be read and stepped through in a debugger: one block per event, one
  * `if` for its conditions, one statement per action, and a comment with the event's line
- * in the sheet. It imports types only, so stripping them leaves plain JavaScript with no
- * import.
+ * in the sheet. It imports types only, so the JavaScript one imports nothing.
  */
 import { SHARED_FUNCTIONS_PATH } from "@fennec-wge/format";
 import type { ValueType } from "@fennec-wge/runtime";

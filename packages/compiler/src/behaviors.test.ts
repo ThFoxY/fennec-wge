@@ -150,9 +150,13 @@ function issuesOf(text: string): string[] {
 }
 
 async function play(text: string): Promise<Game> {
-  const result = compileEventSheet(text, { ...CONTEXT, path: PATH });
+  const options = { ...CONTEXT, path: PATH };
+  const result = compileEventSheet(text, options);
   expect(result.issues).toEqual([]);
   const javascript = stripTypeScriptTypes(result.code as string);
+  // JavaScript is the same module without its types.
+  const { code } = compileEventSheet(text, { ...options, language: "javascript" });
+  expect(code?.replace(/\s/g, "")).toBe(javascript.replace(/\s/g, ""));
   const module = (await import(
     /* @vite-ignore */ `data:text/javascript,${encodeURIComponent(javascript)}`
   )) as { createEventSystem: EventSystemFactory };
