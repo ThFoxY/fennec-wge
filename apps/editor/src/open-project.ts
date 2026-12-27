@@ -92,6 +92,7 @@ function edit(open: OpenProject, current: StoredFiles): OpenProject {
  * Changes the text of some files, given by their canonical paths, or removes them
  * (`undefined`), as one edit. A project that is not in canonical form gets it first: its files
  * may have other paths. Refuses an edit of a project with errors, or one that would add some.
+ * Gives the same project when no file changes: that is not a step to undo.
  */
 export function editFiles(
   open: OpenProject,
@@ -110,9 +111,16 @@ export function editFiles(
     if (text === undefined) files.delete(path);
     else files.set(path, text);
   }
+  if (!differ(open.current.files, files)) return open;
   const edited = edit(open, { ...open.current, files });
   const error = edited.problems.find((problem) => problem.severity === "error");
-  if (error !== undefined) throw new ProjectStorageError(error.message);
+  if (error !== undefined) {
+    // The user knows what they just changed, but not which event it breaks.
+    const isEvent = error.file.endsWith(".events");
+    throw new ProjectStorageError(
+      isEvent ? `${error.file}, line ${error.line}: ${error.message}` : error.message,
+    );
+  }
   return edited;
 }
 

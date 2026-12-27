@@ -54,18 +54,29 @@ export function renameObject(open: OpenProject, objectId: string, name: string):
   });
 }
 
+/** Most files, and lines of each, that a refusal lists. */
+const MAX_LISTED = 10;
+
+/** A list for a message, cut when it is long: `3, 8 and 40 more`. */
+function list(items: readonly (string | number)[]): string {
+  const more = items.length - MAX_LISTED;
+  return items.slice(0, MAX_LISTED).join(", ") + (more > 0 ? ` and ${more} more` : "");
+}
+
 /** Where events name an object: `scenes/cave/cave.events (lines 3, 8)`. */
-function eventUses(project: Project, name: string): string[] {
+function eventUses(open: OpenProject, project: Project, name: string): string[] {
   const sheets = project.scenes.map(
     ({ definition, events }) => [scenePaths(definition.name).events, events] as const,
   );
   const context = toContext(project);
   return [...sheets, [SHARED_FUNCTIONS_PATH, project.functions] as const].flatMap(
-    ([path, text]) => {
+    ([path, canonical]) => {
+      // The lines the user sees in the file, which may not be in canonical form.
+      const text = open.current.files.get(path) ?? canonical;
       const found = text === undefined ? [] : findObjectReferences(text, name, context);
       const lines = [...new Set(found.map(({ line }) => line))].sort((a, b) => a - b);
       if (lines.length === 0) return [];
-      return [`${path} (line${lines.length === 1 ? "" : "s"} ${lines.join(", ")})`];
+      return [`${path} (line${lines.length === 1 ? "" : "s"} ${list(lines)})`];
     },
   );
 }
@@ -74,10 +85,10 @@ function eventUses(project: Project, name: string): string[] {
 export function removeObject(open: OpenProject, objectId: string): OpenProject {
   const { name } = objectOf(open.project, objectId);
   return editProject(open, (project) => {
-    const uses = eventUses(project, name);
+    const uses = eventUses(open, project, name);
     if (uses.length > 0) {
       throw new ProjectStorageError(
-        `Events use ${name}, so it cannot be removed. Change them first: ${uses.join(", ")}`,
+        `Events use ${name}, so it cannot be removed. Change them first: ${list(uses)}`,
       );
     }
     return {
@@ -122,7 +133,7 @@ export function removeScene(open: OpenProject, sceneId: string): OpenProject {
     const replays = (project.replays ?? []).filter((replay) => replay.sceneId === sceneId);
     if (replays.length > 0) {
       throw new ProjectStorageError(
-        `Replays start in ${name}, so it cannot be removed. Remove them first: ${replays.map((replay) => replayPath(replay.name)).join(", ")}`,
+        `Replays start in ${name}, so it cannot be removed. Remove them first: ${list(replays.map((replay) => replayPath(replay.name)))}`,
       );
     }
     return {

@@ -10,7 +10,7 @@ in Node and in the browser.
 | Layer                 | Project (see [ARCHITECTURE.md](../../ARCHITECTURE.md))                     |
 | Status                | Events, sub-events and `not` (M4); variables, expressions, `or`, `for each` and functions (M5); behavior members (M6) |
 | Internal dependencies | `@fennec-wge/format`, `@fennec-wge/runtime`                                |
-| Reference             | [Events](../../docs/reference/events.md), ADR-0052 to ADR-0062             |
+| Reference             | [Events](../../docs/reference/events.md), ADR-0052 to ADR-0062, ADR-0073             |
 
 ## Usage
 
@@ -48,4 +48,5 @@ const checkEvents = createEventsCheck({
 | `check-expressions.ts` | Names and types of expressions: variables, values, functions      |
 | `generate.ts`     | Checked tree → readable TypeScript module                              |
 | `compile.ts`      | Entry points: compile, check, and the check given to `loadProject`     |
+| `object-references.ts` | Where a sheet names an object, and renaming it                    |
 | `issues.ts`       | Mistakes, with problem codes of the project format                     |

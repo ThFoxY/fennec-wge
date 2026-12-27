@@ -110,6 +110,32 @@ describe("removeObject", () => {
   });
 });
 
+it("changes a project that is not in canonical form, and gives the lines of its files", async () => {
+  const loose = EVENTS.replace("  when", "\n\n\n  when");
+  const files = filesWith({ [LEVEL]: loose });
+  const open = await openProject(memoryStorage(files).storage);
+  expect(open.problems.map(({ fixable }) => fixable)).toEqual([true]);
+  expect(() => removeObject(open, COIN)).toThrow(`${LEVEL} (lines 6, 7, 10)`);
+  const after = renameObject(open, COIN, "Gem");
+  expect(after.problems).toEqual([]);
+  expect(after.current.files.get(LEVEL)).toContain("do Gem.destroy()");
+  expect(after.current.files.has("objects/coin.object.json")).toBe(false);
+});
+
+it("says which event a new name breaks", async () => {
+  const functions = "function clear(points: number)\n  do Coin.destroy()\n";
+  const { open } = await sample({ "functions.events": functions });
+  expect(() => renameObject(open, COIN, "points")).toThrow("functions.events, line 1: ");
+});
+
+it("lists only the first places when there are many", async () => {
+  const lines = "  do Coin.destroy()\n".repeat(12);
+  const { open } = await sample({ [LEVEL]: `event k3x9w2a7p1qd\n${lines}` });
+  expect(() => removeObject(open, COIN)).toThrow(
+    "(lines 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 and 2 more)",
+  );
+});
+
 describe("changeScene", () => {
   const cave = { name: "Cave", width: 800, height: 600, backgroundColor: "#102030" };
 
@@ -132,6 +158,16 @@ describe("changeScene", () => {
     const other = sceneId(open, "Game Over");
     const started = changeScene(after, other, { ...cave, name: "Game Over" }, true);
     expect(started.project?.manifest.startSceneId).toBe(other);
+  });
+
+  it("does nothing when nothing changes, and keeps what redo goes back to", async () => {
+    const { open } = await sample();
+    const undone = undo(renameObject(open, COIN, "Gem"));
+    const scene = undone.project?.scenes[0]?.definition;
+    if (scene === undefined) throw new Error("The sample has scenes");
+    const { id, name, width, height, backgroundColor } = scene;
+    const isStart = undone.project?.manifest.startSceneId === id;
+    expect(changeScene(undone, id, { name, width, height, backgroundColor }, isStart)).toBe(undone);
   });
 
   it("refuses the name of another scene", async () => {

@@ -10,6 +10,7 @@ import {
   type ProjectScene,
   type ProjectSettings,
   readImageSize,
+  toPrintable,
 } from "@fennec-wge/format";
 import { isTauri } from "@tauri-apps/api/core";
 import { createMemo, createSignal, flush, onSettled, Show } from "solid-js";
@@ -234,6 +235,11 @@ export function App() {
     setCreating(what);
   };
 
+  /** The browser says that a dialog closed a moment after: another may already be open. */
+  const stopCreating = (what: Creating) => {
+    if (creating() === what) startCreating(undefined);
+  };
+
   /** Opens the settings of a scene or an object, or closes them. */
   const showSettings = (scene?: ProjectScene, object?: ObjectDefinition) => {
     setError("");
@@ -265,7 +271,7 @@ export function App() {
       .filter(({ objectId }) => objectId === id).length;
     const instances = count === 0 ? "" : `, and its ${count} instance${count === 1 ? "" : "s"}`;
     return removeAfter(
-      `Remove the object ${name}${instances}? Undo brings it back.`,
+      `Remove the object "${toPrintable(name)}"${instances}? Undo brings it back.`,
       (current) => removeObject(current, id),
       name,
     );
@@ -273,7 +279,7 @@ export function App() {
 
   const removeSceneAfter = ({ definition: { id, name } }: ProjectScene) =>
     removeAfter(
-      `Remove the scene ${name}, with its instances and its events? Undo brings it back.`,
+      `Remove the scene "${toPrintable(name)}", with its instances and its events? Undo brings it back.`,
       (current) => removeScene(current, id),
       name,
     );
@@ -461,7 +467,7 @@ export function App() {
         <ProjectDialog
           inFolder={canPickFolder()}
           error={error()}
-          onClose={() => startCreating(undefined)}
+          onClose={() => stopCreating("project")}
           onSubmit={newProject}
         />
       </Show>
@@ -470,13 +476,13 @@ export function App() {
           <SceneDialog
             size={project().manifest.settings}
             error={error()}
-            onClose={() => startCreating(undefined)}
+            onClose={() => stopCreating("scene")}
             onSubmit={newScene}
           />
         )}
       </Show>
       <Show when={creating() === "label"}>
-        <LabelDialog error={error()} onClose={() => startCreating(undefined)} onSubmit={newLabel} />
+        <LabelDialog error={error()} onClose={() => stopCreating("label")} onSubmit={newLabel} />
       </Show>
       <Show when={sceneSettings()} keyed>
         {(shown) => (
@@ -485,7 +491,9 @@ export function App() {
             size={shown.definition}
             isStart={open()?.project?.manifest.startSceneId === shown.definition.id}
             error={error()}
-            onClose={() => showSettings()}
+            onClose={() => {
+              if (sceneSettings() === shown) showSettings();
+            }}
             onRemove={() => removeSceneAfter(shown)}
             onSubmit={(scene, isStart) =>
               edit((current) => changeScene(current, shown.definition.id, scene, isStart))
@@ -498,7 +506,9 @@ export function App() {
           <ObjectSettingsDialog
             name={shown.name}
             error={error()}
-            onClose={() => showSettings()}
+            onClose={() => {
+              if (objectSettings() === shown) showSettings();
+            }}
             onRemove={() => removeObjectAfter(shown)}
             onSubmit={(name) => edit((current) => renameObject(current, shown.id, name))}
           />
@@ -509,10 +519,7 @@ export function App() {
           <ObjectDialog
             image={image}
             error={error()}
-            onClose={() => {
-              // As below: another dialog may already be open.
-              if (creating() === image) startCreating(undefined);
-            }}
+            onClose={() => stopCreating(image)}
             onSubmit={newObject}
           />
         )}

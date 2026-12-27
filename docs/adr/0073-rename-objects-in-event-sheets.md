@@ -7,7 +7,7 @@
 ## Context
 
 Project files refer to scenes and objects by ID, except event sheets, which name objects so
-that people can read them ([ADR-0052](0052-event-sheet-syntax.md)). Changing the name of an
+that people can read them ([ADR-0052](0052-event-text-syntax.md)). Changing the name of an
 object in its file alone breaks every sheet that names it. Removing one leaves events that
 name nothing (question Q16 of ROADMAP.md).
 
@@ -48,4 +48,6 @@ Rejected alternatives:
 - A project with errors must be fixed before anything in it can be renamed or removed.
 - Until the event editor exists, events that prevent a removal are changed in their file.
 - An object renamed by hand in its file still breaks the event sheets; `fennec check` says so.
+- In a disabled event, a condition or action that no plugin has does not say which of its
+  strings are objects: such a string is not renamed, and does not prevent a removal.
 - When events can name scenes, renaming and removing scenes must follow the same rules.

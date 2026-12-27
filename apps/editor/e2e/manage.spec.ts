@@ -54,7 +54,7 @@ test("removes an object after a question, unless events use it", async ({ page }
   });
   await dialog.getByRole("button", { name: "Remove" }).click();
   await expect(dialog).toBeHidden();
-  expect(asked).toBe("Remove the object Coin, and its 3 instances? Undo brings it back.");
+  expect(asked).toBe('Remove the object "Coin", and its 3 instances? Undo brings it back.');
   await expect(place(page, "Coin")).toBeHidden();
   await expect(page.getByRole("status")).toHaveText("Removed Coin");
   await expect(page.getByRole("status")).toBeFocused();
@@ -107,7 +107,9 @@ test("makes a text and a counter, and places one", async ({ page }) => {
   await page.getByRole("button", { name: "New text or counter" }).click();
   await dialog.getByLabel("Type").selectOption("fennec.counter");
   await dialog.getByLabel("Name").fill("Lives");
-  await dialog.getByLabel("Starting number").fill("3");
+  // Typed key by key: "-" alone is not a number yet.
+  await dialog.getByLabel("Starting number").fill("");
+  await dialog.getByLabel("Starting number").pressSequentially("-2.5");
   await dialog.getByRole("button", { name: "Create" }).click();
   await expect(dialog).toBeHidden();
 
@@ -118,5 +120,5 @@ test("makes a text and a counter, and places one", async ({ page }) => {
   const properties = (name: string) =>
     JSON.parse(files.get(`objects/${name}.object.json`)?.toString() ?? "").properties;
   expect(properties("title")).toEqual({ color: "#ffffff", size: 32, text: "You lost" });
-  expect(properties("lives")).toEqual({ color: "#ffffff", size: 16, value: 3 });
+  expect(properties("lives")).toEqual({ color: "#ffffff", size: 16, value: -2.5 });
 });

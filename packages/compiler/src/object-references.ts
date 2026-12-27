@@ -116,7 +116,8 @@ export function findObjectReferences(
  * Gives an object another name in a sheet, and nothing else: comments, strings and IDs stay.
  * The sheet comes back in canonical form, or as it was when it does not name the object. It
  * must have no syntax mistake: what the parser cannot read would be lost. The context is the
- * project's before the change.
+ * project's before the change; a parameter of a function with the name of an object, which
+ * `checkEventSheet` reports, would be renamed too.
  */
 export function renameObjectInSheet(
   text: string,

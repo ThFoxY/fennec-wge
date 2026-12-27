@@ -271,7 +271,8 @@ export function LabelDialog(props: DialogProps<[label: NewLabel]>) {
               type="number"
               required
               step="any"
-              value={Number.isNaN(value()) ? "" : value()}
+              // Not the signal: writing it back would erase the "-" typed before a number.
+              value={0}
               onInput={(event) => setValue(event.currentTarget.valueAsNumber)}
             />
           </label>

@@ -1,5 +1,6 @@
 /**
- * What the editor creates: a project, its scenes, and objects (docs/adr/0072). `@fennec-wge/format` turns them into files, as when it saves a project.
+ * What the editor creates: a project, its scenes, and objects (docs/adr/0072).
+ * `@fennec-wge/format` turns them into files, as when it saves a project.
  */
 import { EVENT_PLUGINS } from "@fennec-wge/cli/project-rules";
 import {
