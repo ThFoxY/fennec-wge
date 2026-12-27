@@ -43,8 +43,8 @@ to the three desktop OSes.
 | [M6](#m6-behaviors-and-collisions) | Behaviors and collisions | A character runs and jumps across platforms                  | Done        |
 | [M7](#m7-record-and-replay)        | Record and replay        | A replay reaches the same final state hash                   | Done        |
 | [M8](#m8-editor-shell)             | Editor shell             | The same project opens in the browser and in the desktop app | Done        |
-| [M9](#m9-scene-editor)             | Scene editor             | Build a level visually and save it                           | In review   |
-| [M10](#m10-minimal-event-editor)   | Minimal event editor     | Make a small game without writing code                       | Not started |
+| [M9](#m9-scene-editor)             | Scene editor             | Build a level visually and save it                           | Done        |
+| [M10](#m10-minimal-event-editor)   | Minimal event editor     | Make a small game without writing code                       | In progress |
 | [M11](#m11-one-click-preview)      | One-click preview        | A change shows in under one second                           | Not started |
 | [M12](#m12-export)                 | Export                   | The exported game runs on all three OSes                     | Not started |
 
@@ -212,15 +212,25 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
 
 - **Goal:** make a game without writing code.
 - **Scope:** list view, conditions on the left, actions on the right; edits stay in sync
-  with the text file, both ways.
-- **ADRs:** round-trip between the visual editor and the text syntax.
-- **Acceptance test:** make a small game without writing code.
+  with the text file, both ways; changing, renaming and removing objects and scenes; a Play
+  button; changing scene, creating objects, timers and the mouse in events.
+- **Parts:** 1. rename and remove objects and scenes, create Text, Counter and ready-made
+  objects (Q16); 2. change an object: animations, behaviors and variables, with the variables
+  of the scene and of the game; 3. the event editor, with menus, each line also open as text;
+  4. a Play button that starts the scene again from its beginning; 5. scene changes, object
+  creation and timers in events; 6. the mouse in events and in replays.
+- **Out of scope:** sounds, gamepads, changing the game while it runs (M11), export (M12).
+- **ADRs:** [0073](docs/adr/0073-rename-objects-in-event-sheets.md) (renaming and removing);
+  round-trip between the visual editor and the text syntax; Play; scene changes; object
+  creation and timers; the mouse.
+- **Acceptance test:** make a small platform game with a score, a "Lost" screen and a "Play
+  again" button, without writing code.
 - **Depends on:** M4, M8.
 
 ### M11 One-click preview
 
 - **Goal:** see changes immediately.
-- **Scope:** run the game from the editor; hot reload of events, objects and scenes.
+- **Scope:** hot reload of events, objects and scenes in the game that M10's Play button runs.
 - **ADRs:** preview and hot reload protocol.
 - **Acceptance test:** a change shows in under one second.
 - **Depends on:** M9, M10.
@@ -274,7 +284,7 @@ New questions found while building go here, then become ADRs once answered.
 - [x] **Q15. Creating a project and its objects.** Answered in part 3 of M9: the editor creates
       projects, scenes, and objects from an image
       ([ADR-0072](docs/adr/0072-create-projects-in-memory.md)).
-- [ ] **Q16. Changing objects in the editor.** No milestone says where the editor changes an
-      object: animations of several frames, behaviors, variables, and Text and Counter objects.
-      Nor where it renames or removes a scene or an object. Until then, they are changed in the
-      project's files. M10 needs some of it to make a game without writing code. Found in M9.
+- [x] **Q16. Changing objects in the editor.** Answered: in M10, parts 1 and 2. No milestone
+      said where the editor changes an object (animations of several frames, behaviors,
+      variables, Text and Counter objects), nor where it renames or removes a scene or an
+      object. Found in M9.
