@@ -144,8 +144,11 @@ export function SceneEditor(props: SceneEditorProps) {
       <div class="scene-objects">
         <h2>Objects ({props.project.objects.length})</h2>
         <Show when={props.project.objects.length === 0}>
-          <p>Import an image, then choose New object beside it.</p>
+          <p>For an object with a picture, import an image, then choose New object beside it.</p>
         </Show>
+        <button type="button" disabled={props.busy} onClick={() => props.onNewObject()}>
+          New text or counter
+        </button>
         <ul>
           <For each={byName()} keyed={(object) => object.id}>
             {(object) => (
@@ -156,6 +159,15 @@ export function SceneEditor(props: SceneEditorProps) {
                   onClick={() => setPlacing(placing() === object().id ? undefined : object().id)}
                 >
                   {object().name}
+                </button>
+                <button
+                  type="button"
+                  class="link"
+                  aria-label={`Settings of the object ${object().name}`}
+                  disabled={props.busy}
+                  onClick={() => props.onEditObject(object().id)}
+                >
+                  Settings
                 </button>
               </li>
             )}

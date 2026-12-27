@@ -173,9 +173,20 @@ export class ExpressionChecker {
 
   /** Tells whether the call names a member of this kind, without reporting anything. */
   hasMember(call: CallNode, kind: MemberKind): boolean {
+    return this.findMember(call, kind) !== undefined;
+  }
+
+  /** Tells whether an argument of a call names an object, without reporting anything. */
+  takesObject(call: CallNode, index: number): boolean {
+    return (["condition", "action", "value"] as const).some(
+      (kind) => this.findMember(call, kind)?.parameters[index]?.type === "object",
+    );
+  }
+
+  private findMember(call: CallNode, kind: MemberKind): EventMemberInfo | undefined {
     const object = this.objects.get(call.owner);
     const provider = this.providers.get(call.owner);
-    if (object !== undefined && provider !== undefined) return false;
+    if (object !== undefined && provider !== undefined) return undefined;
     const behavior = object?.behaviors?.find((candidate) => candidate.name === call.behavior?.name);
     const members =
       call.behavior !== undefined
@@ -185,7 +196,9 @@ export class ExpressionChecker {
           : provider !== undefined
             ? membersOf(provider, kind)
             : undefined;
-    return members !== undefined && Object.hasOwn(members, call.member);
+    return members !== undefined && Object.hasOwn(members, call.member)
+      ? members[call.member]
+      : undefined;
   }
 
   /** The type of an expression, or undefined after reporting a mistake. */

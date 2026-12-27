@@ -12,6 +12,7 @@ import {
   MANIFEST_PATH,
   type Problem,
   type Project,
+  saveProject as projectFiles,
   sortProblems,
   toCanonicalJson,
 } from "@fennec-wge/format";
@@ -88,11 +89,15 @@ function edit(open: OpenProject, current: StoredFiles): OpenProject {
 }
 
 /**
- * Changes the text of some files, given by their canonical paths, as one edit. A project that
- * is not in canonical form gets it first: its files may have other paths. Refuses an edit of
- * a project with errors, or one that would add some.
+ * Changes the text of some files, given by their canonical paths, or removes them
+ * (`undefined`), as one edit. A project that is not in canonical form gets it first: its files
+ * may have other paths. Refuses an edit of a project with errors, or one that would add some.
+ * Gives the same project when no file changes: that is not a step to undo.
  */
-export function editFiles(open: OpenProject, changes: ReadonlyMap<string, string>): OpenProject {
+export function editFiles(
+  open: OpenProject,
+  changes: ReadonlyMap<string, string | undefined>,
+): OpenProject {
   if (isBlocked(open)) {
     throw new ProjectStorageError("Fix the errors of the project first, then change it");
   }
@@ -102,11 +107,32 @@ export function editFiles(open: OpenProject, changes: ReadonlyMap<string, string
     for (const [path, text] of write) files.set(path, text);
     for (const path of remove) files.delete(path);
   }
-  for (const [path, text] of changes) files.set(path, text);
+  for (const [path, text] of changes) {
+    if (text === undefined) files.delete(path);
+    else files.set(path, text);
+  }
+  if (!differ(open.current.files, files)) return open;
   const edited = edit(open, { ...open.current, files });
   const error = edited.problems.find((problem) => problem.severity === "error");
-  if (error !== undefined) throw new ProjectStorageError(error.message);
+  if (error !== undefined) {
+    // The user knows what they just changed, but not which event it breaks.
+    const isEvent = error.file.endsWith(".events");
+    throw new ProjectStorageError(
+      isEvent ? `${error.file}, line ${error.line}: ${error.message}` : error.message,
+    );
+  }
   return edited;
+}
+
+/** Changes what a project holds, as one edit: its files follow, the ones it leaves included. */
+export function editProject(open: OpenProject, change: (project: Project) => Project): OpenProject {
+  // editFiles refuses a project with errors, and says so. They may be names that clash.
+  if (open.project === undefined || isBlocked(open)) return editFiles(open, new Map());
+  const { files } = open.current;
+  const before = projectFiles(open.project, files);
+  const after = projectFiles(change(open.project), files);
+  const removed = [...before.keys()].filter((path) => !after.has(path));
+  return editFiles(open, new Map([...after, ...removed.map((path) => [path, undefined] as const)]));
 }
 
 /** Goes back to the files before the last edit; the same project when there is none. */

@@ -27,13 +27,13 @@ test.beforeEach(async ({ page }) => {
 test("draws the scene with the game's renderer", async ({ page }) => {
   await expect(view(page).locator("svg")).toHaveAttribute("data-drawn", "true");
   await expect(view(page).locator("canvas")).toHaveCount(1);
-  await page.getByRole("button", { name: "Game Over" }).click();
+  await page.getByRole("button", { name: "Game Over", exact: true }).click();
   await expect(page.getByRole("application", { name: "Scene Game Over" })).toBeVisible();
   await expect(page.locator(".scene-view svg")).toHaveAttribute("data-drawn", "true");
 });
 
 test("builds a level with the pointer and saves only what changed", async ({ page }) => {
-  await page.getByRole("button", { name: "Coin" }).click();
+  await page.getByRole("button", { name: "Coin", exact: true }).click();
   // Without a grid, the object is centered on the pointer.
   await view(page).click({ position: { x: 200, y: 200 } });
   const placed = await place(page);
@@ -77,7 +77,7 @@ test("builds a level with the pointer and saves only what changed", async ({ pag
 });
 
 test("builds a level with the keyboard alone", async ({ page }) => {
-  await page.getByRole("button", { name: "Coin" }).press("Enter");
+  await page.getByRole("button", { name: "Coin", exact: true }).press("Enter");
   await view(page).press("Enter");
   const placed = await place(page);
   expect(placed.name).toBe("Coin");
@@ -113,7 +113,7 @@ test("selects several instances, and moves the view", async ({ page }) => {
   await page.getByRole("button", { name: "Show all" }).click();
   await expect(zoom).toHaveText(before ?? "");
 
-  await page.getByRole("button", { name: "Coin" }).click();
+  await page.getByRole("button", { name: "Coin", exact: true }).click();
   await view(page).click({ position: { x: 150, y: 150 } });
   await view(page).click({ position: { x: 300, y: 150 } });
   await view(page).press("Escape");
@@ -154,7 +154,7 @@ test("keeps the picture between edits instead of loading the images again", asyn
   await canvas.evaluate((element) => {
     element.dataset["first"] = "true";
   });
-  await page.getByRole("button", { name: "Coin" }).press("Enter");
+  await page.getByRole("button", { name: "Coin", exact: true }).press("Enter");
   // Held down, Enter places one object, not a pile.
   await view(page).focus();
   await page.keyboard.down("Enter");
@@ -172,7 +172,7 @@ test("keeps the picture between edits instead of loading the images again", asyn
 });
 
 test("does not mix an undo, or a scroll, with a move that is not finished", async ({ page }) => {
-  await page.getByRole("button", { name: "Coin" }).click();
+  await page.getByRole("button", { name: "Coin", exact: true }).click();
   await view(page).click({ position: { x: 200, y: 200 } });
   await view(page).press("Escape");
   const placed = await place(page);
@@ -235,7 +235,7 @@ test("does not decode images that would fill the memory", async ({ page }) => {
   await expect(view(page).locator("svg")).toHaveAttribute("data-drawn", "false");
   await page.getByRole("button", { name: "Zoom in" }).click();
   await expect(view(page).locator(".boxes")).toHaveAttribute("d", /^M[^IN]+$/);
-  await page.getByRole("button", { name: "Coin" }).click();
+  await page.getByRole("button", { name: "Coin", exact: true }).click();
   await view(page).click();
   await expect(info(page)).toContainText("Coin at");
 });
@@ -248,7 +248,7 @@ async function outline(page: Page) {
 }
 
 test("changes the size of an instance with its handles", async ({ page }) => {
-  await page.getByRole("button", { name: "Ground" }).click();
+  await page.getByRole("button", { name: "Ground", exact: true }).click();
   await view(page).click({ position: { x: 150, y: 150 } });
   // While an object is being placed, a click beside the last one places another.
   await expect(view(page).locator(".handle")).toHaveCount(0);

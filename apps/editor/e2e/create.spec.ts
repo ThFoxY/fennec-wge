@@ -99,7 +99,7 @@ test("adds a scene, opens it, and undoes it", async ({ page }) => {
   await expect(page.getByRole("application", { name: "Scene Cave" })).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("application", { name: "Scene Level 1" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Cave" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Cave", exact: true })).toBeHidden();
 });
 
 test("does not create a project over another one", async ({ page, browserName }) => {

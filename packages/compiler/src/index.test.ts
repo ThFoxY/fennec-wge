@@ -8,8 +8,10 @@ describe("@fennec-wge/compiler public API", () => {
       "checkEventSheet",
       "compileEventSheet",
       "createEventsCheck",
+      "findObjectReferences",
       "formatEventSheet",
       "parseEventSheet",
+      "renameObjectInSheet",
     ]);
   });
 });

@@ -3,14 +3,14 @@
 The Fennec editor, a SolidJS web app ([ADR-0011](../../docs/adr/0011-solidjs-for-the-editor.md)).
 It creates a game project, or opens one from a folder (Chromium browsers) or a zip file (every
 browser), shows what it holds and its problems, imports images with a preview of their grid,
-makes objects from them, edits scenes, and saves. Every edit can be undone. The event editor
+makes objects, edits scenes, renames and removes both, and saves. Every edit can be undone. The event editor
 comes in M10 and the preview in M11: see [ROADMAP.md](../../ROADMAP.md).
 
 |                       |                                                                                                              |
 | --------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Layer                 | Authoring (see [ARCHITECTURE.md](../../ARCHITECTURE.md))                                                     |
-| Internal dependencies | `@fennec-wge/format`, `@fennec-wge/cli` (`project-rules` only), `@fennec-wge/renderer`, `@fennec-wge/plugins-core` and `@fennec-wge/runtime` (to draw scenes) |
-| Decisions             | [ADR-0066](../../docs/adr/0066-editor-state-is-the-project-text.md) (state), [ADR-0067](../../docs/adr/0067-project-storage-per-platform.md) (files), [ADR-0069](../../docs/adr/0069-undo-and-redo-keep-earlier-files.md) (undo), [ADR-0070](../../docs/adr/0070-scene-editor-draws-with-the-game-renderer.md) (scenes), [ADR-0072](../../docs/adr/0072-create-projects-in-memory.md) (new projects) |
+| Internal dependencies | `@fennec-wge/format`, `@fennec-wge/cli` (`project-rules` only), `@fennec-wge/compiler` (to rename objects in events), `@fennec-wge/renderer`, `@fennec-wge/plugins-core` and `@fennec-wge/runtime` (to draw scenes) |
+| Decisions             | [ADR-0066](../../docs/adr/0066-editor-state-is-the-project-text.md) (state), [ADR-0067](../../docs/adr/0067-project-storage-per-platform.md) (files), [ADR-0069](../../docs/adr/0069-undo-and-redo-keep-earlier-files.md) (undo), [ADR-0070](../../docs/adr/0070-scene-editor-draws-with-the-game-renderer.md) (scenes), [ADR-0072](../../docs/adr/0072-create-projects-in-memory.md) (new projects), [ADR-0073](../../docs/adr/0073-rename-objects-in-event-sheets.md) (renaming and removing) |
 
 ## Usage
 
@@ -42,8 +42,9 @@ To try it, open the folder `apps/demo/project`, or a zip of it.
 | File                                  | Role                                                                      |
 | ------------------------------------- | ------------------------------------------------------------------------- |
 | `app.tsx`, `image-dialog.tsx`         | The window, and the dialog that imports an image or changes its settings  |
-| `create-dialogs.tsx`, `form-dialog.tsx` | The dialogs that create a project, a scene or an object, and the frame every dialog shares |
-| `create-project.ts`                   | Creates a project, scenes, and objects from an image                      |
+| `create-dialogs.tsx`, `form-dialog.tsx` | The dialogs that create a project, create or change a scene or an object, and the frame every dialog shares |
+| `create-project.ts`                   | Creates a project, scenes, and objects                                    |
+| `manage-project.ts`                   | Changes, renames and removes scenes and objects                           |
 | `project-panels.tsx`                  | The panels that show the project's problems, scenes and images            |
 | `scene-editor.tsx`, `scene-overlay.tsx` | The scene editor, and the lines and size handles over the scene |
 | `instance-panel.tsx`, `layers-panel.tsx` | The settings of the instance selected, and the layers |

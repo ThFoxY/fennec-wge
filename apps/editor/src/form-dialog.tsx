@@ -1,10 +1,12 @@
 /** The frame every dialog shares: a title, its fields, an error, and two buttons. */
-import { type Element, onSettled } from "solid-js";
+import { type Element, onSettled, Show } from "solid-js";
 
 export function FormDialog(props: {
   readonly title: string;
   readonly submitLabel: string;
   readonly submitDisabled?: boolean;
+  /** Adds a button that removes what the dialog changes, and closes as `onSubmit` does. */
+  readonly onRemove?: (() => unknown) | undefined;
   /** Why the last submit failed, or `""`. */
   readonly error: string;
   /** Closes the dialog when it gives `true`: the browser then gives the focus back. */
@@ -35,6 +37,19 @@ export function FormDialog(props: {
           {props.error}
         </p>
         <div class="buttons">
+          <Show when={props.onRemove}>
+            {(remove) => (
+              <button
+                type="button"
+                class="remove"
+                onClick={async () => {
+                  if ((await remove()()) === true) dialog?.close();
+                }}
+              >
+                Remove
+              </button>
+            )}
+          </Show>
           <button type="button" onClick={() => dialog?.close()}>
             Cancel
           </button>

@@ -68,6 +68,7 @@ export function Contents(props: {
   readonly onImport: (file: File) => void;
   readonly onEditImage: (image: ProjectImage) => void;
   readonly onNewScene: () => void;
+  readonly onEditScene: (sceneId: string) => void;
   readonly onNewObject: (image: ProjectImage) => void;
 }) {
   const settings = () => props.project.manifest.settings;
@@ -97,7 +98,19 @@ export function Contents(props: {
                 >
                   {scene().definition.name}
                 </button>
-                <span class="detail">{scene().instances.length} instances</span>
+                <span class="detail">
+                  {scene().instances.length} instances
+                  {scene().definition.id === props.project.manifest.startSceneId ? ", start" : ""}
+                </span>
+                <button
+                  type="button"
+                  class="link detail"
+                  aria-label={`Settings of the scene ${scene().definition.name}`}
+                  disabled={props.busy}
+                  onClick={() => props.onEditScene(scene().definition.id)}
+                >
+                  Settings
+                </button>
               </li>
             )}
           </For>

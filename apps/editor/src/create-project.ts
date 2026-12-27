@@ -1,7 +1,8 @@
 /**
- * What the editor creates: a project, its scenes, and objects made from an image
- * (docs/adr/0072). `@fennec-wge/format` turns them into files, as when it saves a project.
+ * What the editor creates: a project, its scenes, and objects (docs/adr/0072).
+ * `@fennec-wge/format` turns them into files, as when it saves a project.
  */
+import { EVENT_PLUGINS } from "@fennec-wge/cli/project-rules";
 import {
   CURRENT_FORMAT_VERSION,
   classifyPath,
@@ -20,7 +21,7 @@ import {
   toSlug,
 } from "@fennec-wge/format";
 import { FOLDER_OR_FILE } from "./image-import.ts";
-import { editFiles, isBlocked, type OpenProject, withFiles } from "./open-project.ts";
+import { editProject, type OpenProject, withFiles } from "./open-project.ts";
 import { type ProjectStorage, ProjectStorageError } from "./project-storage.ts";
 import { readFiles } from "./read-project.ts";
 
@@ -30,17 +31,38 @@ export type NewScene = Pick<SceneDefinition, "name" | "width" | "height" | "back
 /** The background of the first scene of a project. */
 export const DEFAULT_BACKGROUND = "#87ceeb";
 
-/** The object types made of one picture. */
-export type PictureType = "fennec.active" | "fennec.backdrop";
+/** The behaviors of ready-made objects. */
+const behavior = (name: string, type: string) => [{ name, type, properties: {} }];
 
-/** What the user chooses for a new object. */
+/** The objects made of one picture: their type, and their behaviors. */
+const PICTURE_KINDS = {
+  active: { type: "fennec.active", behaviors: [] },
+  platform: { type: "fennec.active", behaviors: behavior("Platform", "fennec.platform") },
+  eightDirection: {
+    type: "fennec.active",
+    behaviors: behavior("EightDirection", "fennec.eight-direction"),
+  },
+  backdrop: { type: "fennec.backdrop", behaviors: [] },
+  solid: { type: "fennec.backdrop", behaviors: behavior("Solid", "fennec.solid") },
+};
+
+/** What an object made of one picture is for. */
+export type PictureKind = keyof typeof PICTURE_KINDS;
+
+/** What the user chooses for a new object made from an image. */
 export interface NewObject {
   readonly name: string;
-  readonly type: PictureType;
+  readonly kind: PictureKind;
   readonly image: string;
   /** The cell of the image's grid; undefined for a plain image. */
   readonly cell: number | undefined;
 }
+
+/** What the user chooses for a new object that shows a text or a number. */
+export type NewLabel = { readonly name: string; readonly size: number; readonly color: string } & (
+  | { readonly type: "fennec.text"; readonly text: string }
+  | { readonly type: "fennec.counter"; readonly value: number }
+);
 
 function toScene(scene: NewScene, id: string): ProjectScene {
   const layers = [{ id: createId(), name: "Main", followsCamera: true }];
@@ -105,15 +127,20 @@ export async function createProject(
   return open;
 }
 
-/** Adds to the project, as one edit. The name gives the file name, so it must give one. */
-function add(open: OpenProject, name: string, change: (project: Project) => Project): OpenProject {
+/**
+ * Changes the project, with a scene or an object named by the user, as one edit. The name
+ * gives the file name, so it must give one.
+ */
+export function editNamed(
+  open: OpenProject,
+  name: string,
+  change: (project: Project) => Project,
+): OpenProject {
   if (toSlug(name) === "") {
     throw new ProjectStorageError("The name must contain at least one Latin letter or digit");
   }
-  // editFiles refuses a project with errors, and says so. They may be names that clash.
-  if (open.project === undefined || isBlocked(open)) return editFiles(open, new Map());
   try {
-    return editFiles(open, saveProject(change(open.project), open.current.files));
+    return editProject(open, change);
   } catch (error) {
     if (!(error instanceof SaveProjectError)) throw error;
     throw new ProjectStorageError(`The project already has the name "${name}", or one too close`, {
@@ -122,21 +149,53 @@ function add(open: OpenProject, name: string, change: (project: Project) => Proj
   }
 }
 
+/** As `editNamed`, for an object, whose name events must be able to write. */
+export function editNamedObject(
+  open: OpenProject,
+  name: string,
+  change: (project: Project) => Project,
+): OpenProject {
+  if (EVENT_PLUGINS.providers.some((provider) => provider.name === name)) {
+    throw new ProjectStorageError(`${name} is a built-in of events: choose another name`);
+  }
+  return editNamed(open, name, change);
+}
+
 /** Adds an empty scene, with one layer. */
 export function addScene(open: OpenProject, scene: NewScene, id = createId()): OpenProject {
-  return add(open, scene.name, (project) => ({
+  return editNamed(open, scene.name, (project) => ({
     ...project,
     scenes: [...project.scenes, toScene(scene, id)],
   }));
 }
 
+function insertObject(
+  open: OpenProject,
+  object: Pick<ObjectDefinition, "id" | "name" | "type" | "properties" | "behaviors">,
+): OpenProject {
+  return editNamedObject(open, object.name, (project) => ({
+    ...project,
+    objects: [...project.objects, { ...object, folder: "", variables: {} }],
+  }));
+}
+
+/** Adds an object that shows a text or a number. */
+export function addLabel(
+  open: OpenProject,
+  { name, type, ...properties }: NewLabel,
+  id = createId(),
+): OpenProject {
+  return insertObject(open, { id, name, type, properties, behaviors: [] });
+}
+
 /** Adds an object that shows an image, or one cell of it. */
 export function addObject(
   open: OpenProject,
-  { name, type, image, cell }: NewObject,
+  { name, kind, image, cell }: NewObject,
   id = createId(),
 ): OpenProject {
   const picture = cell === undefined ? { image } : { image, cell };
+  const { type, behaviors } = PICTURE_KINDS[kind];
   const properties: ObjectDefinition["properties"] =
     type === "fennec.backdrop"
       ? picture
@@ -144,8 +203,7 @@ export function addObject(
           animations: { idle: { fps: 10, frames: [picture], loop: true } },
           startAnimation: "idle",
         };
-  const object = { id, name, folder: "", type, properties, variables: {}, behaviors: [] };
-  return add(open, name, (project) => ({ ...project, objects: [...project.objects, object] }));
+  return insertObject(open, { id, name, type, properties, behaviors });
 }
 
 /** The name proposed for an object: `assets/my-hero.png` → `My Hero`. */

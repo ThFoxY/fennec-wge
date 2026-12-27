@@ -2,6 +2,7 @@ import type { ProjectSettings } from "@fennec-wge/format";
 import { unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import {
+  addLabel,
   addObject,
   addScene,
   createProject,
@@ -171,8 +172,8 @@ describe("addObject", () => {
   it("makes a backdrop or an active that shows a cell of an image", async () => {
     let open = await sample();
     const picture = { image: SHEET, cell: 1 };
-    open = addObject(open, { name: "Rock", type: "fennec.backdrop", ...picture });
-    open = addObject(open, { name: "Hero", type: "fennec.active", ...picture });
+    open = addObject(open, { name: "Rock", kind: "backdrop", ...picture });
+    open = addObject(open, { name: "Hero", kind: "active", ...picture });
     expect(open.problems).toEqual([]);
     const find = (name: string) => open.project?.objects.find((object) => object.name === name);
     expect(find("Rock")?.properties).toEqual(picture);
@@ -182,12 +183,47 @@ describe("addObject", () => {
     });
   });
 
+  it("makes characters and solid ground ready to play", async () => {
+    let open = await sample();
+    for (const kind of ["platform", "eightDirection", "solid"] as const) {
+      open = addObject(open, { name: kind, kind, image: SHEET, cell: 0 });
+    }
+    expect(open.problems).toEqual([]);
+    const made = open.project?.objects.filter(({ behaviors }) => behaviors.length > 0) ?? [];
+    expect(made.map(({ name, behaviors }) => [name, behaviors[0]?.type])).toEqual(
+      expect.arrayContaining([
+        ["platform", "fennec.platform"],
+        ["eightDirection", "fennec.eight-direction"],
+        ["solid", "fennec.solid"],
+      ]),
+    );
+  });
+
   it("refuses a name in use, a name without a file name, and a cell that is not there", async () => {
     const open = await sample();
-    const object = { type: "fennec.backdrop", image: SHEET, cell: 0 } as const;
+    const object = { kind: "backdrop", image: SHEET, cell: 0 } as const;
     expect(() => addObject(open, { ...object, name: "coin" })).toThrow("already has the name");
     expect(() => addObject(open, { ...object, name: "?" })).toThrow("Latin letter");
     expect(() => addObject(open, { ...object, name: "Rock", cell: 999 })).toThrow("from 0 to 5");
+  });
+});
+
+describe("addLabel", () => {
+  it("makes a text and a counter", async () => {
+    let open = await sample();
+    const look = { size: 24, color: "#ff8800" };
+    open = addLabel(open, { ...look, name: "Title", type: "fennec.text", text: "Lost\nTry again" });
+    open = addLabel(open, { ...look, name: "Lives", type: "fennec.counter", value: 3 });
+    expect(open.problems).toEqual([]);
+    const find = (name: string) => open.project?.objects.find((object) => object.name === name);
+    expect(find("Title")?.properties).toEqual({ ...look, text: "Lost\nTry again" });
+    expect(find("Lives")?.properties).toEqual({ ...look, value: 3 });
+  });
+
+  it("refuses the name of a built-in of events", async () => {
+    const label = { type: "fennec.counter", size: 16, color: "#ffffff", value: 0 } as const;
+    const open = await sample();
+    expect(() => addLabel(open, { ...label, name: "Keyboard" })).toThrow("built-in of events");
   });
 });
 

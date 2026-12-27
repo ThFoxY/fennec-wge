@@ -14,6 +14,10 @@ export interface SceneEditorProps {
   readonly images: ReadonlyMap<string, Blob>;
   readonly scene: ProjectScene;
   readonly busy: boolean;
+  /** Opens the dialog that creates an object without an image. */
+  readonly onNewObject: () => void;
+  /** Opens the settings of an object. */
+  readonly onEditObject: (objectId: string) => void;
   /** Makes an edit; false when it is refused. */
   readonly onEdit: (change: (open: OpenProject) => OpenProject) => boolean;
 }
@@ -36,7 +40,7 @@ export type SceneState = ReturnType<typeof createSceneState>;
 export function createSceneState(props: SceneEditorProps) {
   const [layerId, setLayerId] = createSignal<string | undefined>(undefined);
   const [selection, setSelection] = createSignal(NOTHING_SELECTED);
-  const [placing, setPlacing] = createSignal<string | undefined>(undefined);
+  const [picked, setPlacing] = createSignal<string | undefined>(undefined);
   const [step, setStep] = createSignal(1);
   const [screen, setScreen] = createSignal<Size>({ width: 0, height: 0 });
   const [view, setView] = createSignal<View>({ x: 0, y: 0, zoom: 1 });
@@ -54,6 +58,11 @@ export function createSceneState(props: SceneEditorProps) {
     return found;
   });
   const objects = createMemo(() => new Map(props.project.objects.map((item) => [item.id, item])));
+  /** The object being placed: one removed meanwhile no longer is. */
+  const placing = createMemo(() => {
+    const id = picked();
+    return id !== undefined && objects().has(id) ? id : undefined;
+  });
   const looks = createMemo(() => objectLooks(props.project, measureText));
   const placed = createMemo(() => placeInstances(props.scene, looks(), moved()));
   /** The instances of the layer, and those selected: an undo may have removed some. */
