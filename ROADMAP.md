@@ -220,7 +220,8 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
   4. a Play button that starts the scene again from its beginning; 5. scene changes, object
   creation and timers in events; 6. the mouse in events and in replays.
 - **Out of scope:** sounds, gamepads, changing the game while it runs (M11), export (M12).
-- **ADRs:** [0073](docs/adr/0073-rename-objects-in-event-sheets.md) (renaming and removing);
+- **ADRs:** [0073](docs/adr/0073-rename-objects-in-event-sheets.md) (renaming and removing),
+  [0074](docs/adr/0074-names-events-take-from-objects.md) (variables and animations in events);
   round-trip between the visual editor and the text syntax; Play; scene changes; object
   creation and timers; the mouse.
 - **Acceptance test:** make a small platform game with a score, a "Lost" screen and a "Play

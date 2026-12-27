@@ -10,6 +10,7 @@ import {
   type InstanceCondition,
   type JsonValue,
   type ObjectType,
+  type ParameterInfo,
   SceneInstance,
   Sprite,
   TICK_RATE,
@@ -63,6 +64,11 @@ export const Animation = defineComponent<{
   /** True once an animation that does not loop has shown its last frame for its time. */
   finished: boolean;
 }>("fennec.animation");
+
+const ANIMATION_NAME: ParameterInfo = {
+  ...stringParameter("name", "The animation's name."),
+  keysOf: "animations",
+};
 
 /** The Active object type. */
 export const ActiveObject: ObjectType<ActiveProperties> = {
@@ -126,7 +132,7 @@ export const ActiveObject: ObjectType<ActiveProperties> = {
     },
     animationIs: {
       description: "Is this animation playing?",
-      parameters: [stringParameter("name", "The animation's name.")],
+      parameters: [ANIMATION_NAME],
       test: (game, entity, [name]) => game.world.get(entity, Animation)?.name === name,
     },
     animationFinished: {
@@ -141,7 +147,7 @@ export const ActiveObject: ObjectType<ActiveProperties> = {
     ...INSTANCE_ACTIONS,
     playAnimation: {
       description: "Plays an animation from its first frame, unless it is already playing.",
-      parameters: [stringParameter("name", "The animation's name.")],
+      parameters: [ANIMATION_NAME],
       run: (game, entity, [name]) => playAnimation(game.world, entity, name as string),
     },
     setFlipped: {

@@ -9,6 +9,7 @@ import type {
   EventMemberInfo,
   EventProvider,
   GameBehavior,
+  JsonValue,
   ObjectType,
   ParameterInfo,
   ValueType,
@@ -36,6 +37,8 @@ export interface EventSheetObject {
   readonly variables?: Readonly<Record<string, VariableValue>>;
   /** Its behaviors (docs/adr/0062): none when left out. */
   readonly behaviors?: readonly GameBehavior[];
+  /** Its properties. When left out, the names they hold are not checked (docs/adr/0074). */
+  readonly properties?: Readonly<Record<string, JsonValue>>;
 }
 
 /** What an event sheet may use: the project's objects and variables, and the plugins. */
@@ -105,6 +108,16 @@ const FUNCTIONS: Readonly<
 /** Names of the built-in functions, for the code generator. */
 export const FUNCTION_NAMES: readonly string[] = Object.keys(FUNCTIONS);
 
+/** The values a parameter accepts from the properties of an object, if they are known. */
+function keysOf(
+  object: EventSheetObject | undefined,
+  { keysOf: property }: ParameterInfo,
+): string[] | undefined {
+  if (property === undefined || object?.properties === undefined) return undefined;
+  const value = Object.hasOwn(object.properties, property) ? object.properties[property] : null;
+  return typeof value === "object" && value !== null ? Object.keys(value) : undefined;
+}
+
 /** Checks expressions and calls against the project and the plugins. */
 export class ExpressionChecker {
   readonly resolutions: Resolutions = {
@@ -153,7 +166,8 @@ export class ExpressionChecker {
     const info = found[call.member] as EventMemberInfo;
     const inner: ExpressionScope =
       owner.object !== undefined ? { subject: owner.object, reads: scope.reads } : scope;
-    if (!this.checkArguments(call, info.parameters, kind === "value" ? scope : inner)) {
+    const argumentScope = kind === "value" ? scope : inner;
+    if (!this.checkArguments(call, info.parameters, argumentScope, owner.object)) {
       return undefined;
     }
     if (kind === "value" && owner.object !== undefined) scope.reads.add(owner.object);
@@ -176,11 +190,12 @@ export class ExpressionChecker {
     return this.findMember(call, kind) !== undefined;
   }
 
-  /** Tells whether an argument of a call names an object, without reporting anything. */
-  takesObject(call: CallNode, index: number): boolean {
-    return (["condition", "action", "value"] as const).some(
-      (kind) => this.findMember(call, kind)?.parameters[index]?.type === "object",
-    );
+  /** The parameter an argument is for, without reporting anything. */
+  parameterOf(call: CallNode, index: number): ParameterInfo | undefined {
+    const kinds = ["condition", "action", "value"] as const;
+    return kinds
+      .map((kind) => this.findMember(call, kind)?.parameters[index])
+      .find((parameter) => parameter !== undefined);
   }
 
   private findMember(call: CallNode, kind: MemberKind): EventMemberInfo | undefined {
@@ -454,6 +469,7 @@ export class ExpressionChecker {
     call: CallNode,
     parameters: readonly ParameterInfo[],
     scope: ExpressionScope,
+    owner: EventSheetObject | undefined,
   ): boolean {
     if (call.arguments.length !== parameters.length) {
       const names = parameters.map((parameter) => parameter.name).join(", ");
@@ -486,16 +502,15 @@ export class ExpressionChecker {
           `The value for ${parameter.name} must be ${article}, not a ${type}`,
         );
         ok = false;
-      } else if (
-        argument.kind === "literal" &&
-        parameter.type === "string" &&
-        parameter.choices !== undefined &&
-        !parameter.choices.includes(argument.value as string)
-      ) {
+      } else if (argument.kind === "literal" && parameter.type === "string") {
+        const choices = parameter.choices ?? keysOf(owner, parameter);
+        if (choices === undefined || choices.includes(argument.value as string)) return;
+        const of =
+          parameter.choices === undefined ? `, the ${parameter.keysOf} of ${owner?.name}` : "";
         this.report(
           argument.at,
           "invalid-value",
-          `The value for ${parameter.name} must be one of ${parameter.choices.map((choice) => JSON.stringify(choice)).join(", ")}`,
+          `The value for ${parameter.name} must be one of ${choices.map((choice) => JSON.stringify(choice)).join(", ")}${of}`,
         );
         ok = false;
       }

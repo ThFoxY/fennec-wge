@@ -268,7 +268,9 @@ Plugins declare conditions and actions as data
 ([ADR-0055](../adr/0055-event-members-plugin-api.md)): a `description`, `parameters`
 (each with a camelCase `name`, a `type` of `number`, `string`, `boolean` or `object`, a
 description and, for strings, optional `choices`), and the logic. An `object` parameter
-gets the picked instances of the object named, as an array of entities.
+gets the picked instances of the object named, as an array of entities. A string parameter
+with `keysOf: "animations"` accepts the keys of that property of the object
+([ADR-0074](../adr/0074-names-events-take-from-objects.md)).
 
 | Kind                | Declared in                       | Logic                                |
 | ------------------- | --------------------------------- | ------------------------------------ |
