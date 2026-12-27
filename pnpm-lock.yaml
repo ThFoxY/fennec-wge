@@ -258,6 +258,9 @@ importers:
       '@fennec-wge/cli':
         specifier: workspace:*
         version: link:../../packages/cli
+      '@fennec-wge/compiler':
+        specifier: workspace:*
+        version: link:../../packages/compiler
       '@fennec-wge/format':
         specifier: workspace:*
         version: link:../../packages/format

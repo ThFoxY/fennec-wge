@@ -5,24 +5,35 @@ import {
   createId,
   DEFAULT_IMAGE_SETTINGS,
   type ImageSettings,
+  type ObjectDefinition,
   type ProjectImage,
+  type ProjectScene,
   type ProjectSettings,
   readImageSize,
 } from "@fennec-wge/format";
 import { isTauri } from "@tauri-apps/api/core";
 import { createMemo, createSignal, flush, onSettled, Show } from "solid-js";
 import { canPickFolder, download, guardClosing, pickFolder } from "./browser-files.ts";
-import { ObjectDialog, ProjectDialog, SceneDialog } from "./create-dialogs.tsx";
 import {
+  LabelDialog,
+  ObjectDialog,
+  ObjectSettingsDialog,
+  ProjectDialog,
+  SceneDialog,
+} from "./create-dialogs.tsx";
+import {
+  addLabel,
   addObject,
   addScene,
   createProject,
+  type NewLabel,
   type NewObject,
   type NewScene,
   zipFolder,
 } from "./create-project.ts";
 import { type EditedImage, ImageDialog } from "./image-dialog.tsx";
 import { suggestImagePath } from "./image-import.ts";
+import { changeScene, removeObject, removeScene, renameObject } from "./manage-project.ts";
 import {
   canSave,
   hasUnsavedChanges,
@@ -40,9 +51,11 @@ import { readImageHeader } from "./read-project.ts";
 import { SceneEditor } from "./scene-editor.tsx";
 import { newZipStorage, zipStorage } from "./zip-storage.ts";
 
+/** What a dialog creates: an object with a picture is given by its image. */
+type Creating = "project" | "scene" | "label" | EditedImage | undefined;
+
 /** The image an object is being created from. */
-const imageOf = (what: "project" | "scene" | EditedImage | undefined) =>
-  typeof what === "object" ? what : undefined;
+const imageOf = (what: Creating) => (typeof what === "object" ? what : undefined);
 
 /** Fields where Ctrl+Z belongs to the browser. */
 const TEXT_FIELDS = "input:not([type=checkbox], [type=radio])";
@@ -53,12 +66,13 @@ export function App() {
   const [error, setError] = createSignal("");
   const [status, setStatus] = createSignal("");
   const [edited, setEdited] = createSignal<EditedImage | undefined>(undefined);
-  /** What is being created, an object being given by its image. */
-  const [creating, setCreating] = createSignal<"project" | "scene" | EditedImage | undefined>(
-    undefined,
-  );
+  const [creating, setCreating] = createSignal<Creating>(undefined);
+  /** The scene or object whose settings are open, as it was when they opened. */
+  const [sceneSettings, setSceneSettings] = createSignal<ProjectScene | undefined>(undefined);
+  const [objectSettings, setObjectSettings] = createSignal<ObjectDefinition | undefined>(undefined);
   /** A dialog shows its own errors, over the window. */
-  const inDialog = () => edited() !== undefined || creating() !== undefined;
+  const inDialog = () =>
+    [edited(), creating(), sceneSettings(), objectSettings()].some((what) => what !== undefined);
 
   const [pickedScene, setPickedScene] = createSignal<string | undefined>(undefined);
   /** The scene in the scene editor: the one picked, or the one the game starts with. */
@@ -200,16 +214,69 @@ export function App() {
     return created;
   };
 
+  const added = (name: string) =>
+    setStatus(`Added ${name}: pick it in Objects to place it in the scene`);
+
   const newObject = (object: NewObject) => {
     const created = edit((current) => addObject(current, object));
-    if (created) setStatus(`Added ${object.name}: pick it in Objects to place it in the scene`);
+    if (created) added(object.name);
     return created;
   };
 
-  const startCreating = (what: "project" | "scene" | EditedImage | undefined) => {
+  const newLabel = (label: NewLabel) => {
+    const created = edit((current) => addLabel(current, label));
+    if (created) added(label.name);
+    return created;
+  };
+
+  const startCreating = (what: Creating) => {
     setError("");
     setCreating(what);
   };
+
+  /** Opens the settings of a scene or an object, or closes them. */
+  const showSettings = (scene?: ProjectScene, object?: ObjectDefinition) => {
+    setError("");
+    setSceneSettings(scene);
+    setObjectSettings(object);
+    // What had the focus may be gone, with the scene or the object removed.
+    if (scene === undefined && object === undefined) restoreFocus(null);
+  };
+
+  /** Removes something after a question; a refusal comes before it, with its reason. */
+  const removeAfter = async (
+    question: string,
+    change: (open: OpenProject) => OpenProject,
+    name: string,
+  ) => {
+    const isAllowed = edit((current) => {
+      change(current);
+      return current;
+    });
+    // The desktop app answers later, with a promise, unlike browsers.
+    if (!isAllowed || !(await window.confirm(question)) || !edit(change)) return false;
+    setStatus(`Removed ${name}`);
+    return true;
+  };
+
+  const removeObjectAfter = ({ id, name }: ObjectDefinition) => {
+    const count = (open()?.project?.scenes ?? [])
+      .flatMap(({ instances }) => instances)
+      .filter(({ objectId }) => objectId === id).length;
+    const instances = count === 0 ? "" : `, and its ${count} instance${count === 1 ? "" : "s"}`;
+    return removeAfter(
+      `Remove the object ${name}${instances}? Undo brings it back.`,
+      (current) => removeObject(current, id),
+      name,
+    );
+  };
+
+  const removeSceneAfter = ({ definition: { id, name } }: ProjectScene) =>
+    removeAfter(
+      `Remove the scene ${name}, with its instances and its events? Undo brings it back.`,
+      (current) => removeScene(current, id),
+      name,
+    );
 
   const save = () =>
     run(async () => {
@@ -354,6 +421,13 @@ export function App() {
                             scene={shown()}
                             busy={busy()}
                             onEdit={edit}
+                            onNewObject={() => startCreating("label")}
+                            onEditObject={(id) =>
+                              showSettings(
+                                undefined,
+                                project().objects.find((object) => object.id === id),
+                              )
+                            }
                           />
                         )}
                       </Show>
@@ -372,6 +446,9 @@ export function App() {
                     onImport={importImage}
                     onEditImage={editImage}
                     onNewScene={() => startCreating("scene")}
+                    onEditScene={(id) =>
+                      showSettings(project().scenes.find(({ definition }) => definition.id === id))
+                    }
                     onNewObject={(image) => startCreating(toEdited(image))}
                   />
                 )}
@@ -395,6 +472,35 @@ export function App() {
             error={error()}
             onClose={() => startCreating(undefined)}
             onSubmit={newScene}
+          />
+        )}
+      </Show>
+      <Show when={creating() === "label"}>
+        <LabelDialog error={error()} onClose={() => startCreating(undefined)} onSubmit={newLabel} />
+      </Show>
+      <Show when={sceneSettings()} keyed>
+        {(shown) => (
+          <SceneDialog
+            scene={shown.definition}
+            size={shown.definition}
+            isStart={open()?.project?.manifest.startSceneId === shown.definition.id}
+            error={error()}
+            onClose={() => showSettings()}
+            onRemove={() => removeSceneAfter(shown)}
+            onSubmit={(scene, isStart) =>
+              edit((current) => changeScene(current, shown.definition.id, scene, isStart))
+            }
+          />
+        )}
+      </Show>
+      <Show when={objectSettings()} keyed>
+        {(shown) => (
+          <ObjectSettingsDialog
+            name={shown.name}
+            error={error()}
+            onClose={() => showSettings()}
+            onRemove={() => removeObjectAfter(shown)}
+            onSubmit={(name) => edit((current) => renameObject(current, shown.id, name))}
           />
         )}
       </Show>

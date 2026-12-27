@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@fennec-wge/cli": "workspace:*",
+    "@fennec-wge/compiler": "workspace:*",
     "@fennec-wge/format": "workspace:*",
     "@fennec-wge/plugins-core": "workspace:*",
     "@fennec-wge/renderer": "workspace:*",

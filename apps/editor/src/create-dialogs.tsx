@@ -1,16 +1,18 @@
-/** The dialogs that create a project, a scene, and an object from an image. */
+/** The dialogs that create a project, and create or change a scene or an object. */
 import {
   MAX_SIZE,
   type ProjectSettings,
   TEXTURE_FILTERING_MODES,
   type TextureFiltering,
 } from "@fennec-wge/format";
+import { MAX_FONT_SIZE, MAX_TEXT_LENGTH } from "@fennec-wge/plugins-core";
 import { createSignal, For, Show, untrack } from "solid-js";
 import {
   DEFAULT_BACKGROUND,
+  type NewLabel,
   type NewObject,
   type NewScene,
-  type PictureType,
+  type PictureKind,
   suggestObjectName,
 } from "./create-project.ts";
 import { FormDialog } from "./form-dialog.tsx";
@@ -35,10 +37,21 @@ const TEXTURE_LABELS: Readonly<Record<TextureFiltering, string>> = {
   smooth: "Smooth: drawings and photos",
 };
 
-const TYPE_LABELS: Readonly<Record<PictureType, string>> = {
-  "fennec.active": "Active: a character, an enemy, an item",
-  "fennec.backdrop": "Backdrop: scenery or ground that does not change",
+const KIND_LABELS: Readonly<Record<PictureKind, string>> = {
+  active: "Active: an enemy, an item, anything that moves or changes",
+  platform: "Platform character: runs and jumps with the keyboard",
+  eightDirection: "Top-down character: walks in 8 directions with the keyboard",
+  backdrop: "Backdrop: scenery that does not change",
+  solid: "Solid ground: a backdrop that stops characters",
 };
+
+const LABEL_TYPES: Readonly<Record<NewLabel["type"], string>> = {
+  "fennec.text": "Text",
+  "fennec.counter": "Counter: a number, such as a score",
+};
+
+/** Font size of a new text, in game pixels. */
+const DEFAULT_FONT_SIZE = 16;
 
 function NameField(props: { readonly value: string; readonly onInput: (name: string) => void }) {
   return (
@@ -131,24 +144,38 @@ export function ProjectDialog(
 }
 
 export function SceneDialog(
-  props: DialogProps<[scene: NewScene]> & {
-    /** The size proposed: the game's screen. */
+  props: DialogProps<[scene: NewScene, isStart: boolean]> & {
+    /** The size proposed for a new scene: the game's screen. */
     readonly size: { readonly width: number; readonly height: number };
+    /** The scene to change; undefined for a new one. */
+    readonly scene?: NewScene | undefined;
+    /** Tells whether the game starts with the scene to change. */
+    readonly isStart?: boolean;
+    readonly onRemove?: () => unknown;
   },
 ) {
-  const [name, setName] = createSignal("");
-  const [size, setSize] = createSignal(
-    untrack(() => ({ width: props.size.width, height: props.size.height })),
+  // The dialog is made anew for each scene.
+  const scene = untrack(() => props.scene);
+  const wasStart = untrack(() => props.isStart === true);
+  const { width, height } = scene ?? untrack(() => props.size);
+  const [name, setName] = createSignal(scene?.name ?? "");
+  const [size, setSize] = createSignal({ width, height });
+  const [backgroundColor, setBackgroundColor] = createSignal(
+    scene?.backgroundColor ?? DEFAULT_BACKGROUND,
   );
-  const [backgroundColor, setBackgroundColor] = createSignal(DEFAULT_BACKGROUND);
+  const [isStart, setIsStart] = createSignal(wasStart);
   return (
     <FormDialog
-      title="New scene"
-      submitLabel="Create"
+      title={scene === undefined ? "New scene" : `Scene ${scene.name}`}
+      submitLabel={scene === undefined ? "Create" : "Apply"}
       error={props.error}
       onClose={props.onClose}
+      onRemove={props.onRemove}
       onSubmit={() =>
-        props.onSubmit({ ...size(), name: name().trim(), backgroundColor: backgroundColor() })
+        props.onSubmit(
+          { ...size(), name: name().trim(), backgroundColor: backgroundColor() },
+          isStart(),
+        )
       }
     >
       <NameField value={name()} onInput={setName} />
@@ -159,6 +186,125 @@ export function SceneDialog(
           type="color"
           value={backgroundColor()}
           onInput={(event) => setBackgroundColor(event.currentTarget.value)}
+        />
+      </label>
+      <Show when={scene !== undefined}>
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={isStart()}
+            // Another scene takes its place: a game always starts with one.
+            disabled={wasStart}
+            onInput={(event) => setIsStart(event.currentTarget.checked)}
+          />
+          The game starts with this scene
+        </label>
+      </Show>
+    </FormDialog>
+  );
+}
+
+/** Changes an object: its name, for now. */
+export function ObjectSettingsDialog(
+  props: DialogProps<[name: string]> & {
+    readonly name: string;
+    readonly onRemove: () => unknown;
+  },
+) {
+  const before = untrack(() => props.name);
+  const [name, setName] = createSignal(before);
+  return (
+    <FormDialog
+      title={`Object ${before}`}
+      submitLabel="Apply"
+      error={props.error}
+      onClose={props.onClose}
+      onRemove={props.onRemove}
+      onSubmit={() => props.onSubmit(name().trim())}
+    >
+      <NameField value={name()} onInput={setName} />
+      <p>Events that use this object follow its new name.</p>
+    </FormDialog>
+  );
+}
+
+/** Creates an object that needs no image: a text or a number on the screen. */
+export function LabelDialog(props: DialogProps<[label: NewLabel]>) {
+  const [type, setType] = createSignal<NewLabel["type"]>("fennec.text");
+  const [name, setName] = createSignal("");
+  const [text, setText] = createSignal("");
+  const [value, setValue] = createSignal(0);
+  const [size, setSize] = createSignal(DEFAULT_FONT_SIZE);
+  const [color, setColor] = createSignal("#ffffff");
+  return (
+    <FormDialog
+      title="New text or counter"
+      submitLabel="Create"
+      error={props.error}
+      onClose={props.onClose}
+      onSubmit={() => {
+        const look = { name: name().trim(), size: size(), color: color() };
+        const kind = type();
+        return props.onSubmit(
+          kind === "fennec.text"
+            ? { ...look, type: kind, text: text() }
+            : // Adding 0 turns -0, which the format does not write, into 0.
+              { ...look, type: kind, value: value() + 0 },
+        );
+      }}
+    >
+      <label>
+        Type
+        <select onChange={(event) => setType(event.currentTarget.value as NewLabel["type"])}>
+          <For each={Object.keys(LABEL_TYPES) as NewLabel["type"][]}>
+            {(option) => <option value={option}>{LABEL_TYPES[option]}</option>}
+          </For>
+        </select>
+      </label>
+      <NameField value={name()} onInput={setName} />
+      <Show
+        when={type() === "fennec.text"}
+        fallback={
+          <label>
+            Starting number
+            <input
+              type="number"
+              required
+              step="any"
+              value={Number.isNaN(value()) ? "" : value()}
+              onInput={(event) => setValue(event.currentTarget.valueAsNumber)}
+            />
+          </label>
+        }
+      >
+        <label>
+          Text to show
+          <textarea
+            required
+            rows={2}
+            maxlength={MAX_TEXT_LENGTH}
+            value={text()}
+            onInput={(event) => setText(event.currentTarget.value)}
+          />
+        </label>
+      </Show>
+      <label>
+        Font size, in pixels
+        <input
+          type="number"
+          required
+          min={1}
+          max={MAX_FONT_SIZE}
+          value={Number.isNaN(size()) ? "" : size()}
+          onInput={(event) => setSize(event.currentTarget.valueAsNumber)}
+        />
+      </label>
+      <label>
+        Color
+        <input
+          type="color"
+          value={color()}
+          onInput={(event) => setColor(event.currentTarget.value)}
         />
       </label>
     </FormDialog>
@@ -173,7 +319,7 @@ export function ObjectDialog(
   const { grid } = image.settings;
   const last = grid === null ? 0 : grid.columns * grid.rows - 1;
   const [name, setName] = createSignal(suggestObjectName(image.path));
-  const [type, setType] = createSignal<PictureType>("fennec.active");
+  const [kind, setKind] = createSignal<PictureKind>("active");
   const [cell, setCell] = createSignal(0);
   const isCell = () => Number.isInteger(cell()) && cell() >= 0 && cell() <= last;
   return (
@@ -185,7 +331,7 @@ export function ObjectDialog(
       onSubmit={() =>
         props.onSubmit({
           name: name().trim(),
-          type: type(),
+          kind: kind(),
           image: image.path,
           cell: grid === null ? undefined : cell(),
         })
@@ -208,9 +354,9 @@ export function ObjectDialog(
       <NameField value={name()} onInput={setName} />
       <label>
         Type
-        <select onChange={(event) => setType(event.currentTarget.value as PictureType)}>
-          <For each={Object.keys(TYPE_LABELS) as PictureType[]}>
-            {(option) => <option value={option}>{TYPE_LABELS[option]}</option>}
+        <select onChange={(event) => setKind(event.currentTarget.value as PictureKind)}>
+          <For each={Object.keys(KIND_LABELS) as PictureKind[]}>
+            {(option) => <option value={option}>{KIND_LABELS[option]}</option>}
           </For>
         </select>
       </label>
