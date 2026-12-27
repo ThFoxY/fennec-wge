@@ -202,7 +202,8 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
   variables of an instance, which change the project format; 3. create a project, a scene and
   an object (Q15).
 - **ADRs:** [0069](docs/adr/0069-undo-and-redo-keep-earlier-files.md) (undo and redo),
-  [0070](docs/adr/0070-scene-editor-draws-with-the-game-renderer.md) (drawing the scene).
+  [0070](docs/adr/0070-scene-editor-draws-with-the-game-renderer.md) (drawing the scene),
+  [0071](docs/adr/0071-size-and-variables-per-instance.md) (size and variables of an instance).
 - **Acceptance test:** build a level visually and save it.
 - **Depends on:** M3, M8.
 
