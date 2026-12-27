@@ -62,8 +62,22 @@ const MATH_FUNCTIONS: Readonly<Record<string, string>> = {
   max: "Math.max",
 };
 
+/** The language of a compiled module: JavaScript is the same code, without its types. */
+export type ModuleLanguage = "typescript" | "javascript";
+
 /** Builds the module's code. `check` must come from `checkNames` on the same sheet. */
-export function generateModule(sheet: EventSheet, check: NameCheck, source: string): string {
+export function generateModule(
+  sheet: EventSheet,
+  check: NameCheck,
+  source: string,
+  language: ModuleLanguage = "typescript",
+): string {
+  const isTyped = language === "typescript";
+  /** The type of a name declared. */
+  const typed = (type: string): string => (isTyped ? `: ${type}` : "");
+  /** An expression whose type TypeScript cannot know. */
+  const cast = (code: string, type: ValueType): string =>
+    `(${code}${isTyped ? ` as ${type}` : ""})`;
   const names = new Names();
   const gameVariables = names.claim("gameVariables");
   const sceneVariables = names.claim("sceneVariables");
@@ -156,27 +170,33 @@ export function generateModule(sheet: EventSheet, check: NameCheck, source: stri
       case "scopeVariable": {
         scopes.add(node.scope);
         const holder = node.scope === "game" ? gameVariables : sceneVariables;
-        return `(${property(holder, node.name)} as ${typeOf(node)})`;
+        return cast(property(holder, node.name), typeOf(node));
       }
       case "objectVariable": {
         const object = objectOf(node);
         const type = typeOf(node);
         if (object === place.subject) {
           const holder = place.variables ?? "library.variables(game, entity)";
-          return `(${property(holder, node.name)} as ${type})`;
+          return cast(property(holder, node.name), type);
         }
-        return `(${place.pick}.variableOf(${objectConstant(object)}, ${jsString(node.name)}, ${fallback(type)}) as ${type})`;
+        return cast(
+          `${place.pick}.variableOf(${objectConstant(object)}, ${jsString(node.name)}, ${fallback(type)})`,
+          type,
+        );
       }
       case "call": {
         const resolved = resolve(node);
         const name = handle(node, "Value");
         const args = argumentList(node, place);
         const type = typeOf(node);
-        if (resolved.kind === "global") return `(${name}.get(game, ${args}) as ${type})`;
+        if (resolved.kind === "global") return cast(`${name}.get(game, ${args})`, type);
         if (resolved.object === place.subject) {
-          return `(${name}.get(game, entity, ${args}) as ${type})`;
+          return cast(`${name}.get(game, entity, ${args})`, type);
         }
-        return `(${place.pick}.valueOf(${objectConstant(resolved.object)}, ${name}, ${args}, ${fallback(type)}) as ${type})`;
+        return cast(
+          `${place.pick}.valueOf(${objectConstant(resolved.object)}, ${name}, ${args}, ${fallback(type)})`,
+          type,
+        );
       }
       case "function": {
         const declaration = check.functionCalls.get(node);
@@ -286,7 +306,7 @@ export function generateModule(sheet: EventSheet, check: NameCheck, source: stri
     const assign = (place: Place, holder: string): string => {
       const right = expression(value, place);
       const wrapped = value.kind === "binary" ? `(${right})` : right;
-      const current = `(${property(holder, target.name)} as ${type})`;
+      const current = cast(property(holder, target.name), type);
       const computed =
         operator === "=" ? right : `${current} ${operator === "+=" ? "+" : "-"} ${wrapped}`;
       return `${property(holder, target.name)} = ${computed};`;
@@ -414,14 +434,14 @@ export function generateModule(sheet: EventSheet, check: NameCheck, source: stri
     if (declaration.returns !== undefined)
       lines.push(`    return ${fallback(declaration.returns)};`);
     const parameters = declaration.parameters.map(
-      (parameter) => `${parameterNames.get(parameter)}: ${parameter.type}`,
+      (parameter) => `${parameterNames.get(parameter)}${typed(parameter.type)}`,
     );
     const signature = declaration.parameters
       .map((parameter) => `${parameter.name}: ${parameter.type}`)
       .join(", ");
     functionLines.push(
       `// ${sheet.items.includes(declaration) ? "Line" : `${SHARED_FUNCTIONS_PATH}, line`} ${declaration.line}: function ${declaration.name}(${signature})${declaration.returns === undefined ? "" : `: ${declaration.returns}`}`,
-      `const ${functionNames.get(declaration)} = (${["game: Game", "caller: Picking", "depth: number", ...parameters].join(", ")}): ${declaration.returns ?? "void"} => {`,
+      `const ${functionNames.get(declaration)} = (${[`game${typed("Game")}`, `caller${typed("Picking")}`, `depth${typed("number")}`, ...parameters].join(", ")})${typed(declaration.returns ?? "void")} => {`,
       `  library.checkDepth(depth, ${jsString(declaration.name)});`,
       ...variableLines("  "),
       ...lines.map((line) => line.slice(2)),
@@ -455,18 +475,19 @@ export function generateModule(sheet: EventSheet, check: NameCheck, source: stri
   ];
   const helperLines = (Object.keys(HELPERS) as (keyof typeof HELPERS)[])
     .filter((name) => helpers.has(name))
-    .flatMap((name) => [...HELPERS[name], ""]);
+    .flatMap((name) => [...HELPERS[name], ""])
+    // The helpers above write their types only where a name is declared.
+    .map((line) => (isTyped ? line : line.replace(/: (?:number|Game)\b/g, "")));
   return [
     `// Generated by the Fennec compiler from ${jsString(source)}.`,
     "// Do not edit: change the event sheet, and this module is generated again.",
-    `import type { ${types.join(", ")} } from "@fennec-wge/runtime";`,
-    "",
+    ...(isTyped ? [`import type { ${types.join(", ")} } from "@fennec-wge/runtime";`, ""] : []),
     "/** The event sheet this module was compiled from. */",
     `export const EVENT_SHEET_PATH = ${jsString(source)};`,
     "",
     ...helperLines,
     "/** Creates the system that runs the event sheet once per tick, top to bottom. */",
-    "export function createEventSystem(library: EventLibrary): System {",
+    `export function createEventSystem(library${typed("EventLibrary")})${typed("System")} {`,
     ...declarations.map((line) => `  ${line}`),
     ...functionLines.map((line) => `  ${line}`),
     "  return {",
