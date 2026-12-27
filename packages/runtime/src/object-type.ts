@@ -48,6 +48,11 @@ export interface ObjectType<Properties = unknown> {
   /** Gives a new instance of an object of this type its components. */
   create(world: World, entity: Entity, properties: Properties): void;
   /**
+   * How the sprite of an instance fills the size the instance has: it repeats, or it is
+   * stretched (docs/adr/0071). Without it, instances of this type have no size of their own.
+   */
+  readonly resize?: "repeat" | "stretch";
+  /**
    * The systems of this type, given the properties of every object of this type, by
    * object ID. They run each tick after the game's own systems.
    */

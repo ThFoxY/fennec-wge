@@ -7,6 +7,7 @@ import {
   GameDataError,
   GameVariablesHolder,
   gameVariablesEntity,
+  Size as InstanceSize,
   Position,
   Scene,
   SceneInstance,
@@ -142,6 +143,23 @@ describe("createGame", () => {
     (world.get(2, Variables) as { hits: number }).hits = 5;
     expect(world.get(3, Variables)).toEqual({ hits: 0, label: "box" });
     expect(DATA.objects[0]?.variables).toEqual({ hits: 0, label: "box" });
+  });
+
+  it("gives an instance its own variables, and its own size if its type can have one", () => {
+    const [scene] = DATA.scenes;
+    if (scene === undefined) throw new Error("no scene");
+    const own = { width: 64, height: 8, variables: { hits: 5 } };
+    const instances = scene.instances.map((instance, index) =>
+      index === 0 ? { ...instance, ...own } : instance,
+    );
+    const data = { ...DATA, scenes: [{ ...scene, instances }] };
+    const game = createGame({ data, objectTypes: [{ ...BOX, resize: "stretch" }], seed: 1 });
+    expect(game.world.get(2, Variables)).toEqual({ hits: 5, label: "box" });
+    expect(game.world.get(3, Variables)).toEqual({ hits: 0, label: "box" });
+    expect(game.world.get(2, InstanceSize)).toEqual({ width: 64, height: 8, repeat: false });
+    expect(game.world.get(3, InstanceSize)).toBeUndefined();
+    const fixed = createGame({ data, objectTypes: [BOX], seed: 1 });
+    expect(fixed.world.get(2, InstanceSize)).toBeUndefined();
   });
 
   it("gives no variables to instances of an object that has none", () => {

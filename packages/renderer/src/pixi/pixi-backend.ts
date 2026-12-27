@@ -17,6 +17,7 @@ import {
   Sprite,
   Text,
   Texture,
+  TilingSprite,
   type WebGLRenderer,
 } from "pixi.js";
 import { cellRegion, gridSize, resolveFiltering } from "../images.ts";
@@ -56,9 +57,10 @@ interface LoadedImage {
   readonly cells: (Texture | undefined)[];
 }
 
-/** A sprite or a text on the stage, and the last frame that drew it. */
+/** What the stage shows for an item, and the last frame that drew it. */
 type StageItem =
   | { readonly kind: "sprite"; readonly node: Sprite; drawn: number }
+  | { readonly kind: "tiles"; readonly node: TilingSprite; drawn: number }
   | { readonly kind: "label"; readonly node: Text; drawn: number };
 
 /** An image file decoded, with its settings, before any graphics API is chosen. */
@@ -235,7 +237,7 @@ class PixiBackend implements RenderBackend {
   private readonly stage = new Container();
   private readonly items = new Map<number, StageItem>();
   /** This frame's sprites and texts, from back to front: kept to spare an array per frame. */
-  private readonly ordered: (Sprite | Text)[] = [];
+  private readonly ordered: StageItem["node"][] = [];
   /**
    * Device pixels per game pixel: texts are drawn at this resolution, so the stage's scale
    * does not blur them.
@@ -280,7 +282,8 @@ class PixiBackend implements RenderBackend {
     ordered.length = 0;
     for (const item of frame.items) {
       let known = items.get(item.entity);
-      if (known !== undefined && known.kind !== item.kind) {
+      const kind = item.kind === "sprite" && item.size?.repeat === true ? "tiles" : item.kind;
+      if (known !== undefined && known.kind !== kind) {
         known.node.destroy();
         items.delete(item.entity);
         known = undefined;
@@ -299,15 +302,27 @@ class PixiBackend implements RenderBackend {
         continue;
       }
       if (known === undefined) {
-        known = { kind: "sprite", node: new Sprite(), drawn };
+        known =
+          kind === "tiles"
+            ? { kind, node: new TilingSprite(), drawn }
+            : { kind: "sprite", node: new Sprite(), drawn };
         items.set(item.entity, known);
       }
       known.drawn = drawn;
-      const sprite = known.node as Sprite;
+      const sprite = known.node as Sprite | TilingSprite;
       const texture = this.texture(item.image, item.cell);
       sprite.texture = texture;
-      sprite.scale.x = item.flipX ? -1 : 1;
-      sprite.x = item.flipX ? item.x + texture.width : item.x;
+      const { width, height } = item.size ?? texture;
+      let scaleX = 1;
+      if (known.kind === "tiles") {
+        const { node } = known;
+        if (node.width !== width || node.height !== height) node.setSize(width, height);
+      } else {
+        scaleX = width / texture.width;
+        sprite.scale.y = height / texture.height;
+      }
+      sprite.scale.x = item.flipX ? -scaleX : scaleX;
+      sprite.x = item.flipX ? item.x + width : item.x;
       sprite.y = item.y;
       ordered.push(sprite);
     }
@@ -321,7 +336,7 @@ class PixiBackend implements RenderBackend {
       }
     }
     for (let index = 0; index < ordered.length; index++) {
-      const node = ordered[index] as Sprite | Text;
+      const node = ordered[index] as StageItem["node"];
       if (stage.children[index] !== node) stage.addChildAt(node, index);
     }
     if (frame.background !== this.background) {

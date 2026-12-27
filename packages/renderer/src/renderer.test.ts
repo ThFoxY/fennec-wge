@@ -7,6 +7,7 @@ import {
   type ObjectType,
   Position,
   SceneInstance,
+  Size,
   Sprite,
   sceneEntity,
 } from "@fennec-wge/runtime";
@@ -131,6 +132,17 @@ describe("Renderer", () => {
       ],
     });
     expect(renderer.backendName).toBe("webgl2");
+  });
+
+  it("gives a sprite the size its instance has, as captured", () => {
+    const game = movingGame(data("smooth"));
+    const size = { width: 64, height: 8, repeat: true };
+    game.world.add(3, Size, size);
+    const renderer = new Renderer({ game, data: data("smooth"), backend: new FakeBackend() });
+    size.width = 1;
+    const [tile, hero] = renderer.draw(1).items;
+    expect(tile).toMatchObject({ entity: 3, size: { width: 64, height: 8, repeat: true } });
+    expect(hero).not.toHaveProperty("size");
   });
 
   it("draws between the previous tick and the last one", () => {

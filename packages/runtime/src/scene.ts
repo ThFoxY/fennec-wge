@@ -15,6 +15,7 @@ import {
   Position,
   Scene,
   SceneInstance,
+  Size,
   Variables,
 } from "./scene-components.ts";
 import type { World } from "./world.ts";
@@ -26,6 +27,7 @@ export {
   Position,
   Scene,
   SceneInstance,
+  Size,
   Sprite,
   Variables,
 } from "./scene-components.ts";
@@ -220,10 +222,15 @@ function startScene(
     world.add(entity, SceneInstance, { id: instance.id, objectId: object.id, layer });
     world.add(entity, Position, { x: instance.x, y: instance.y });
     if (object.variables !== undefined && Object.keys(object.variables).length > 0) {
-      world.add(entity, Variables, { ...object.variables });
+      world.add(entity, Variables, { ...object.variables, ...instance.variables });
     }
     // Every object was parsed above, and has a type, or createGame threw.
-    (types.get(object.type) as ObjectType).create(world, entity, parsed.get(object.id));
+    const type = types.get(object.type) as ObjectType;
+    const { width, height } = instance;
+    if (type.resize !== undefined && width !== undefined && height !== undefined) {
+      world.add(entity, Size, { width, height, repeat: type.resize === "repeat" });
+    }
+    type.create(world, entity, parsed.get(object.id));
     for (const behavior of behaviors.get(object.id) ?? []) {
       behavior.type.create(world, entity, behavior.properties);
     }

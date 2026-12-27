@@ -2,7 +2,7 @@
  * Collisions between the rectangles of the images instances show (docs/adr/0061).
  */
 import type { GameImage } from "./game-data.ts";
-import { Position, Sprite } from "./scene-components.ts";
+import { Position, Size, Sprite } from "./scene-components.ts";
 import type { Entity, World } from "./world.ts";
 
 /** A rectangle, in scene pixels: its top-left corner and its size. */
@@ -22,13 +22,17 @@ export function setCollisionImages(world: World, images: readonly GameImage[]): 
 }
 
 /**
- * The rectangle an instance collides with: the image or grid cell its sprite shows, at its
- * position. Undefined for an entity without a sprite or a position, such as a Text.
+ * The rectangle an instance collides with: the image or grid cell its sprite shows, or the
+ * instance's own size, at its position. Undefined for an entity without a sprite or a position, such as a Text.
  */
 export function rectangleOf(world: World, entity: Entity): Rectangle | undefined {
   const sprite = world.get(entity, Sprite);
   const position = world.get(entity, Position);
   if (sprite === undefined || position === undefined) return undefined;
+  const size = world.get(entity, Size);
+  if (size !== undefined) {
+    return { x: position.x, y: position.y, width: size.width, height: size.height };
+  }
   const image = imagesOf.get(world)?.get(sprite.image);
   const grid = image?.settings.grid;
   if (grid !== undefined && grid !== null) {
@@ -54,12 +58,20 @@ const CELL = 64;
 const MAX_CELL_INDEX = 2 ** 40;
 
 /**
+ * The most cells a rectangle is put in, or searched in: a row of 128 on two rows of cells. The
+ * largest instance would fill hundreds of millions (docs/adr/0071).
+ */
+const MAX_CELLS = 256;
+
+/**
  * The rectangles of some entities, as they are when it is built, sorted into square cells,
  * so that a search looks only at the cells a rectangle covers.
  */
 export class SpatialGrid {
   private readonly cells = new Map<number, Map<number, Entity[]>>();
   private readonly rectangles = new Map<Entity, Rectangle>();
+  /** Entities that cover too many cells to be in them: every search looks at each. */
+  private readonly large: Entity[] = [];
 
   /** Entities without a rectangle are left out. */
   constructor(world: World, entities: Iterable<Entity>) {
@@ -67,7 +79,7 @@ export class SpatialGrid {
       const rectangle = rectangleOf(world, entity);
       if (rectangle === undefined) continue;
       this.rectangles.set(entity, rectangle);
-      this.forCells(rectangle, (column, row) => {
+      const fits = this.forCells(rectangle, (column, row) => {
         let rows = this.cells.get(column);
         if (rows === undefined) {
           rows = new Map();
@@ -77,6 +89,7 @@ export class SpatialGrid {
         if (cell === undefined) rows.set(row, [entity]);
         else cell.push(entity);
       });
+      if (!fits) this.large.push(entity);
     }
   }
 
@@ -88,28 +101,37 @@ export class SpatialGrid {
   /** The entities whose rectangle overlaps this one, in creation order. */
   search(rectangle: Rectangle): Entity[] {
     const found = new Set<Entity>();
-    this.forCells(rectangle, (column, row) => {
-      for (const entity of this.cells.get(column)?.get(row) ?? []) {
+    const look = (entities: Iterable<Entity>) => {
+      for (const entity of entities) {
         if (!found.has(entity) && overlaps(rectangle, this.rectangles.get(entity) as Rectangle)) {
           found.add(entity);
         }
       }
+    };
+    const fits = this.forCells(rectangle, (column, row) => {
+      look(this.cells.get(column)?.get(row) ?? []);
     });
+    // As many cells as that hold more than the entities themselves.
+    look(fits ? this.large : this.rectangles.keys());
     // Entities are numbered in creation order, and never reused.
     return [...found].sort((a, b) => a - b);
   }
 
-  private forCells(rectangle: Rectangle, visit: (column: number, row: number) => void): void {
+  /** Visits the cells a rectangle covers; false, with no visit, when they are too many. */
+  private forCells(rectangle: Rectangle, visit: (column: number, row: number) => void): boolean {
     const left = Math.floor(rectangle.x / CELL);
     const right = Math.floor((rectangle.x + rectangle.width) / CELL);
     const top = Math.floor(rectangle.y / CELL);
     const bottom = Math.floor((rectangle.y + rectangle.height) / CELL);
     // Past this, column++ no longer changes the number and the loop would never end: an
     // instance that far away, or at an infinite or NaN position, is in no cell.
-    if (![left, right, top, bottom].every((index) => Math.abs(index) <= MAX_CELL_INDEX)) return;
+    if (![left, right, top, bottom].every((index) => Math.abs(index) <= MAX_CELL_INDEX))
+      return true;
+    if ((right - left + 1) * (bottom - top + 1) > MAX_CELLS) return false;
     for (let column = left; column <= right; column++) {
       for (let row = top; row <= bottom; row++) visit(column, row);
     }
+    return true;
   }
 }
 

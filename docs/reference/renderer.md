@@ -66,6 +66,9 @@ animation plays.
   with no `SceneInstance` is on layer 0.
 - **Position** is the sprite's top-left corner, in game pixels. In pixel mode, sprites and
   the camera land on whole game pixels.
+- **Size.** A sprite has the size of its picture, unless its entity has a `Size`: the picture
+  then repeats or is stretched to fill it
+  ([ADR-0071](../adr/0071-size-and-variables-per-instance.md)).
 - **Camera.** The scene's `Camera` is the point at the center of the screen. The screen
   stays inside the scene; a scene smaller than the screen is centered on it.
 - **Background.** The scene's `backgroundColor` fills the screen.
@@ -116,7 +119,7 @@ PixiJS's replacement for the functions PixiJS would write at run time
 A backend implements `RenderBackend`: its `name`, `resize(fit)`, `draw(frame)` and
 `destroy()`. A `Frame` is plain data: the background color and its `items`, from back to
 front, each with its position on the screen in game pixels: a sprite (`kind: "sprite"`,
-image, cell, flip) or a label (`kind: "label"`, text, size, color). The
+image, cell, flip, and `size` when it is not the picture's) or a label (`kind: "label"`, text, size, color). The
 renderer's tests use a fake backend that only stores frames. Only the backend imports a
 graphics library; it lives in its own entry point, such as `@fennec-wge/renderer/pixi`.
 

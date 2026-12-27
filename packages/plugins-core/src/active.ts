@@ -67,6 +67,7 @@ export const Animation = defineComponent<{
 /** The Active object type. */
 export const ActiveObject: ObjectType<ActiveProperties> = {
   type: "fennec.active",
+  resize: "stretch",
   parse(properties, { images }) {
     const issues = new IssueList();
     const root = readObject(properties, [], { animations: true, startAnimation: true }, issues);

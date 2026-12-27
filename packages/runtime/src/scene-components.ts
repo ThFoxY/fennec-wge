@@ -21,6 +21,18 @@ export const Sprite = defineComponent<{
   flipX: boolean;
 }>("fennec.sprite");
 
+/**
+ * The size of an instance that has its own (docs/adr/0071): its sprite fills it, whatever the
+ * picture's size.
+ */
+export const Size = defineComponent<{
+  /** In scene pixels. */
+  width: number;
+  height: number;
+  /** True to repeat the picture from the top-left corner, false to stretch it. */
+  repeat: boolean;
+}>("fennec.size");
+
 /** What an entity was placed in the scene as: its instance, object and layer. */
 export const SceneInstance = defineComponent<{
   /** ID of the instance in the scene file. */
