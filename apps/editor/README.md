@@ -32,6 +32,7 @@ To try it, open the folder `apps/demo/project`, or a zip of it.
 | Shift + arrows                     | Move the selection by one pixel                               |
 | Enter                              | Place the chosen object in the center of the view             |
 | Delete, Backspace                  | Remove the selection                                          |
+| X, Y, Width and Height fields      | Place and size the instance selected, as dragging does        |
 | Escape                             | Cancel a drag, stop placing, or clear the selection           |
 | `+`, `-`, `0`                      | Zoom in, zoom out, show the whole scene                       |
 | Ctrl/Cmd + Z, Ctrl/Cmd + Shift + Z | Undo, redo, anywhere but in a text field (Ctrl + Y also redoes) |
@@ -42,7 +43,8 @@ To try it, open the folder `apps/demo/project`, or a zip of it.
 | ------------------------------------- | ------------------------------------------------------------------------- |
 | `app.tsx`, `image-dialog.tsx`         | The window, and the dialog that imports an image or changes its settings  |
 | `project-panels.tsx`                  | The panels that show the project's problems, scenes and images            |
-| `scene-editor.tsx`, `layers-panel.tsx`, `scene-overlay.tsx` | The scene editor, its layers, and the lines over the scene |
+| `scene-editor.tsx`, `scene-overlay.tsx` | The scene editor, and the lines and size handles over the scene |
+| `instance-panel.tsx`, `layers-panel.tsx` | The settings of the instance selected, and the layers |
 | `scene-state.ts`, `scene-gestures.ts` | What the scene editor remembers, and what the pointer and keys do         |
 | `scene-view.ts`, `scene-canvas.ts`    | Looks and places of instances, and the canvas the renderer draws on       |
 | `scene-edits.ts`                      | Edits of instances and layers                                             |

@@ -2,7 +2,7 @@
  * What the scene editor shows and where (docs/adr/0070): how each object looks, which part of
  * the scene is on screen, and which instance is under the pointer. No DOM, no drawing.
  */
-import type { Instance, Project, ProjectScene } from "@fennec-wge/format";
+import { type Instance, MAX_SIZE, type Project, type ProjectScene } from "@fennec-wge/format";
 import { CORE_OBJECT_TYPES } from "@fennec-wge/plugins-core";
 import { cellRegion, type DrawnItem, type Frame } from "@fennec-wge/renderer";
 import { Label, type Rectangle, Sprite, World } from "@fennec-wge/runtime";
@@ -22,6 +22,8 @@ export type Look = Size &
         readonly image: string;
         readonly cell: number | null;
         readonly flipX: boolean;
+        /** How the picture fills an instance's own size; none when it cannot have one. */
+        readonly resize: "repeat" | "stretch" | undefined;
       }
     | {
         readonly kind: "label";
@@ -87,7 +89,7 @@ export function objectLooks(project: Project, measure: MeasureText): Map<string,
         const grid = image?.settings.grid ?? null;
         const { width = BOX, height = BOX } =
           grid === null ? (image ?? {}) : cellRegion(grid, sprite.cell ?? 0);
-        return [object.id, { kind: "sprite", ...sprite, width, height }];
+        return [object.id, { kind: "sprite", ...sprite, resize: type.resize, width, height }];
       }
       const label = world.get(entity, Label);
       if (label === undefined) return [object.id, box];
@@ -144,7 +146,37 @@ export function snap(value: number, step: number): number {
   return Math.round(value / step) * step + 0;
 }
 
-/** An instance on screen: `at` is where it is shown, which a drag moves before it ends. */
+/**
+ * A rectangle after a drag of one of its edges or corners: `edge` is -1, 0 or 1 across and
+ * down. The edge dragged lands on the grid; the one opposite stays.
+ */
+export function resized(from: Rectangle, edge: Point, by: Point, step: number): Rectangle {
+  const [x, width] = resizedSide(from.x, from.width, edge.x, by.x, step);
+  const [y, height] = resizedSide(from.y, from.height, edge.y, by.y, step);
+  return { x, y, width, height };
+}
+
+/** Where one side of a resized rectangle starts, and its length: a whole number from 1. */
+function resizedSide(
+  start: number,
+  length: number,
+  edge: number,
+  by: number,
+  step: number,
+): [start: number, length: number] {
+  if (edge === 0) return [start, length];
+  const end = start + length;
+  const wanted = edge > 0 ? snap(end + by, step) - start : end - snap(start + by, step);
+  const side = clampSide(wanted);
+  return [edge > 0 ? start : end - side, side];
+}
+
+/** The nearest size an instance may have, in pixels. */
+export function clampSide(value: number): number {
+  return Math.min(Math.max(Math.round(value), 1), MAX_SIZE);
+}
+
+/** An instance on screen: `at` is where it is shown, which a drag changes before it ends. */
 export interface PlacedInstance {
   readonly instance: Instance;
   readonly look: Look;
@@ -155,7 +187,7 @@ export interface PlacedInstance {
 export function placeInstances(
   scene: ProjectScene,
   looks: ReadonlyMap<string, Look>,
-  moved: ReadonlyMap<string, Point> = new Map(),
+  moved: ReadonlyMap<string, Partial<Rectangle>> = new Map(),
 ): PlacedInstance[] {
   const byLayer = new Map<string, PlacedInstance[]>(
     scene.definition.layers.map(({ id }) => [id, []]),
@@ -163,8 +195,11 @@ export function placeInstances(
   for (const instance of scene.instances) {
     const look = looks.get(instance.objectId);
     if (look === undefined) continue;
-    const { x, y } = moved.get(instance.id) ?? instance;
-    const at = { x, y, width: look.width, height: look.height };
+    const { x, y, ...own } = { ...instance, ...moved.get(instance.id) };
+    // A text ignores a size, as in the game; an object the editor does not know may use it.
+    const { width = look.width, height = look.height } =
+      look.kind === "unknown" || (look.kind === "sprite" && look.resize !== undefined) ? own : look;
+    const at = { x, y, width, height };
     byLayer.get(instance.layerId)?.push({ instance, look, at });
   }
   return [...byLayer.values()].flat();
@@ -199,7 +234,9 @@ export function sceneFrame(
     const place = { entity, x: at.x - view.x, y: at.y - view.y };
     if (look.kind === "sprite") {
       const { image, cell, flipX } = look;
-      items.push({ kind: "sprite", image, cell, flipX, ...place });
+      const size = { width: at.width, height: at.height, repeat: look.resize === "repeat" };
+      const own = size.width !== look.width || size.height !== look.height;
+      items.push({ kind: "sprite", image, cell, flipX, ...(own ? { size } : {}), ...place });
     } else if (look.kind === "label") {
       const { text, size, color } = look;
       items.push({ kind: "label", text, size, color, ...place });

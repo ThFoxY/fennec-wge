@@ -108,6 +108,7 @@ export {
   InstanceSchema,
   type Layer,
   MAX_BEHAVIORS,
+  MAX_SIZE,
   MAX_VARIABLES,
   type ObjectDefinition,
   ObjectDefinitionSchema,

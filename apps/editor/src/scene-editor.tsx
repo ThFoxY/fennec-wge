@@ -3,6 +3,7 @@
  * the pointer or the keyboard. Only the instances of one layer can be selected at a time.
  */
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { InstancePanel } from "./instance-panel.tsx";
 import { LayersPanel } from "./layers-panel.tsx";
 import { createSceneCanvas, type SceneCanvas } from "./scene-canvas.ts";
 import { createSceneGestures } from "./scene-gestures.ts";
@@ -88,6 +89,12 @@ export function SceneEditor(props: SceneEditorProps) {
       if (size.width > 0) target?.show(frame, shown, size);
     },
   );
+
+  /** The instance with size handles: none while placing objects, whose clicks go anywhere. */
+  const sizing = () => {
+    const shown = placing() === undefined ? state.single() : undefined;
+    return shown?.look.kind === "sprite" && shown.look.resize !== undefined ? shown.at : undefined;
+  };
 
   const describe = () => {
     const [first] = selected();
@@ -182,6 +189,7 @@ export function SceneEditor(props: SceneEditorProps) {
           placed={placed()}
           selection={selection()}
           drawn={drawn()}
+          sizing={sizing()}
           view={view()}
           screen={screen()}
           step={step()}
@@ -224,13 +232,28 @@ export function SceneEditor(props: SceneEditorProps) {
         <p aria-live="polite">{describe()}</p>
         <p id="scene-help" class="detail">
           {placing() === undefined
-            ? "Click an instance of the layer to select it, with Shift for several; drag it or use the arrow keys to move it. Drag beside it or scroll to move the view; Ctrl and scroll to zoom."
+            ? "Click an instance of the layer to select it, with Shift for several; drag it or use the arrow keys to move it, or drag a square around it to change its size. Drag beside it or scroll to move the view; Ctrl and scroll to zoom."
             : "Click in the scene to place the object, or press Enter to place it in the center. Escape to stop."}
         </p>
         <Show when={drawError() !== ""}>
           <p class="error">The pictures cannot be shown, so boxes stand for them: {drawError()}</p>
         </Show>
       </div>
+      <Show when={state.single()}>
+        {(shown) => (
+          <InstancePanel
+            scene={props.scene}
+            shown={shown()}
+            object={objects().get(shown().instance.objectId)}
+            busy={props.busy}
+            onEdit={props.onEdit}
+            onLayer={(id, layerId) => {
+              state.pickLayer(layerId);
+              setSelection(new Set([id]));
+            }}
+          />
+        )}
+      </Show>
     </section>
   );
 }

@@ -10,6 +10,7 @@ import {
   scenePaths,
   toCanonicalJson,
   toCanonicalJsonLines,
+  type VariableValue,
 } from "@fennec-wge/format";
 import { editFiles, type OpenProject } from "./open-project.ts";
 import { ProjectStorageError } from "./project-storage.ts";
@@ -48,21 +49,43 @@ export function addInstance(
   return setInstances(open, scene, [...scene.instances, { ...instance, id }]);
 }
 
-/** Moves instances to new places, given by instance ID. */
-export function moveInstances(
+/** What to change in an instance: a key set to `undefined` is taken out. */
+export type InstanceChange = {
+  readonly [Key in Exclude<keyof Instance, "id" | "objectId">]?: Instance[Key] | undefined;
+};
+
+/** Changes the place, size, layer or variables of instances, given by instance ID. */
+export function changeInstances(
   open: OpenProject,
   sceneId: string,
-  places: ReadonlyMap<string, Point>,
+  changes: ReadonlyMap<string, InstanceChange>,
 ): OpenProject {
   const scene = sceneOf(open, sceneId);
-  let moved = false;
+  let changed = false;
   const instances = scene.instances.map((instance) => {
-    const place = places.get(instance.id);
-    if (place === undefined || (place.x === instance.x && place.y === instance.y)) return instance;
-    moved = true;
-    return { ...instance, x: place.x, y: place.y };
+    const change = changes.get(instance.id);
+    if (change === undefined) return instance;
+    // As in the file: JSON has no undefined, so those keys go.
+    const after = JSON.parse(JSON.stringify({ ...instance, ...change })) as Instance;
+    if (toCanonicalJson(after) === toCanonicalJson(instance)) return instance;
+    changed = true;
+    return after;
   });
-  return moved ? setInstances(open, scene, instances) : open;
+  return changed ? setInstances(open, scene, instances) : open;
+}
+
+/** Gives an instance its own value for a variable, or its object's again (`undefined`). */
+export function setInstanceVariable(
+  open: OpenProject,
+  sceneId: string,
+  instance: Instance,
+  name: string,
+  value: VariableValue | undefined,
+): OpenProject {
+  const others = Object.entries(instance.variables ?? {}).filter(([key]) => key !== name);
+  const entries = value === undefined ? others : [...others, [name, value] as const];
+  const variables = entries.length === 0 ? undefined : Object.fromEntries(entries);
+  return changeInstances(open, sceneId, new Map([[instance.id, { variables }]]));
 }
 
 /** Removes instances from a scene. */

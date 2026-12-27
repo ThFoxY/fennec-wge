@@ -236,3 +236,68 @@ test("does not decode images that would fill the memory", async ({ page }) => {
   await view(page).click();
   await expect(info(page)).toContainText("Coin at");
 });
+
+/** The rectangle of the selection, on the screen. */
+async function outline(page: Page) {
+  const path = await view(page).locator(".selected").getAttribute("d");
+  const [x = 0, y = 0, width = 0, height = 0] = (path ?? "").match(/-?[\d.]+/g)?.map(Number) ?? [];
+  return { x, y, width, height };
+}
+
+test("changes the size of an instance with its handles", async ({ page }) => {
+  await page.getByRole("button", { name: "Ground" }).click();
+  await view(page).click({ position: { x: 150, y: 150 } });
+  // While an object is being placed, a click beside the last one places another.
+  await expect(view(page).locator(".handle")).toHaveCount(0);
+  await view(page).press("Escape");
+  await expect(view(page).locator(".handle")).toHaveCount(8);
+  const before = await outline(page);
+  const box = await view(page).boundingBox();
+  const handle = await view(page).locator('[data-edge="1 0"]').boundingBox();
+  if (box === null || handle === null) throw new Error("the scene is not shown");
+  await page.mouse.move(handle.x + 5, handle.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 105, handle.y + 45, { steps: 4 });
+  await page.mouse.up();
+  const after = await outline(page);
+  expect(after).toMatchObject({ x: before.x, y: before.y, height: before.height });
+  expect(Math.abs(after.width - before.width - 100)).toBeLessThan(5);
+  // The instance itself can still be dragged, at its new size.
+  await page.mouse.move(box.x + after.x + after.width - 4, box.y + after.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(box.x + after.x + after.width - 4, box.y + after.y + 44, { steps: 4 });
+  await page.mouse.up();
+  expect((await outline(page)).width).toBeCloseTo(after.width);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  expect(await outline(page)).toEqual(before);
+});
+
+test("changes the settings of an instance, and saves only its line", async ({ page }) => {
+  await instances(page).selectOption({ label: "Player (32, 200)" });
+  const settings = page.getByRole("group", { name: "Selected: Player" });
+  await settings.getByLabel("Width").fill("64.4");
+  // Leaving a field for the scene keeps what was typed, for the instance it was typed for.
+  await view(page).click({ position: { x: 5, y: 5 } });
+  await expect(settings).toBeHidden();
+  await instances(page).selectOption({ label: "Player (32, 200)" });
+  await expect(settings.getByLabel("Width")).toHaveValue("64");
+  await settings.getByLabel("lives").fill("5");
+  await settings.getByLabel("lives").press("Enter");
+  await settings.getByLabel("hasKey").check();
+  await expect(settings.getByRole("button", { name: "Reset hasKey to false" })).toBeVisible();
+  await settings.getByRole("button", { name: "Reset hasKey to false" }).press("Enter");
+  await expect(settings.getByLabel("hasKey")).not.toBeChecked();
+  await settings.getByLabel("Layer").selectOption("HUD");
+  await expect(page.getByRole("radio", { name: "HUD" })).toBeChecked();
+  await expect(info(page)).toHaveText("Player at 32, 200");
+
+  const before = strFromU8(sampleFiles().get(INSTANCES) ?? new Uint8Array()).split("\n");
+  const saved = (await download(page)).get(INSTANCES)?.toString().split("\n") ?? [];
+  const height = await settings.getByLabel("Height").inputValue();
+  expect(saved.filter((line) => !before.includes(line))).toEqual([
+    `{"height":${height},"id":"5n6m7b8v9c0x","layerId":"m5p0a7s3d9fg","objectId":"p3l9y8e7r2ab","variables":{"lives":5},"width":64,"x":32,"y":200}`,
+  ]);
+  await settings.getByRole("button", { name: "Use the picture's size" }).press("Enter");
+  await expect(settings.getByLabel("Width")).toHaveValue(height);
+});
