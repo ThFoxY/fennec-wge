@@ -225,6 +225,9 @@ function Frames(props: {
         >
           Remove frame
         </button>
+        <p role="status">
+          {frames().length === 0 ? "No frame" : `Frame ${index() + 1} of ${frames().length}`}
+        </p>
       </div>
       <PicturePicker
         source={props.source}

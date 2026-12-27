@@ -12,7 +12,7 @@ import { memoryStorage } from "./memory-storage.fixture.ts";
 import { type OpenProject, openProject, saveProject, undo } from "./open-project.ts";
 import { sampleFiles } from "./project-files.fixture.ts";
 import { changeInstances } from "./scene-edits.ts";
-import { freeName, toRows, type VariableRow } from "./variable-rows.ts";
+import { freeName, renamedRows, toRows, type VariableRow } from "./variable-rows.ts";
 
 const COIN = "c0i5n4k2m8qz";
 const LEVEL = "scenes/level-1/level-1.events";
@@ -173,6 +173,12 @@ describe("the variables of an object", () => {
     expect(ownOf(change(open, { variables: [row("worth", "worth", 1)] }))).toEqual({ worth: 5 });
     const typed = [row("worth", "worth", 1), row("label", "label", true)];
     expect(ownOf(change(open, { variables: typed }))).toEqual({ worth: 5 });
+  });
+
+  it("refuses the name of one removed in the same edit", () => {
+    const rows = [{ key: "a", from: "a", name: "b", value: 0 }];
+    expect(() => renamedRows(rows, ["a", "b"])).toThrow('"b" is the name of one you removed');
+    expect(renamedRows(rows, ["a"])).toEqual(new Map([["a", "b"]]));
   });
 
   it("refuses two of the same name", async () => {

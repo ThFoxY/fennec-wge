@@ -45,6 +45,7 @@ test("changes the animations of an object, and its events follow", async ({ page
   await expect(dialog.getByRole("radio")).toHaveCount(4);
   await expect(dialog.getByRole("radio", { name: "Frame 4" })).toBeChecked();
   await dialog.getByRole("button", { name: "Move earlier" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Frame 3 of 4");
   await dialog.getByRole("radio", { name: "Frame 1" }).check();
   await dialog.getByRole("button", { name: "Remove frame" }).click();
   await dialog.getByLabel("Played when the object appears").selectOption("jump");
@@ -81,6 +82,11 @@ test("adds a behavior and changes its settings", async ({ page }) => {
   const dialog = await openObject(page, "Player");
   await dialog.getByLabel("Behavior to add").selectOption("fennec.platform");
   await dialog.getByRole("button", { name: "Add behavior" }).click();
+  // A value the plugin refuses stays in its field, to be corrected.
+  await dialog.getByLabel("Gravity").fill("0");
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Expected a number above 0");
+  await dialog.getByLabel("Gravity").fill("900");
   await dialog.getByLabel("Jump speed, in pixels per second").fill("420");
   await dialog.getByRole("button", { name: "Add behavior" }).click();
   await dialog.getByRole("button", { name: "Remove the behavior Solid" }).click();
@@ -88,7 +94,7 @@ test("adds a behavior and changes its settings", async ({ page }) => {
   await expect(dialog).toBeHidden();
   const files = await download(page);
   expect(read(files, "objects/player.object.json").behaviors).toEqual([
-    { name: "Platform", properties: { jumpSpeed: 420 }, type: "fennec.platform" },
+    { name: "Platform", properties: { gravity: 900, jumpSpeed: 420 }, type: "fennec.platform" },
   ]);
 });
 
@@ -159,16 +165,21 @@ test("changes the picture of a backdrop and the look of a counter", async ({ pag
   await ground.getByLabel("Cell", { exact: true }).fill("2");
   await ground.getByRole("button", { name: "Use this picture" }).click();
   await expect(ground.getByRole("img", { name: /^Now: .+, cell 2$/ })).toBeVisible();
+  // Enter chooses the cell: it does not apply the dialog without it.
+  await ground.getByLabel("Cell", { exact: true }).fill("1");
+  await ground.getByLabel("Cell", { exact: true }).press("Enter");
+  await expect(ground.getByRole("img", { name: /^Now: .+, cell 1$/ })).toBeVisible();
   await ground.getByRole("button", { name: "Apply" }).click();
   await expect(ground).toBeHidden();
 
   const counter = await openObject(page, "ScoreDisplay");
-  await counter.getByLabel("Font size, in pixels").fill("24");
+  await counter.getByLabel("Font size, in pixels").fill("0");
   await counter.getByLabel("Color").fill("#ff8800");
+  await counter.getByLabel("Font size, in pixels").fill("24");
   await counter.getByRole("button", { name: "Apply" }).click();
   await expect(counter).toBeHidden();
   const files = await download(page);
-  expect(read(files, "objects/ground.object.json").properties).toMatchObject({ cell: 2 });
+  expect(read(files, "objects/ground.object.json").properties).toMatchObject({ cell: 1 });
   expect(read(files, path).properties).toEqual({ color: "#ff8800", size: 24 });
 });
 
@@ -176,5 +187,7 @@ test("asks to fix the project before it changes an object", async ({ page }) => 
   await openZip(page, sampleZip({ [LEVEL]: "event\n  do Player.oops()\n" }));
   await page.getByRole("button", { name: "Settings of the object Player" }).click();
   await expect(page.getByRole("alert")).toContainText("Fix the errors of the project first");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await page.getByRole("button", { name: "Game variables" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
 });

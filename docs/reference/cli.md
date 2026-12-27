@@ -95,7 +95,8 @@ replay without hashes yet (`"hash": null`) and a game that stops with an error f
 A project with errors runs no replay; a project without replays passes.
 
 When a change of gameplay is on purpose, run `fennec test --update` (or `-u`): it writes the
-hashes each replay reaches now, and changes nothing else. Say why in the pull request.
+hashes each replay reaches now, and changes nothing else. Say why in the pull request. A new
+name for a variable or an animation needs it too: the hashes cover their names.
 
 To record a replay, play the [render demo](renderer.md#the-render-demo) with its record
 button, then put the downloaded file in `replays/`. The editor will record them later.

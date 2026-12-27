@@ -24,6 +24,8 @@ animation removed in the editor would do the same, long after the edit.
   a variable keep it.
 - **Removing what events use is refused** by the check that follows each edit, with the file
   and the line.
+- **A name removed and given to another in the same edit is refused**: the events that use the
+  removed one would take the other without a word. Two edits, one after the other, are clear.
 - **An instance loses its own value** when the variable is removed, or gets another type.
 - **Behaviors keep the name of their type**, such as `Platform`: an object has at most one of
   each type, so the name says enough.
@@ -39,4 +41,9 @@ Rejected alternatives:
 - `fennec check` reports a misspelled animation, in projects it accepted before. Those games
   stopped when the event ran.
 - The event editor can offer the animations of an object in a menu.
+- The name of an animation that an event computes, or gives to a function of the sheet, does
+  not follow a new name: the game stops when it plays it. The dialog says so.
+- Variables and animations are part of the state by name, so a replay recorded before a new name
+  reaches other hashes, and `fennec test` reports it though the game plays the same:
+  `fennec test --update` records them again.
 - Disabled events are renamed too, but not checked: one may still name a removed animation.

@@ -19,6 +19,9 @@ export interface VariableRow extends NamedRow {
   readonly value: VariableValue;
 }
 
+/** Most rows, and pictures of an animation, a dialog shows: more would freeze the page. */
+export const MAX_ROWS = 5000;
+
 /** The rows of the variables of a project. */
 export function toRows(variables: Variables): VariableRow[] {
   return Object.entries(variables)
@@ -41,8 +44,23 @@ export function toVariables(rows: readonly VariableRow[]): Variables {
   return Object.fromEntries(rows.map(({ name, value }) => [name, value]));
 }
 
-/** The new names, by the names they replace. */
-export function renamedRows(rows: readonly NamedRow[]): ReadonlyMap<string, string> {
+/**
+ * The new names, by the names they replace. Refuses the name of a row removed in the same edit:
+ * the events that use it would silently take the renamed one.
+ */
+export function renamedRows(
+  rows: readonly NamedRow[],
+  before: readonly string[],
+): ReadonlyMap<string, string> {
+  const kept = new Set(rows.map(({ from }) => from));
+  const removed = new Set(before.filter((name) => !kept.has(name)));
+  for (const { from, name } of rows) {
+    if (from !== undefined && removed.has(name)) {
+      throw new ProjectStorageError(
+        `"${name}" is the name of one you removed. Apply the removal first, then rename "${from}"`,
+      );
+    }
+  }
   return new Map(
     rows.flatMap(({ from, name }) =>
       from === undefined || from === name ? [] : [[from, name] as const],

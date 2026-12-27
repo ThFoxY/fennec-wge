@@ -1,6 +1,6 @@
 /** The pictures of an object in its dialog: one drawn, and the choice of others. */
 import { cellRegion } from "@fennec-wge/renderer";
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { createSignal, For, flush, onSettled, Show } from "solid-js";
 import { type EditedImage, Preview } from "./image-dialog.tsx";
 import type { PictureValue } from "./object-draft.ts";
 
@@ -10,12 +10,17 @@ const MAX_PICKED = 1000;
 /** The images a dialog may show. */
 export interface PictureSource {
   readonly images: readonly EditedImage[];
+  /** What to say when there are none. */
+  readonly emptyReason: string;
   /** The address of an image, for the page; undefined for one that cannot be shown. */
   readonly url: (path: string) => string | undefined;
 }
 
 /** Gives the images addresses, until the dialog goes. */
-export function createPictureSource(images: readonly EditedImage[]): PictureSource {
+export function createPictureSource(
+  images: readonly EditedImage[],
+  emptyReason: string,
+): PictureSource {
   const contents = new Map(images.map(({ path, content }) => [path, content]));
   const urls = new Map<string, string>();
   onSettled(() => () => {
@@ -26,7 +31,7 @@ export function createPictureSource(images: readonly EditedImage[]): PictureSour
     if (content !== undefined && !urls.has(path)) urls.set(path, URL.createObjectURL(content));
     return urls.get(path);
   };
-  return { images, url };
+  return { images, emptyReason, url };
 }
 
 export function describePicture({ image, cell }: PictureValue): string {
@@ -108,24 +113,33 @@ export function PicturePicker(props: {
       Array.from({ length }, (_, index) => ({ image: shown.path, cell: from + index * step })),
     );
   };
-  const cellField = (label: string, key: "from" | "to", max: number) => (
+  const setCell = (key: "from" | "to", input: HTMLInputElement) => {
+    const cell = Math.round(input.valueAsNumber);
+    if (Number.isFinite(cell)) setCells({ ...cells(), [key]: cell });
+  };
+  const cellField = (label: string, key: "from" | "to", shown: EditedImage) => (
     <label>
       {label}
       <input
         type="number"
         min={0}
-        max={max}
+        max={last(shown)}
         value={cells()[key]}
-        onChange={(event) => {
-          const cell = Math.round(event.currentTarget.valueAsNumber);
-          if (Number.isFinite(cell)) setCells({ ...cells(), [key]: cell });
+        onChange={(event) => setCell(key, event.currentTarget)}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+          // Enter would apply the dialog, without the cell typed.
+          event.preventDefault();
+          setCell(key, event.currentTarget);
+          flush();
+          pick(shown);
         }}
       />
     </label>
   );
 
   return (
-    <Show when={image()} fallback={<p>Import an image to choose a picture from it.</p>}>
+    <Show when={image()} fallback={<p>{props.source.emptyReason}</p>}>
       {(shown) => (
         <div class="picker">
           <label>
@@ -157,8 +171,8 @@ export function PicturePicker(props: {
           <Show when={shown().settings.grid !== null}>
             <p>Click a cell to choose it, or give its number, from 0.</p>
             <div class="add-row">
-              {cellField(props.several ? "From cell" : "Cell", "from", last(shown()))}
-              <Show when={props.several}>{cellField("To cell", "to", last(shown()))}</Show>
+              {cellField(props.several ? "From cell" : "Cell", "from", shown())}
+              <Show when={props.several}>{cellField("To cell", "to", shown())}</Show>
             </div>
           </Show>
           <button type="button" onClick={() => pick(shown())}>

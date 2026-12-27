@@ -21,13 +21,19 @@ const SETTING_LABELS: Readonly<Record<string, string>> = {
   maxFallSpeed: "Largest fall speed, in pixels per second",
 };
 
-/** The settings of a behavior with their defaults, as its plugin reads them. */
+/**
+ * The settings of a behavior, with the defaults of its plugin for those it leaves out. The
+ * plugin does not read the others: one it refuses must stay in its field, to be corrected.
+ */
 function settingsOf({ type, properties }: BehaviorDefinition): [string, JsonValue][] {
-  const parsed = CORE_BEHAVIOR_TYPES.find((candidate) => candidate.type === type)?.parse(
-    properties,
+  const defaults = CORE_BEHAVIOR_TYPES.find((candidate) => candidate.type === type)?.parse(
+    {},
     { images: new Map() },
   );
-  return Object.entries((parsed?.ok ? parsed.properties : null) ?? {});
+  return Object.entries({
+    ...(defaults?.ok ? (defaults.properties as object) : null),
+    ...properties,
+  });
 }
 
 export function BehaviorFields(props: {

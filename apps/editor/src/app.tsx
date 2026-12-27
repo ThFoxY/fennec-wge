@@ -11,6 +11,7 @@ import {
   type ProjectSettings,
   readImageSize,
   toPrintable,
+  type Variables,
 } from "@fennec-wge/format";
 import { isTauri } from "@tauri-apps/api/core";
 import { createMemo, createSignal, flush, onSettled, Show } from "solid-js";
@@ -36,7 +37,7 @@ import {
   removeScene,
 } from "./manage-project.ts";
 import { ObjectSettingsDialog } from "./object-dialog.tsx";
-import { toChange } from "./object-draft.ts";
+import { isTooLarge, toChange } from "./object-draft.ts";
 import {
   canSave,
   hasUnsavedChanges,
@@ -55,6 +56,7 @@ import { readImageHeader } from "./read-project.ts";
 import { SceneEditor } from "./scene-editor.tsx";
 import { checkImagePixels } from "./scene-view.ts";
 import { GameVariablesDialog } from "./variable-fields.tsx";
+import { MAX_ROWS } from "./variable-rows.ts";
 import { newZipStorage, zipStorage } from "./zip-storage.ts";
 
 /** What a dialog creates, an object with a picture being given by its image, or changes. */
@@ -152,7 +154,8 @@ export function App() {
       return true;
     } catch (caught) {
       if (!(caught instanceof ProjectStorageError)) console.error(caught);
-      setError(caught instanceof Error ? caught.message : String(caught));
+      // It may hold names of the project, with characters that reorder the text.
+      setError(toPrintable(caught instanceof Error ? caught.message : String(caught)));
       return false;
     } finally {
       // Also applies the edit: the next one of the same event must start from it. With no focus
@@ -236,6 +239,7 @@ export function App() {
   };
 
   const startCreating = (what: Creating) => {
+    if (what === "variables" && isRefused(open()?.project?.manifest.variables)) return;
     setError("");
     setCreating(what);
   };
@@ -245,15 +249,23 @@ export function App() {
     if (creating() === what) startCreating(undefined);
   };
 
+  /** Tells whether errors must be fixed first: the dialogs show what plugins accept only. */
+  const isRefused = (variables: Variables = {}, object?: ObjectDefinition) => {
+    const current = open();
+    if (current === undefined || isBlocked(current)) {
+      setError("Fix the errors of the project first, then change it");
+      return true;
+    }
+    const tooMany = Object.keys(variables).length > MAX_ROWS;
+    if (!tooMany && (object === undefined || !isTooLarge(object))) return false;
+    setError("This holds too much to show here: change its file instead");
+    return true;
+  };
+
   /** Opens the settings of a scene or an object, or closes them. */
   const showSettings = (scene?: ProjectScene, object?: ObjectDefinition) => {
-    const current = open();
     const isOpening = scene !== undefined || object !== undefined;
-    if (isOpening && (current === undefined || isBlocked(current))) {
-      // The dialogs show what plugins accept only.
-      setError("Fix the errors of the project first, then change it");
-      return;
-    }
+    if (isOpening && isRefused(scene?.definition.variables, object)) return;
     setError("");
     setSceneSettings(scene);
     setObjectSettings(object);
@@ -327,14 +339,14 @@ export function App() {
     return { path, isNew: false, content, size: { width, height }, settings };
   };
 
-  /** The images of the project, for a dialog that draws them: none when they are too large. */
-  const shownImages = (): EditedImage[] => {
+  /** The images of the project, for a dialog that draws them; undefined when too large. */
+  const shownImages = (): EditedImage[] | undefined => {
     const images = open()?.project?.images ?? [];
     try {
       checkImagePixels(images);
     } catch {
       // The scene editor says why, and what is wrong.
-      return [];
+      return undefined;
     }
     return images.flatMap((image) => toEdited(image) ?? []);
   };
@@ -549,7 +561,7 @@ export function App() {
             }}
             onRemove={() => removeObjectAfter(shown)}
             onSubmit={(draft) =>
-              edit((current) => changeObject(current, shown.id, toChange(draft, shown.type)))
+              edit((current) => changeObject(current, shown.id, toChange(draft, shown)))
             }
           />
         )}

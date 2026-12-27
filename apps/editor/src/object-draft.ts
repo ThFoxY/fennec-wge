@@ -6,6 +6,7 @@ import type { BehaviorDefinition, JsonValue, ObjectDefinition } from "@fennec-wg
 import type { ObjectChange } from "./manage-project.ts";
 import { ProjectStorageError } from "./project-storage.ts";
 import {
+  MAX_ROWS,
   type NamedRow,
   refuseSameNames,
   renamedRows,
@@ -46,6 +47,15 @@ interface ActiveValue {
   readonly startAnimation: string;
 }
 
+/** Tells whether an object holds more than its dialog can show, as a hostile project may. */
+export function isTooLarge({ type, properties, variables }: ObjectDefinition): boolean {
+  const active = type === "fennec.active" ? (properties as unknown as ActiveValue) : undefined;
+  const animations = Object.values(active?.animations ?? {});
+  return [variables, animations, ...animations.map(({ frames }) => frames)].some(
+    (rows) => Object.keys(rows).length > MAX_ROWS,
+  );
+}
+
 /** Starts from an object of a project without errors: its plugin accepted its properties. */
 export function toDraft(object: ObjectDefinition): ObjectDraft {
   const { name, type, properties, behaviors, variables } = object;
@@ -67,7 +77,10 @@ export function toDraft(object: ObjectDefinition): ObjectDraft {
 }
 
 /** The change to make in the project. Refuses what the format cannot say, or not clearly. */
-export function toChange(draft: ObjectDraft, type: string): ObjectChange {
+export function toChange(
+  draft: ObjectDraft,
+  { type, properties }: Pick<ObjectDefinition, "type" | "properties">,
+): ObjectChange {
   const { animations, behaviors, variables, picture, start } = draft;
   const name = draft.name.trim();
   const change = { name, behaviors, variables };
@@ -75,6 +88,10 @@ export function toChange(draft: ObjectDraft, type: string): ObjectChange {
     return { ...change, properties: toJson(picture) };
   }
   if (type !== "fennec.active") return { ...change, properties: draft.properties };
+  // The dialog checks the fields of the animation it shows only.
+  if (animations.some((animation) => animation.name.trim() === "")) {
+    throw new ProjectStorageError("An animation has no name: give it one");
+  }
   refuseSameNames(animations, "animations");
   const empty = animations.find(({ frames }) => frames.length === 0);
   if (empty !== undefined) {
@@ -90,7 +107,10 @@ export function toChange(draft: ObjectDraft, type: string): ObjectChange {
       animations: Object.fromEntries(entries),
       startAnimation: animations.find(({ key }) => key === start)?.name ?? "",
     },
-    renamedAnimations: renamedRows(animations),
+    renamedAnimations: renamedRows(
+      animations,
+      Object.keys((properties as unknown as ActiveValue).animations),
+    ),
   };
 }
 

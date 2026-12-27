@@ -76,12 +76,13 @@ export function changeObject(
   objectId: string,
   { variables: rows, renamedAnimations: animations = new Map(), ...change }: ObjectChange,
 ): OpenProject {
-  const { name } = objectOf(open.project, objectId);
+  const { name, variables: before } = objectOf(open.project, objectId);
   const variables = toVariables(rows);
+  const renamedVariables = renamedRows(rows, Object.keys(before));
   const editAs = change.name === name ? editNamed : editNamedObject;
   return editAs(open, change.name, (project) => {
     const renamed = renameInEvents(project, {
-      object: { name, to: change.name, variables: renamedRows(rows), keys: { animations } },
+      object: { name, to: change.name, variables: renamedVariables, keys: { animations } },
     });
     return {
       ...renamed,
@@ -102,7 +103,9 @@ export function changeObject(
 export function changeGameVariables(open: OpenProject, rows: readonly VariableRow[]): OpenProject {
   const variables = toVariables(rows);
   return editProject(open, (project) => ({
-    ...renameInEvents(project, { gameVariables: renamedRows(rows) }),
+    ...renameInEvents(project, {
+      gameVariables: renamedRows(rows, Object.keys(project.manifest.variables)),
+    }),
     manifest: { ...project.manifest, variables },
   }));
 }
@@ -163,16 +166,16 @@ export function changeScene(
   isStart: boolean,
   rows: readonly VariableRow[],
 ): OpenProject {
-  sceneOf(open.project, sceneId);
+  const { definition } = sceneOf(open.project, sceneId);
   const variables = toVariables(rows);
+  const sceneVariables = renamedRows(rows, Object.keys(definition.variables));
   return editNamed(open, change.name, (project) => ({
     ...project,
     manifest: isStart ? { ...project.manifest, startSceneId: sceneId } : project.manifest,
-    scenes: renameInEvents(project, { sceneVariables: renamedRows(rows) }, sceneId).scenes.map(
-      (scene) =>
-        scene.definition.id === sceneId
-          ? { ...scene, definition: { ...scene.definition, ...change, variables } }
-          : scene,
+    scenes: renameInEvents(project, { sceneVariables }, sceneId).scenes.map((scene) =>
+      scene.definition.id === sceneId
+        ? { ...scene, definition: { ...scene.definition, ...change, variables } }
+        : scene,
     ),
   }));
 }
