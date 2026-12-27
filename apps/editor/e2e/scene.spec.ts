@@ -20,6 +20,8 @@ async function place(page: Page) {
 test.beforeEach(async ({ page }) => {
   await openZip(page, sampleZip());
   await expect(view(page)).toBeVisible();
+  // The zoom is 100% until the editor has measured the view and fitted the scene in it.
+  await expect(page.locator(".scene-tools span").first()).not.toHaveText("100%");
 });
 
 test("draws the scene with the game's renderer", async ({ page }) => {
