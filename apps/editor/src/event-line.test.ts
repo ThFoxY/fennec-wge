@@ -1,8 +1,9 @@
 import { formatEventLine, parseEventSheet } from "@fennec-wge/compiler";
 import { describe, expect, it } from "vitest";
 import { canonicalLine, draftText, firstValue, readLine, toDraft } from "./event-line.ts";
-import { choicesOf, membersOf, valuesOf, variablesOf } from "./event-members.ts";
+import { choicesOf, membersOf, menuOf, valuesOf, variablesOf } from "./event-members.ts";
 import { sheetContext } from "./event-sheets.ts";
+import { toVisible } from "./event-tree.ts";
 import { memoryStorage } from "./memory-storage.fixture.ts";
 import { openProject } from "./open-project.ts";
 
@@ -59,6 +60,7 @@ describe("the draft of a line", () => {
 
   it.each([
     "when Nobody.isHere()",
+    "when Player.isNear(Gone, 5)",
     "do Player.fly()",
     "do Player.nothing = 1",
     "do missing(1)",
@@ -96,6 +98,31 @@ describe("the draft of a line", () => {
 });
 
 describe("what menus offer", () => {
+  it("cuts long menus, and keeps what is chosen", () => {
+    const names = Array.from({ length: 3000 }, (_, index) => `v${index}`);
+    expect(menuOf(names, "")).toHaveLength(1000);
+    expect(menuOf(names, "v5")).toHaveLength(1000);
+    expect(menuOf(names, "v2500")[0]).toBe("v2500");
+    expect(menuOf(["a", "b"], "b")).toEqual(["a", "b"]);
+    expect(menuOf(["a", "b"], "gone")).toEqual(["a", "b"]);
+  });
+
+  it("shows characters that would disguise a line", () => {
+    expect(toVisible('do A.say("\u202ea\u2028")\n# b\u0007')).toBe(
+      'do A.say("\\u202ea\\u2028")\n# b\\u0007',
+    );
+  });
+
+  it("writes the variables of an object named as a word of events", async () => {
+    const context = await sampleContext();
+    const [first] = context.objects;
+    if (first === undefined) throw new Error("The sample has objects");
+    const objects = ["true", "scene"].map((name) => ({ ...first, name, variables: { hp: 1 } }));
+    for (const line of ["do true.hp = 1", 'do "scene".hp = 1']) {
+      expect(toDraft(readLine(line), { ...context, objects })).toBeDefined();
+    }
+  });
+
   it("lists the members of an object with those of its behaviors, and of built-ins", async () => {
     const context = await sampleContext();
     const names = (owner: string) => membersOf(context, owner, "condition").map(({ name }) => name);

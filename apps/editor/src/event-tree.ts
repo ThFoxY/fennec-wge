@@ -27,6 +27,16 @@ export interface Unit {
 export const itemIndex = ({ start, comments, item }: Unit): number =>
   item === undefined ? start : start + comments.length;
 
+/**
+ * A text of events to show: characters that reorder or hide others are written as `\\u202e`, so
+ * that a line reads as it runs. Never what is edited, or written back.
+ */
+export const toVisible = (text: string): string =>
+  text.replace(
+    /(?!\n)[\p{Cc}\p{Bidi_Control}\u2028\u2029]/gu,
+    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+
 /** Groups the nodes of a container. */
 export function toUnits(nodes: readonly Item[]): Unit[] {
   const units: Unit[] = [];

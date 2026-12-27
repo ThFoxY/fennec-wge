@@ -5,7 +5,15 @@ import {
   formatEventLine,
 } from "@fennec-wge/compiler";
 import { type Element, For, Show } from "solid-js";
-import { type Item, itemIndex, type Path, toUnits, type Unit } from "./event-tree.ts";
+import {
+  type Item,
+  isBlock,
+  itemIndex,
+  type Path,
+  toUnits,
+  toVisible,
+  type Unit,
+} from "./event-tree.ts";
 
 /** What the rows ask of the editor. */
 export interface EventListActions {
@@ -24,8 +32,6 @@ export const toPath = (key: string): Path | undefined =>
   key === "" ? undefined : key.split(".").map(Number);
 
 type Block = EventNode | FunctionDeclarationNode;
-const isBlock = (item: Item | undefined): item is Block =>
-  item?.kind === "event" || item?.kind === "functionDeclaration";
 
 type Region = "tests" | "acts" | "blocks";
 const regionOf = (item: Item): Region =>
@@ -58,7 +64,9 @@ function Row(props: {
       data-path={pathKey(props.path)}
       aria-current={props.actions.selected() === pathKey(props.path) ? "true" : undefined}
       onFocus={() => props.actions.select(props.path)}
-      onClick={({ detail }) => {
+      onClick={({ currentTarget, detail }) => {
+        // Safari does not focus a button clicked, and the keys act on what has the focus.
+        currentTarget.focus();
         props.actions.select(props.path);
         // 0 from the keyboard or a screen reader, 2 for a double click.
         if (detail !== 1) props.actions.open(props.path);
@@ -77,7 +85,7 @@ function Comments(props: {
   return (
     <Show when={props.unit.comments.length > 0}>
       <Row path={[...props.container, props.unit.start]} class="comment" actions={props.actions}>
-        {props.unit.comments.map(({ text }) => `# ${text}`).join("\n")}
+        {toVisible(props.unit.comments.map(({ text }) => `# ${text}`).join("\n"))}
       </Row>
     </Show>
   );
@@ -101,7 +109,7 @@ function Lines(props: {
             <Show when={unit().item}>
               {(item) => (
                 <Row path={[...props.path, itemIndex(unit())]} class="code" actions={props.actions}>
-                  {formatEventLine(item()).replace(/^(when|do) /, "")}
+                  {toVisible(formatEventLine(item()).replace(/^(when|do) /, ""))}
                 </Row>
               )}
             </Show>
@@ -153,7 +161,7 @@ export function Nodes(props: {
                   return (
                     <div class={isDisabled() ? "event disabled" : "event"}>
                       <Row path={path()} class="event-name" actions={props.actions}>
-                        {shown().kind === "event" ? name() : formatEventLine(shown())}
+                        {toVisible(shown().kind === "event" ? name() : formatEventLine(shown()))}
                         {isDisabled() ? " (disabled)" : ""}
                       </Row>
                       <div class="event-body">

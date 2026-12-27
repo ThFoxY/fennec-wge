@@ -55,8 +55,12 @@ export function addBlock(
   // A function is at the top level, and so is what comes after one of its lines.
   const isTop = block.kind === "functionDeclaration" || after === undefined;
   const [container, last] = isTop ? [[], after?.[0] ?? sheet.items.length - 1] : splitPath(after);
-  const next = changeNodes(sheet, container, (nodes) => nodes.toSpliced(last + 1, 0, block));
-  return { sheet: next, path: [...container, last + 1] };
+  // A comment selected stays with what it is about.
+  const nodes = nodesOf(sheet, container);
+  const unit = unitAt(nodes, last);
+  const index = unit === undefined ? nodes.length : unit.start + nodesIn(unit).length;
+  const next = changeNodes(sheet, container, (all) => all.toSpliced(index, 0, block));
+  return { sheet: next, path: [...container, index] };
 }
 
 /** Adds an event at the end of the body of another. */
@@ -127,12 +131,20 @@ function rowsAround(units: readonly Unit[], unit: Unit): (readonly Unit[])[] {
       .map((one) => [one]);
   }
   const groups: Unit[][] = [];
+  let apart: Unit[] = [];
   for (const other of units) {
-    if (other.item?.kind === "condition") groups.push([other]);
-    else if (other.item?.kind === "or") groups.at(-1)?.push(other);
+    if (other.item === undefined) {
+      apart.push(other);
+      continue;
+    }
+    // Comments apart inside a group belong to it.
+    if (other.item.kind === "condition") groups.push([other]);
+    else if (other.item.kind === "or") groups.at(-1)?.push(...apart, other);
+    apart = [];
   }
   if (item.kind === "condition") return groups;
-  return groups.find((group) => group.includes(unit))?.map((one) => [one]) ?? [];
+  const group = groups.find((candidate) => candidate.includes(unit)) ?? [];
+  return group.filter((one) => one.item !== undefined).map((one) => [one]);
 }
 
 /**

@@ -8,7 +8,7 @@ import {
   type Statement,
   type ValueDraft,
 } from "./event-line.ts";
-import { membersOf, type SheetContext, variablesOf } from "./event-members.ts";
+import { membersOf, menuOf, ownersOf, type SheetContext, variablesOf } from "./event-members.ts";
 import { FormulaField, ValueField } from "./value-field.tsx";
 
 /** What is not an object or a built-in, in the first menu. */
@@ -106,8 +106,15 @@ export function StatementFields(props: {
       return isAction && inFunction !== undefined;
     }),
   );
-  const owners = (all: readonly { readonly name: string }[]) =>
-    all.map(({ name }) => name).filter((name) => membersOf(context, name, kind).length > 0);
+  const owners = [...ownersOf(context, kind)];
+  /** The object chosen: it stays in the menu, however long. */
+  const chosenOwner = () => {
+    const now = props.statement;
+    return now.kind === "member" && !builtIns.includes(now.owner) ? now.owner : "";
+  };
+  const builtIns = context.providers
+    .map(({ name }) => name)
+    .filter((name) => membersOf(context, name, kind).length > 0);
 
   /** The fields of the values a condition, an action or a function takes. */
   const Values = (values: { readonly name: string; readonly of: readonly ValueDraft[] }) => {
@@ -152,8 +159,8 @@ export function StatementFields(props: {
           </option>
           <For
             each={[
-              { group: "Objects", names: owners(context.objects) },
-              { group: "Built-in", names: owners(context.providers) },
+              { group: "Objects", names: menuOf(owners, chosenOwner()) },
+              { group: "Built-in", names: builtIns },
             ].filter(({ names }) => names.length > 0)}
           >
             {({ group, names }) => (
@@ -243,7 +250,7 @@ export function StatementFields(props: {
                   set({ kind: "assignment", target, operator: "=", value: firstOf(target) });
                 }}
               >
-                <For each={[...variables.keys()]}>
+                <For each={menuOf(variables.keys(), now().target)}>
                   {(name) => (
                     <option value={name} selected={name === now().target}>
                       {name}

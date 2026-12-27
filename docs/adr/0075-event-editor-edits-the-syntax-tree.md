@@ -36,7 +36,9 @@ calculation, although menus cannot offer them all.
   stays in its group. When the `when` of a group goes, its next `or` takes its place.
 - **Functions are in the same list**, those of a scene and the shared ones. Their first line is
   edited as text.
-- **A sheet of more than 5,000 lines is not shown**: it would freeze the page.
+- **What would freeze the page is not shown**: a sheet of more than 5,000 lines or 32 events
+  inside each other, and the entries of a menu after the first 1,000. The file, or the text of
+  a line, can still have them.
 
 Rejected alternatives:
 

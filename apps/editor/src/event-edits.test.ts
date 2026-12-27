@@ -1,5 +1,6 @@
 import {
   type EventLine,
+  formatEventLine,
   formatEventSheet,
   parseEventLine,
   parseEventSheet,
@@ -108,6 +109,67 @@ ${lines(SHEET, 5, 13).join("\n")}
   });
 });
 
+/** Every body of up to five lines of these kinds that the parser accepts. */
+function* smallSheets(): Generator<string> {
+  const kinds = ["  when A.a", "  or not A.b", "  # c", "  # apart\n", "  do A.d"];
+  const bodies = function* (length: number): Generator<string[]> {
+    if (length === 0) yield [];
+    else for (const body of bodies(length - 1)) for (const kind of kinds) yield [...body, kind];
+  };
+  for (let length = 1; length <= 5; length++) {
+    for (const body of bodies(length)) {
+      const written = body.map((row, index) => {
+        const isCall = /A\.[a-z]$/.test(row);
+        return isCall ? `${row}${index}()` : row.replace(/c$|apart/, (word) => word + index);
+      });
+      const sheet = `event\n${written.join("\n")}\nevent\n`;
+      if (parseEventSheet(sheet).issues.length === 0) yield formatEventSheet(read(sheet));
+    }
+  }
+}
+const wordsOf = (all: string) =>
+  all
+    .split("\n")
+    .filter(Boolean)
+    .map((row) => row.trim().replace(/^(when|or) /, ""))
+    .sort();
+/** The groups of tests of the first event, whatever their order. */
+const groupsOf = (all: string) => {
+  const [event] = read(all).items;
+  const groups: string[][] = [];
+  for (const item of event?.kind === "event" ? event.body : []) {
+    if (item.kind === "condition") groups.push([]);
+    if (item.kind === "condition" || item.kind === "or") {
+      groups.at(-1)?.push(formatEventLine(item).replace(/^(when|or) /, ""));
+    }
+  }
+  return groups.map((group) => group.sort().join()).sort();
+};
+
+it("moves and removes any line of small events, and loses nothing else", () => {
+  let count = 0;
+  for (const sheet of smallSheets()) {
+    const [event] = read(sheet).items;
+    if (event?.kind !== "event") continue;
+    event.body.forEach((item, index) => {
+      for (const step of [-1, 1] as const) {
+        const moved = text(moveItem(read(sheet), [0, index], step));
+        if (wordsOf(moved).join() !== wordsOf(sheet).join()) expect(moved).toBe(sheet);
+        if (groupsOf(moved).join(";") !== groupsOf(sheet).join(";")) expect(moved).toBe(sheet);
+        count++;
+      }
+      if (item.kind === "comment") return;
+      const left = wordsOf(text(removeItem(read(sheet), [0, index])));
+      const line = formatEventLine(item).replace(/^(when|or) /, "");
+      const gone = wordsOf(sheet).filter((word) => !left.includes(word));
+      if (!gone.includes(line) || gone.some((word) => word !== line && !word.startsWith("# c"))) {
+        expect(gone).toEqual([line]);
+      }
+    });
+  }
+  expect(count).toBeGreaterThan(1000);
+});
+
 describe("removeItem", () => {
   it("takes the comments of an event with it, not those apart", () => {
     const edited = removeItem(read(SHEET), WALK);
@@ -150,7 +212,9 @@ describe("adding", () => {
     const sheet = read(SHEET);
     expect(text(addBlock(sheet, NEW_EVENT))).toBe(`${SHEET}\nevent\n`);
     expect(addBlock(sheet, NEW_EVENT, WALK).path).toEqual([3]);
-    expect(addBlock(sheet, NEW_EVENT, [2, 5]).path).toEqual([2, 6]);
+    expect(addBlock(sheet, NEW_EVENT, [2, 6]).path).toEqual([2, 7]);
+    // From its comment too, which stays with it.
+    expect(addBlock(sheet, NEW_EVENT, [1]).path).toEqual([3]);
     expect(shown(addSubEvent(sheet, LAST))).toBe("event");
     expect(text(addBlock(read(""), NEW_EVENT))).toBe("event\n");
   });

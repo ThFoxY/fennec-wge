@@ -2,6 +2,7 @@
 import type { EventNode } from "@fennec-wge/compiler";
 import { createSignal, For, Show, untrack } from "solid-js";
 import { type EventSettings, eventSettings } from "./event-edits.ts";
+import { menuOf } from "./event-members.ts";
 import { CheckField } from "./fields.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 
@@ -21,6 +22,15 @@ export function EventDialog(
   },
 ) {
   const [settings, setSettings] = createSignal(untrack(() => eventSettings(props.event)));
+  // A disabled event may name an object removed.
+  const objects = untrack(() => {
+    const { forEach } = settings();
+    const { objects } = props;
+    return menuOf(
+      forEach === "" || objects.includes(forEach) ? objects : [forEach, ...objects],
+      forEach,
+    );
+  });
   const change = (values: Partial<EventSettings>) => setSettings((now) => ({ ...now, ...values }));
   return (
     <FormDialog
@@ -45,7 +55,7 @@ export function EventDialog(
           <option value="" selected={settings().forEach === ""}>
             once, for all the instances together
           </option>
-          <For each={props.objects}>
+          <For each={objects}>
             {(name) => (
               <option value={name} selected={name === settings().forEach}>
                 for each {name}, one by one

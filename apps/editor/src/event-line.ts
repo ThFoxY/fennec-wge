@@ -235,5 +235,10 @@ export function toDraft(line: EventLine, context: SheetContext): LineDraft | und
         ? context.functions.some(({ name }) => name === statement.name) &&
           parameters.length === statement.values.length
         : statement.kind !== "assignment" || variablesOf(context).has(statement.target);
-  return known ? draft : undefined;
+  const values = "values" in statement ? statement.values : [];
+  const names = new Set(context.objects.map(({ name }) => formatObjectName(name)));
+  const hasObjects = parameters.every(
+    ({ type }, index) => type !== "object" || names.has(values[index]?.text ?? ""),
+  );
+  return known && hasObjects ? draft : undefined;
 }

@@ -7,7 +7,7 @@ import {
   type EventSheetObject,
   FUNCTION_NAMES,
   type FunctionDeclarationNode,
-  formatObjectName,
+  formatOwner,
 } from "@fennec-wge/compiler";
 import type { EventMemberInfo, ParameterInfo } from "@fennec-wge/runtime";
 
@@ -40,12 +40,18 @@ const toMembers = (owner: MemberOwner, kind: MemberKind, prefix = ""): Member[] 
 /** The members of an object, its behaviors included, or of a built-in, by its name. */
 export function membersOf(context: SheetContext, owner: string, kind: MemberKind): Member[] {
   const object = context.objects.find(({ name }) => name === owner);
-  if (object === undefined) {
-    return toMembers(
-      context.providers.find(({ name }) => name === owner),
-      kind,
-    );
-  }
+  if (object !== undefined) return objectMembers(context, object, kind);
+  return toMembers(
+    context.providers.find(({ name }) => name === owner),
+    kind,
+  );
+}
+
+function objectMembers(
+  context: SheetContext,
+  object: EventSheetObject,
+  kind: MemberKind,
+): Member[] {
   const type = context.objectTypes.find((candidate) => candidate.type === object.type);
   return [
     ...toMembers(type, kind),
@@ -79,12 +85,29 @@ export function variablesOf(context: SheetContext): Map<string, "number" | "stri
   };
   add("scene", context.sceneVariables);
   add("game", context.gameVariables);
-  for (const { name, variables } of context.objects) add(ownerText(name), variables);
+  for (const { name, variables } of context.objects) add(formatOwner(name), variables);
   return found;
 }
 
-/** `game` and `scene` alone are words of events: an object so named needs quotes too. */
-const ownerText = (name: string): string => formatObjectName(name);
+/**
+ * Most entries of a menu: more would freeze the page.
+ * shortcut: the rest can only be written as text, until menus can be searched.
+ */
+const MAX_ENTRIES = 1000;
+
+/** The first entries of a long menu, and the one chosen wherever it is. */
+export function menuOf(names: Iterable<string>, chosen: string): readonly string[] {
+  const all = [...names];
+  const first = all.slice(0, MAX_ENTRIES);
+  return all.includes(chosen) && !first.includes(chosen) ? [chosen, ...first] : first;
+}
+
+/** The names of the objects that have members of a kind. */
+export function* ownersOf(context: SheetContext, kind: MemberKind): Generator<string> {
+  for (const object of context.objects) {
+    if (objectMembers(context, object, kind).length > 0) yield object.name;
+  }
+}
 
 /** What can be put in a calculation, by group. */
 export function valuesOf(
@@ -95,10 +118,17 @@ export function valuesOf(
     `${owner}.${name}(${info.parameters.map((parameter) => parameter.name).join(", ")})`;
   const groups = [
     { group: "Values of the function", values: parameters },
-    { group: "Variables", values: [...variablesOf(context).keys()] },
-    ...[...context.objects, ...context.providers].map(({ name }) => ({
+    { group: "Variables", values: menuOf(variablesOf(context).keys(), "") },
+    // Each object has several values.
+    ...context.objects.slice(0, MAX_ENTRIES / 5).map((object) => ({
+      group: object.name,
+      values: objectMembers(context, object, "value").map((member) =>
+        call(formatOwner(object.name), member),
+      ),
+    })),
+    ...context.providers.map(({ name }) => ({
       group: name,
-      values: membersOf(context, name, "value").map((member) => call(ownerText(name), member)),
+      values: membersOf(context, name, "value").map((member) => call(name, member)),
     })),
     {
       group: "Functions",

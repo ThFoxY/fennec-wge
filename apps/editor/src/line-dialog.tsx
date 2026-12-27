@@ -7,8 +7,10 @@ import {
 import { createSignal, flush, Show, untrack } from "solid-js";
 import { canonicalLine, draftText, type LineDraft, readLine, toDraft } from "./event-line.ts";
 import type { SheetContext } from "./event-members.ts";
+import { toVisible } from "./event-tree.ts";
 import { CheckField } from "./fields.tsx";
 import { FormDialog } from "./form-dialog.tsx";
+import { ProjectStorageError } from "./project-storage.ts";
 import { Options, StatementFields, subjectOf } from "./statement-fields.tsx";
 import { InsertField } from "./value-field.tsx";
 
@@ -52,9 +54,17 @@ export function LineDialog(props: {
     setMistake("");
     setAsText(true);
   };
+  /** Reads the text of a line of the kind this dialog is for. */
+  const readOwn = (written: string): EventLine => {
+    const read = readLine(written);
+    if ((read.kind === "condition" || read.kind === "or") !== isAction) return read;
+    throw new ProjectStorageError(
+      isAction ? "An action starts with do" : "A condition starts with when, or with or",
+    );
+  };
   const toMenus = () => {
     try {
-      const read = toDraft(readLine(text()), context);
+      const read = toDraft(readOwn(text()), context);
       if (read === undefined) {
         setMistake("Menus cannot show this line: a name in it is not in the project");
         return;
@@ -68,7 +78,7 @@ export function LineDialog(props: {
   };
   const submit = () => {
     try {
-      const read = readLine(asText() ? text() : draftText(draft()));
+      const read = readOwn(asText() ? text() : draftText(draft()));
       setMistake("");
       return props.onSubmit(read);
     } catch (error) {
@@ -136,11 +146,13 @@ export function LineDialog(props: {
         </Show>
         <InsertField
           context={context}
+          isNew={line === undefined}
           parameters={(inFunction?.parameters ?? []).map(({ name }) => name)}
         />
         <Show when={subjectOf(statement()) !== ""}>
           <p>
-            In the file: <code>{canonicalLine(draftText(draft())) ?? draftText(draft())}</code>
+            In the file:{" "}
+            <code>{toVisible(canonicalLine(draftText(draft())) ?? draftText(draft()))}</code>
           </p>
         </Show>
       </Show>

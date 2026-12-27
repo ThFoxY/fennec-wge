@@ -5,7 +5,7 @@
 import type { EventLine, EventSheet, FunctionDeclarationNode } from "@fennec-wge/compiler";
 import { formatEventLine } from "@fennec-wge/compiler";
 import type { Project } from "@fennec-wge/format";
-import { createMemo, createSignal, flush, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, Show } from "solid-js";
 import { CommentDialog, EventDialog, FunctionDialog } from "./event-dialogs.tsx";
 import {
   addBlock,
@@ -36,7 +36,8 @@ type Dialog =
       readonly path?: Path;
       readonly isAction: boolean;
     }
-  | { readonly kind: "event" | "comment"; readonly path: Path }
+  | { readonly kind: "event"; readonly path: Path; readonly isLoop?: boolean }
+  | { readonly kind: "comment"; readonly path: Path }
   | { readonly kind: "function"; readonly path?: Path };
 
 const isTest = (item: Item) => item.kind === "condition" || item.kind === "or";
@@ -69,7 +70,18 @@ export function EventEditor(props: {
     return item && path ? { path, item } : undefined;
   });
 
-  const focus = (path: Path | undefined) => {
+  // Undo changes the sheet too: the path selected may then be that of another item.
+  createEffect(text, () => {
+    const focused = document.activeElement?.closest<HTMLElement>("[data-path]");
+    setSelected(focused && list?.contains(focused) ? (focused.dataset["path"] ?? "") : "");
+  });
+
+  const focus = (wanted: Path | undefined) => {
+    let path = wanted;
+    // Comments may have moved out of an event: then the event itself.
+    while (path !== undefined && itemAt(sheet(), path) === undefined) {
+      path = path.length > 1 ? path.slice(0, -1) : undefined;
+    }
     setSelected(path === undefined ? "" : pathKey(path));
     flush();
     const row = path && list?.querySelector<HTMLElement>(`[data-path="${pathKey(path)}"]`);
@@ -116,7 +128,7 @@ export function EventEditor(props: {
       case "event":
         return openDialog({ kind: "event", path });
       case "forEach":
-        return openDialog({ kind: "event", path: path.slice(0, -1) });
+        return openDialog({ kind: "event", path: path.slice(0, -1), isLoop: true });
       case "functionDeclaration":
         return openDialog({ kind: "function", path });
       default:
@@ -187,6 +199,7 @@ export function EventEditor(props: {
       type="button"
       disabled={
         props.busy ||
+        read().isTooLong ||
         (tool.needs === "selection" && current() === undefined) ||
         (tool.needs === "event" && current()?.item.kind !== "event") ||
         (tool.needs === "block" && block() === undefined)
@@ -303,6 +316,8 @@ export function EventEditor(props: {
               return item?.kind === "event" ? (
                 <EventDialog
                   {...common}
+                  // Not from the row of its loop: it would remove the whole event.
+                  onRemove={shown.isLoop ? undefined : common.onRemove}
                   error={props.error}
                   event={item}
                   objects={props.project.objects.map(({ name }) => name)}

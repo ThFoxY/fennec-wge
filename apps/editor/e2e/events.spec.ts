@@ -52,7 +52,12 @@ test("makes an event with menus only", async ({ page }) => {
   await condition
     .getByRole("combobox", { name: "Condition", exact: true })
     .selectOption("keyPressedByPosition");
-  await condition.getByRole("button", { name: "Choose by pressing a key" }).click();
+  const choose = condition.getByRole("button", { name: "Choose by pressing a key" });
+  // Space is a key to choose, and a key that acts on the button.
+  await choose.press("Space");
+  await page.keyboard.press("Space");
+  await expect(condition.getByLabel("code", { exact: true })).toHaveValue("Space");
+  await choose.click();
   await page.keyboard.press("ArrowUp");
   await expect(condition.getByLabel("code", { exact: true })).toHaveValue("ArrowUp");
   await condition.getByRole("button", { name: "Add" }).click();
@@ -114,6 +119,12 @@ test("changes a line with menus or as text, and refuses a mistake", async ({ pag
   await dialog.getByRole("button", { name: "Edit with menus" }).click();
   await expect(dialog.getByLabel("y", { exact: true })).toHaveValue("Player.lives * 2");
   await dialog.getByLabel("x", { exact: true }).fill("-3");
+  await dialog.getByLabel("y", { exact: true }).press("Home");
+  await dialog.getByLabel("Variable or value").selectOption("abs()");
+  await dialog.getByRole("button", { name: "Insert in the calculation" }).click();
+  await page.keyboard.type("4");
+  await expect(dialog.getByLabel("y", { exact: true })).toHaveValue("abs(4)Player.lives * 2");
+  await dialog.getByLabel("y", { exact: true }).fill("Player.lives * 2");
   await dialog.getByRole("button", { name: "Apply" }).click();
   await expect(dialog).toBeHidden();
   await expect(row(page, "Player.moveBy(-3, Player.lives * 2)")).toBeFocused();
@@ -145,7 +156,13 @@ test("works with the keyboard, and undoes", async ({ page }) => {
     "or Player.lives > 10",
   ]);
   await expect(page.getByText("Unsaved changes")).toBeHidden();
-  await row(page, "Start").focus();
+  // Undo with its button leaves nothing selected: another item may have the same place.
+  await row(page, "Collect").click();
+  await button(page, "New event").click();
+  await button(page, "Undo").click();
+  await expect(button(page, "Remove")).toBeDisabled();
+  // The keys work after a click too.
+  await row(page, "Start").click();
   await page.keyboard.press("Alt+ArrowUp");
   await expect(row(page, "Start")).toBeFocused();
   expect((await rows(page)).slice(0, 2)).toEqual(["# About the level.", "Start"]);

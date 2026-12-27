@@ -3,7 +3,7 @@ import { type EventSheetObject, formatObjectName } from "@fennec-wge/compiler";
 import type { ParameterInfo } from "@fennec-wge/runtime";
 import { createSignal, createUniqueId, For, onSettled, Show, untrack } from "solid-js";
 import type { ValueDraft } from "./event-line.ts";
-import { choicesOf, type SheetContext, valuesOf } from "./event-members.ts";
+import { choicesOf, menuOf, type SheetContext, valuesOf } from "./event-members.ts";
 import { CheckField } from "./fields.tsx";
 
 /** A field for a calculation, as events write it. */
@@ -35,6 +35,8 @@ export function FormulaField(props: {
 export function InsertField(props: {
   readonly context: SheetContext;
   readonly parameters: readonly string[];
+  /** True for a new line, whose fields hold only first values: the value takes their place. */
+  readonly isNew: boolean;
 }) {
   const [picked, setPicked] = createSignal("");
   let row: HTMLElement | undefined;
@@ -51,19 +53,17 @@ export function InsertField(props: {
     const form = row?.closest("form");
     const field = last?.isConnected ? last : form?.querySelector<HTMLInputElement>(".formula");
     if (!field || picked() === "") return;
-    // A field untouched holds only its first value: take its place.
-    const isFresh = field !== last;
-    const [start, end] = isFresh
-      ? [0, field.value.length]
-      : [field.selectionStart ?? 0, field.selectionEnd ?? 0];
+    const { length } = field.value;
+    const [start, end] =
+      field === last
+        ? [field.selectionStart ?? length, field.selectionEnd ?? length]
+        : [props.isNew ? 0 : length, length];
     field.setRangeText(picked(), start, end, "end");
     field.dispatchEvent(new InputEvent("input", { bubbles: true }));
     field.focus();
-    // Inside the parentheses, when a value goes there.
-    if (picked().endsWith("()")) return;
-    const open = field.value.indexOf("(", start);
-    const close = field.value.indexOf(")", start);
-    if (open >= 0 && close > open + 1) field.setSelectionRange(open + 1, close);
+    // What goes in the parentheses is still to write.
+    const open = picked().indexOf("(");
+    if (open >= 0) field.setSelectionRange(start + open + 1, start + picked().length - 1);
   };
   return (
     <div
@@ -95,20 +95,31 @@ export function InsertField(props: {
 /** Waits for a key, and gives its place or its character. */
 function KeyButton(props: { readonly onKey: (event: KeyboardEvent) => void }) {
   const [waiting, setWaiting] = createSignal(false);
+  /** The key chosen is still held: a button acts when Space is released. */
+  let isHeld = false;
   return (
     <button
       type="button"
       aria-pressed={waiting() ? "true" : "false"}
-      onClick={() => setWaiting(true)}
+      onClick={(event) => {
+        // Safari does not focus a button clicked, and the key goes to what has the focus.
+        event.currentTarget.focus();
+        setWaiting(true);
+      }}
       onBlur={() => setWaiting(false)}
       onKeyDown={(event) => {
         if (!waiting()) return;
         event.preventDefault();
+        // Enter, still held after it acted on this button.
+        if (event.repeat) return;
+        isHeld = true;
         setWaiting(false);
         props.onKey(event);
       }}
-      // Space acts on a button when it is released: it would wait again.
-      onKeyUp={(event) => event.preventDefault()}
+      onKeyUp={(event) => {
+        if (isHeld) event.preventDefault();
+        isHeld = false;
+      }}
     >
       {waiting() ? "Press the key now" : "Choose by pressing a key"}
     </button>
@@ -140,15 +151,18 @@ export function ValueField(props: {
   const choices = () => {
     const listed = choicesOf(props.parameter, props.owner);
     const { text } = props.value;
-    return listed === undefined || listed.includes(text) ? listed : [text, ...listed];
+    if (listed === undefined) return undefined;
+    // A text the menu does not have, as a disabled event may hold one.
+    return menuOf(listed.includes(text) ? listed : [text, ...listed], text);
   };
   const setText = (text: string) =>
     props.onChange({ isCalculated: type() !== "string" || isCalculated(), text });
   const switchTo = (calculated: boolean) => {
     const { text } = props.value;
     setCalculated(calculated);
-    if (type() === "boolean") props.onChange({ isCalculated: true, text: "true" });
-    else if (calculated) props.onChange({ isCalculated: true, text: JSON.stringify(text) });
+    if (type() === "boolean") {
+      props.onChange({ isCalculated: true, text: YES_OR_NO.test(text) ? text : "true" });
+    } else if (calculated) props.onChange({ isCalculated: true, text: JSON.stringify(text) });
     else props.onChange({ isCalculated: false, text: plainText(text) ?? choices()?.[0] ?? "" });
   };
   const description = () => (
@@ -165,12 +179,14 @@ export function ValueField(props: {
         <label>
           {props.parameter.name}
           <select aria-describedby={id} onChange={(event) => setText(event.currentTarget.value)}>
-            <For each={props.context.objects}>
-              {({ name }) => (
-                <option
-                  value={formatObjectName(name)}
-                  selected={formatObjectName(name) === props.value.text}
-                >
+            <For
+              each={menuOf(
+                props.context.objects.map(({ name }) => formatObjectName(name)),
+                props.value.text,
+              )}
+            >
+              {(name) => (
+                <option value={name} selected={name === props.value.text}>
                   {name}
                 </option>
               )}
