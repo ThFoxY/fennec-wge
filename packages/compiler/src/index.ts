@@ -21,6 +21,7 @@ export {
   formatEventSheet,
   formatExpression,
   formatObjectName,
+  formatOwner,
 } from "./format-sheet.ts";
 export type { EventSheetIssue, EventSheetIssueCode } from "./issues.ts";
 export { findObjectReferences, renameInSheet, type SheetRenames } from "./object-references.ts";

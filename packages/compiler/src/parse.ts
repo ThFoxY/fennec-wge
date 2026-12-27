@@ -58,6 +58,11 @@ export function parseEventSheet(text: string): ParseResult {
   let inFunction = false;
   let pending: CommentNode[] = [];
   let blank = false;
+  /** Puts the comments read before a line with it: one by one, as there may be too many to spread. */
+  const moveComments = (nodes: (BodyItem | SheetItem)[]): void => {
+    for (const comment of pending) nodes.push(comment);
+    pending = [];
+  };
 
   const lines = text.split("\n");
   if (lines.at(-1) === "") lines.pop();
@@ -75,6 +80,12 @@ export function parseEventSheet(text: string): ParseResult {
     if (rest.startsWith("#")) {
       const after = rest.slice(1);
       const text = (after.startsWith(" ") ? after.slice(1) : after).trimEnd();
+      const broken = /[\r\u2028\u2029]/.exec(text);
+      if (broken !== null) {
+        const message = "A comment holds a line break: write its text on two lines, each with #";
+        issues.push({ code: "event-syntax", line, column: content.indexOf("#") + 1, message });
+        return;
+      }
       pending.push({ kind: "comment", text, line, blankLineBefore });
       return;
     }
@@ -98,8 +109,8 @@ export function parseEventSheet(text: string): ParseResult {
         const node = readFunctionHeader(reader, line, blankLineBefore);
         open.length = 0;
         inFunction = true;
-        items.push(...pending, node);
-        pending = [];
+        moveComments(items);
+        items.push(node);
         open.push({ body: node.body as BodyItem[], phase: 0 });
         return;
       }
@@ -111,12 +122,12 @@ export function parseEventSheet(text: string): ParseResult {
         if (parent === undefined) inFunction = false;
         const container: (BodyItem | SheetItem)[] = parent === undefined ? items : parent.body;
         if (parent !== undefined) parent.phase = 2;
-        container.push(...pending, node);
-        pending = [];
+        moveComments(container);
+        container.push(node);
         open.push({ body: node.body as BodyItem[], phase: 0 });
         return;
       }
-      const what = LINE_KINDS[keyword ?? ""];
+      const what = LINE_KINDS.get(keyword ?? "");
       if (what === undefined) {
         throw new LineError(
           column,
@@ -134,25 +145,25 @@ export function parseEventSheet(text: string): ParseResult {
       const owner = open[level - 1] as OpenBlock;
       const node = readBodyLine(keyword as string, reader, line, blankLineBefore);
       place(node, owner, inFunction, column);
-      owner.body.push(...pending, node);
-      pending = [];
+      moveComments(owner.body);
+      owner.body.push(node);
     } catch (error) {
       if (!(error instanceof LineError)) throw error;
       issues.push({ code: "event-syntax", line, column: error.column, message: error.message });
     }
   });
-  items.push(...pending);
+  moveComments(items);
   return { sheet: { items }, issues };
 }
 
 /** What each body line is called in errors, by its first word. */
-const LINE_KINDS: Readonly<Record<string, string>> = {
-  when: "A condition",
-  or: "An or line",
-  for: "A for each line",
-  do: "An action",
-  return: "A return line",
-};
+const LINE_KINDS: ReadonlyMap<string, string> = new Map([
+  ["when", "A condition"],
+  ["or", "An or line"],
+  ["for", "A for each line"],
+  ["do", "An action"],
+  ["return", "A return line"],
+]);
 
 function readBodyLine(
   keyword: string,

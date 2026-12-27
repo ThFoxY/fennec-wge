@@ -157,7 +157,7 @@ export function formatObjectName(owner: string): string {
 }
 
 /** An owner in quotes when it is not a plain word, or when it would read as a scope. */
-function formatOwner(owner: string): string {
+export function formatOwner(owner: string): string {
   return BARE_OWNER.test(owner) && !RESERVED_OWNERS.has(owner) ? owner : JSON.stringify(owner);
 }
 

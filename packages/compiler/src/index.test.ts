@@ -14,6 +14,7 @@ describe("@fennec-wge/compiler public API", () => {
       "formatEventSheet",
       "formatExpression",
       "formatObjectName",
+      "formatOwner",
       "parseEventLine",
       "parseEventSheet",
       "renameInSheet",
