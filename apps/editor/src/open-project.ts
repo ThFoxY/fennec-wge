@@ -9,6 +9,7 @@ import {
   type ImageSettings,
   imageSettingsPath,
   loadProject,
+  MANIFEST_PATH,
   type Problem,
   type Project,
   sortProblems,
@@ -211,7 +212,7 @@ export async function saveProject(open: OpenProject): Promise<OpenProject> {
   const remove = [...known].filter((path) => !text.has(path));
   if (write.size > 0 || remove.length > 0) {
     const now = await storage.list();
-    refuseCaseClashes(write.keys(), now.keys());
+    refuseCaseClashes(open, write.keys(), now.keys());
     await refuseOutsideChanges(open, { write, remove }, now);
     // A save that failed halfway may have removed some already.
     const changes = { write, remove: remove.filter((path) => now.has(path)) };
@@ -272,18 +273,27 @@ async function keepHistory(
   };
 }
 
+/** Tells whether a project was never saved: opening it again would find nothing. */
+function isNew({ saved }: OpenProject): boolean {
+  return !saved.files.has(MANIFEST_PATH);
+}
+
 /**
  * On Windows and macOS, `Coin.object.json` and `coin.object.json` are one file: writing one
  * would replace the other. Refuses to write next to a file or folder that differs by case.
  */
-function refuseCaseClashes(written: Iterable<string>, stored: Iterable<string>): void {
+function refuseCaseClashes(
+  open: OpenProject,
+  written: Iterable<string>,
+  stored: Iterable<string>,
+): void {
   const present = new Set([...stored].flatMap(withFolders));
   const byLowerCase = new Map([...present].map((path) => [path.toLowerCase(), path]));
   for (const path of [...written].flatMap(withFolders)) {
     const other = byLowerCase.get(path.toLowerCase());
     if (other === undefined || present.has(path)) continue;
     throw new ProjectStorageError(
-      `Cannot save: rename ${other} to ${path} first, then open the project again. Some systems take them for the same file`,
+      `Cannot save: rename ${other} to ${path} first, then ${isNew(open) ? "save" : "open the project"} again. Some systems take them for the same file`,
     );
   }
 }
@@ -314,6 +324,11 @@ async function refuseOutsideChanges(
     const before =
       open.saved.images.get(path) ?? (text === undefined ? undefined : new Blob([text]));
     if (await sameContent(found, before)) continue;
+    if (isNew(open)) {
+      throw new ProjectStorageError(
+        `Cannot save: ${path} is now in ${open.storage.name}, but was not when this project was created. Move it away, then save again`,
+      );
+    }
     throw new ProjectStorageError(
       `Cannot save: ${path} was changed outside the editor since the project was opened. Open the project again to get that change; the edits made here will be lost`,
     );

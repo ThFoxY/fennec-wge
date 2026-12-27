@@ -75,6 +75,23 @@ describe("folderStorage", () => {
     expect([...(await folderStorage(access).list()).keys()]).toEqual(["fennec.json"]);
   });
 
+  it("does not write in a folder whose name differs by case, even an empty one", async () => {
+    const { access } = memoryFolder(["Scenes/.keep", "objects/coin.object.json"]);
+    const written: string[] = [];
+    const storage = folderStorage({
+      ...access,
+      writeFile: async (path) => void written.push(path),
+    });
+    const write = (...paths: string[]) =>
+      storage.apply({ write: new Map(paths.map((path) => [path, new Blob()])), remove: [] });
+    await expect(write("fennec.json", "scenes/level-1/scene.json")).rejects.toThrow(
+      "in game, rename Scenes to scenes first",
+    );
+    expect(written).toEqual([]);
+    await write("objects/rock.object.json", "assets/a/hero.png");
+    expect(written).toHaveLength(2);
+  });
+
   it("says which file failed and why, and lets bugs through", async () => {
     const { access } = memoryFolder(["objects/locked.object.json"]);
     await expect(folderStorage(access).list()).rejects.toThrow(

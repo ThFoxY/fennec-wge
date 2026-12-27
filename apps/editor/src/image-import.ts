@@ -9,7 +9,7 @@ import { gridSize } from "@fennec-wge/renderer";
 const MAX_GRID_NUMBER = 16_384;
 
 /** Names every system accepts: Windows refuses a final dot or space, and `con`, `nul`… */
-const FOLDER_OR_FILE =
+export const FOLDER_OR_FILE =
   /^(?!(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$))[a-z0-9_-](?:[a-z0-9 _.-]*[a-z0-9_-])?$/i;
 
 /** The path proposed for a file: `My Hero.PNG` → `assets/my-hero.png`. */

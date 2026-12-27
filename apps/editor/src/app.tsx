@@ -8,7 +8,6 @@ import {
   type ProjectImage,
   type ProjectSettings,
   readImageSize,
-  toSlug,
 } from "@fennec-wge/format";
 import { isTauri } from "@tauri-apps/api/core";
 import { createMemo, createSignal, flush, onSettled, Show } from "solid-js";
@@ -20,6 +19,7 @@ import {
   createProject,
   type NewObject,
   type NewScene,
+  zipFolder,
 } from "./create-project.ts";
 import { type EditedImage, ImageDialog } from "./image-dialog.tsx";
 import { suggestImagePath } from "./image-import.ts";
@@ -159,7 +159,8 @@ export function App() {
   /** Opens what the user picks. Gives true once it is open. */
   const openFrom = async (
     pick: () => Promise<ProjectStorage | undefined>,
-    read: (storage: ProjectStorage) => Promise<OpenProject> = openProject,
+    /** Reads the project; undefined when the user cancelled in the meantime. */
+    read: (storage: ProjectStorage) => Promise<OpenProject | undefined> = openProject,
   ) => {
     let opened = false;
     await run(async () => {
@@ -169,7 +170,9 @@ export function App() {
       // The desktop app answers later, with a promise, unlike browsers.
       const question = "Open another project and lose the unsaved changes?";
       if (unsaved() && !(await window.confirm(question))) return;
-      setOpen(await read(storage));
+      const next = await read(storage);
+      if (next === undefined) return;
+      setOpen(next);
       opened = true;
     });
     return opened;
@@ -183,8 +186,11 @@ export function App() {
       async () =>
         canPickFolder()
           ? pickFolder("Pick an empty folder for the project")
-          : newZipStorage(toSlug(name) || "game", download),
-      (storage) => createProject(storage, name, settings),
+          : newZipStorage(zipFolder(name), download),
+      async (storage) => {
+        const created = await createProject(storage, name, settings);
+        return creating() === "project" ? created : undefined;
+      },
     );
 
   const newScene = (scene: NewScene) => {

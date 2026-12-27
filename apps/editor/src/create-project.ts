@@ -8,7 +8,9 @@ import {
   createId,
   DEFAULT_IMAGE_SETTINGS,
   imageSettingsPath,
+  MANIFEST_PATH,
   type ObjectDefinition,
+  type Problem,
   type Project,
   type ProjectScene,
   type ProjectSettings,
@@ -17,7 +19,8 @@ import {
   saveProject,
   toSlug,
 } from "@fennec-wge/format";
-import { editFiles, type OpenProject, withFiles } from "./open-project.ts";
+import { FOLDER_OR_FILE } from "./image-import.ts";
+import { editFiles, isBlocked, type OpenProject, withFiles } from "./open-project.ts";
 import { type ProjectStorage, ProjectStorageError } from "./project-storage.ts";
 import { readFiles } from "./read-project.ts";
 
@@ -44,6 +47,17 @@ function toScene(scene: NewScene, id: string): ProjectScene {
   return { definition: { ...scene, id, folder: "", layers, variables: {} }, instances: [] };
 }
 
+/** Why a project cannot be created. No project opens to show the file, so the message names it. */
+function refusal({ file, message }: Problem): ProjectStorageError {
+  return new ProjectStorageError(file === MANIFEST_PATH ? message : `${file}: ${message}`);
+}
+
+/** The folder of a new project in its zip: a name every system can create. */
+export function zipFolder(projectName: string): string {
+  const slug = toSlug(projectName);
+  return FOLDER_OR_FILE.test(slug) ? slug : "game";
+}
+
 /**
  * Starts a project in a storage that holds none, with one empty scene. Nothing is written
  * before the user saves. Images already there become part of it, and no file is replaced.
@@ -61,6 +75,9 @@ export async function createProject(
       `${storage.name} already holds ${path}. Open that project, or pick another folder`,
     );
   }
+  // Names in another case, such as Scenes/, or files too deep: saving would refuse them later,
+  // when the project made here is only in memory.
+  if (found.problems[0] !== undefined) throw refusal(found.problems[0]);
   const { width, height } = settings;
   const startSceneId = createId();
   const scene = { name: "Level 1", width, height, backgroundColor: DEFAULT_BACKGROUND };
@@ -84,7 +101,7 @@ export async function createProject(
     { ...found, files },
   );
   const error = open.problems.find(({ severity, fixable }) => severity === "error" && !fixable);
-  if (error !== undefined) throw new ProjectStorageError(error.message);
+  if (error !== undefined) throw refusal(error);
   return open;
 }
 
@@ -93,8 +110,8 @@ function add(open: OpenProject, name: string, change: (project: Project) => Proj
   if (toSlug(name) === "") {
     throw new ProjectStorageError("The name must contain at least one Latin letter or digit");
   }
-  // editFiles refuses a project that cannot be read, and says why.
-  if (open.project === undefined) return editFiles(open, new Map());
+  // editFiles refuses a project with errors, and says so. They may be names that clash.
+  if (open.project === undefined || isBlocked(open)) return editFiles(open, new Map());
   try {
     return editFiles(open, saveProject(change(open.project), open.current.files));
   } catch (error) {

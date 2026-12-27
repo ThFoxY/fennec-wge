@@ -1,7 +1,13 @@
 import type { ProjectSettings } from "@fennec-wge/format";
 import { unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { addObject, addScene, createProject, suggestObjectName } from "./create-project.ts";
+import {
+  addObject,
+  addScene,
+  createProject,
+  suggestObjectName,
+  zipFolder,
+} from "./create-project.ts";
 import { memoryStorage } from "./memory-storage.fixture.ts";
 import { hasUnsavedChanges, openProject, saveProject, undo } from "./open-project.ts";
 import { sampleFiles } from "./project-files.fixture.ts";
@@ -62,6 +68,35 @@ describe("createProject", () => {
     },
   );
 
+  it.each(["Fennec.json", "Scenes/level-1/scene.json", "scenes/a/b/scene.json"])(
+    "refuses at once a folder that holds %s, which saving would refuse",
+    async (path) => {
+      const { storage } = memoryStorage(new Map([[path, "{}"]]));
+      await expect(createProject(storage, "My Game", SETTINGS)).rejects.toThrow(
+        path.split("/").slice(0, 2).join("/").replace("Scenes/level-1", "Scenes"),
+      );
+    },
+  );
+
+  it("names the file that prevents it", async () => {
+    const { storage } = memoryStorage(new Map([["assets/broken.png", "not an image"]]));
+    await expect(createProject(storage, "My Game", SETTINGS)).rejects.toThrow("assets/broken.png");
+  });
+
+  it("keeps a project that cannot be saved yet, and says how to save it", async () => {
+    const { storage, blobs } = memoryStorage(new Map());
+    const open = await createProject(storage, "My Game", SETTINGS);
+    blobs.set(".gitignore", new Blob(["node_modules/\n"]));
+    await expect(saveProject(open)).rejects.toThrow(/\.gitignore is now in sample.+save again$/);
+    blobs.delete(".gitignore");
+    blobs.set("Scenes/notes.txt", new Blob());
+    await expect(saveProject(open)).rejects.toThrow(
+      "rename Scenes to scenes first, then save again",
+    );
+    blobs.delete("Scenes/notes.txt");
+    expect((await saveProject(open)).problems).toEqual([]);
+  });
+
   it("refuses a name the format refuses", async () => {
     const { storage } = memoryStorage(new Map());
     await expect(createProject(storage, "", SETTINGS)).rejects.toThrow("must not be empty");
@@ -113,6 +148,23 @@ describe("addScene", () => {
     const open = await sample();
     expect(() => addScene(open, { ...SCENE, name })).toThrow(message);
   });
+});
+
+it("asks to fix a project with errors, instead of blaming the new name", async () => {
+  const files = sampleFiles();
+  const coin = files.get("objects/coin.object.json") ?? new Uint8Array();
+  const text = new TextDecoder().decode(coin).replace(/"id": "\w+"/, '"id": "0therc0in001"');
+  files.set("objects/coin-2.object.json", new TextEncoder().encode(text));
+  const open = await openProject(memoryStorage(files).storage);
+  expect(() => addScene(open, SCENE)).toThrow("Fix the errors of the project first");
+});
+
+describe("zipFolder", () => {
+  it.each([
+    ["My Game", "my-game"],
+    ["Con", "game"],
+    ["ゲーム", "game"],
+  ])("puts %s in %s", (name, folder) => expect(zipFolder(name)).toBe(folder));
 });
 
 describe("addObject", () => {
