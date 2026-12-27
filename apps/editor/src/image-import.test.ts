@@ -1,6 +1,7 @@
 import type { ImageGrid } from "@fennec-wge/format";
 import { describe, expect, it } from "vitest";
 import {
+  cellAt,
   changeGrid,
   fitGrid,
   gridError,
@@ -88,4 +89,29 @@ describe("fitGrid and gridError", () => {
     const size = { width: 64, height: 64 };
     expect(gridError(fitGrid({ ...GRID, cellWidth }, size), size)).toMatch(/whole numbers/);
   });
+});
+
+describe("cellAt", () => {
+  const grid = {
+    cellWidth: 16,
+    cellHeight: 8,
+    columns: 3,
+    rows: 2,
+    offsetX: 2,
+    offsetY: 1,
+    spacingX: 4,
+    spacingY: 1,
+  };
+
+  it.each([
+    [2, 1, 0],
+    [17.9, 8.9, 0],
+    [22, 1, 1],
+    [42, 10, 5],
+    [18, 1, undefined],
+    [2, 9, undefined],
+    [1, 1, undefined],
+    [62, 1, undefined],
+    [2, 19, undefined],
+  ])("finds at %s, %s the cell %s", (x, y, cell) => expect(cellAt(grid, x, y)).toBe(cell));
 });

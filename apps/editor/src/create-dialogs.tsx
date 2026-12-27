@@ -2,6 +2,7 @@
 import {
   MAX_SIZE,
   type ProjectSettings,
+  type SceneDefinition,
   TEXTURE_FILTERING_MODES,
   type TextureFiltering,
 } from "@fennec-wge/format";
@@ -15,10 +16,13 @@ import {
   type PictureKind,
   suggestObjectName,
 } from "./create-project.ts";
+import { NumberField } from "./fields.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 import { type EditedImage, Preview } from "./image-dialog.tsx";
+import { VariableFields } from "./variable-fields.tsx";
+import { toRows, type VariableRow } from "./variable-rows.ts";
 
-interface DialogProps<T extends unknown[]> {
+export interface DialogProps<T extends unknown[]> {
   /** Why the last submit failed, or `""`. */
   readonly error: string;
   /** Creates it; the dialog closes when this gives `true`. */
@@ -50,10 +54,10 @@ const LABEL_TYPES: Readonly<Record<NewLabel["type"], string>> = {
   "fennec.counter": "Counter: a number, such as a score",
 };
 
-/** Font size of a new text, in game pixels. */
-const DEFAULT_FONT_SIZE = 16;
-
-function NameField(props: { readonly value: string; readonly onInput: (name: string) => void }) {
+export function NameField(props: {
+  readonly value: string;
+  readonly onInput: (name: string) => void;
+}) {
   return (
     <label>
       Name
@@ -144,11 +148,11 @@ export function ProjectDialog(
 }
 
 export function SceneDialog(
-  props: DialogProps<[scene: NewScene, isStart: boolean]> & {
+  props: DialogProps<[scene: NewScene, isStart: boolean, variables: readonly VariableRow[]]> & {
     /** The size proposed for a new scene: the game's screen. */
     readonly size: { readonly width: number; readonly height: number };
     /** The scene to change; undefined for a new one. */
-    readonly scene?: NewScene | undefined;
+    readonly scene?: SceneDefinition | undefined;
     /** Tells whether the game starts with the scene to change. */
     readonly isStart?: boolean;
     readonly onRemove?: () => unknown;
@@ -164,6 +168,9 @@ export function SceneDialog(
     scene?.backgroundColor ?? DEFAULT_BACKGROUND,
   );
   const [isStart, setIsStart] = createSignal(wasStart);
+  const [variables, setVariables] = createSignal<readonly VariableRow[]>(
+    toRows(scene?.variables ?? {}),
+  );
   return (
     <FormDialog
       title={scene === undefined ? "New scene" : `Scene ${scene.name}`}
@@ -175,6 +182,7 @@ export function SceneDialog(
         props.onSubmit(
           { ...size(), name: name().trim(), backgroundColor: backgroundColor() },
           isStart(),
+          variables(),
         )
       }
     >
@@ -199,31 +207,8 @@ export function SceneDialog(
           />
           The game starts with this scene
         </label>
+        <VariableFields rows={variables()} onChange={setVariables} />
       </Show>
-    </FormDialog>
-  );
-}
-
-/** Changes an object: its name, for now. */
-export function ObjectSettingsDialog(
-  props: DialogProps<[name: string]> & {
-    readonly name: string;
-    readonly onRemove: () => unknown;
-  },
-) {
-  const before = untrack(() => props.name);
-  const [name, setName] = createSignal(before);
-  return (
-    <FormDialog
-      title={`Object ${before}`}
-      submitLabel="Apply"
-      error={props.error}
-      onClose={props.onClose}
-      onRemove={props.onRemove}
-      onSubmit={() => props.onSubmit(name().trim())}
-    >
-      <NameField value={name()} onInput={setName} />
-      <p>Events that use this object follow its new name.</p>
     </FormDialog>
   );
 }
@@ -232,10 +217,7 @@ export function ObjectSettingsDialog(
 export function LabelDialog(props: DialogProps<[label: NewLabel]>) {
   const [type, setType] = createSignal<NewLabel["type"]>("fennec.text");
   const [name, setName] = createSignal("");
-  const [text, setText] = createSignal("");
-  const [value, setValue] = createSignal(0);
-  const [size, setSize] = createSignal(DEFAULT_FONT_SIZE);
-  const [color, setColor] = createSignal("#ffffff");
+  const [look, setLook] = createSignal({ text: "", value: 0, size: 16, color: "#ffffff" });
   return (
     <FormDialog
       title="New text or counter"
@@ -243,13 +225,11 @@ export function LabelDialog(props: DialogProps<[label: NewLabel]>) {
       error={props.error}
       onClose={props.onClose}
       onSubmit={() => {
-        const look = { name: name().trim(), size: size(), color: color() };
+        const { text, value, ...style } = look();
+        const label = { ...style, name: name().trim() };
         const kind = type();
         return props.onSubmit(
-          kind === "fennec.text"
-            ? { ...look, type: kind, text: text() }
-            : // Adding 0 turns -0, which the format does not write, into 0.
-              { ...look, type: kind, value: value() + 0 },
+          kind === "fennec.text" ? { ...label, type: kind, text } : { ...label, type: kind, value },
         );
       }}
     >
@@ -262,53 +242,71 @@ export function LabelDialog(props: DialogProps<[label: NewLabel]>) {
         </select>
       </label>
       <NameField value={name()} onInput={setName} />
+      <LabelFields
+        isNew
+        isText={type() === "fennec.text"}
+        look={look()}
+        onChange={(change) => setLook((now) => ({ ...now, ...change }))}
+      />
+    </FormDialog>
+  );
+}
+
+/** What a Text or a Counter shows. */
+export interface LabelLook {
+  readonly text: string;
+  readonly value: number;
+  readonly size: number;
+  readonly color: string;
+}
+
+export function LabelFields(props: {
+  /** False for a Counter, which shows its `value` instead of its `text`. */
+  readonly isText: boolean;
+  readonly isNew?: boolean;
+  readonly look: LabelLook;
+  readonly onChange: (change: Partial<LabelLook>) => void;
+}) {
+  return (
+    <>
       <Show
-        when={type() === "fennec.text"}
+        when={props.isText}
         fallback={
-          <label>
-            Starting number
-            <input
-              type="number"
-              required
-              step="any"
-              // Not the signal: writing it back would erase the "-" typed before a number.
-              value={0}
-              onInput={(event) => setValue(event.currentTarget.valueAsNumber)}
-            />
-          </label>
+          <NumberField
+            label="Starting number"
+            value={props.look.value}
+            onChange={(value) => props.onChange({ value })}
+          />
         }
       >
         <label>
           Text to show
           <textarea
-            required
+            // An empty text cannot be seen in the scene; events may still fill one later.
+            required={props.isNew === true}
             rows={2}
             maxlength={MAX_TEXT_LENGTH}
-            value={text()}
-            onInput={(event) => setText(event.currentTarget.value)}
+            value={props.look.text}
+            onInput={(event) => props.onChange({ text: event.currentTarget.value })}
           />
         </label>
       </Show>
-      <label>
-        Font size, in pixels
-        <input
-          type="number"
-          required
-          min={1}
-          max={MAX_FONT_SIZE}
-          value={Number.isNaN(size()) ? "" : size()}
-          onInput={(event) => setSize(event.currentTarget.valueAsNumber)}
-        />
-      </label>
+      <NumberField
+        label="Font size, in pixels"
+        min={1}
+        max={MAX_FONT_SIZE}
+        value={props.look.size}
+        onChange={(size) => props.onChange({ size })}
+      />
       <label>
         Color
         <input
           type="color"
-          value={color()}
-          onInput={(event) => setColor(event.currentTarget.value)}
+          value={props.look.color}
+          onInput={(event) => props.onChange({ color: event.currentTarget.value })}
         />
       </label>
-    </FormDialog>
+    </>
   );
 }
 

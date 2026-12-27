@@ -1,50 +1,10 @@
 /** The settings of the instance selected: its place, layer and size, and its own variables. */
 import type { ObjectDefinition, ProjectScene, VariableValue } from "@fennec-wge/format";
 import { For, Show } from "solid-js";
+import { NumberField } from "./fields.tsx";
 import type { OpenProject } from "./open-project.ts";
 import { changeInstances, type InstanceChange, setInstanceVariable } from "./scene-edits.ts";
 import { clampSide, type PlacedInstance } from "./scene-view.ts";
-
-/**
- * A field for a number. It shows the value kept, which may not be the one typed. An arrow key
- * held down makes one change, when it is released.
- */
-function NumberField(props: {
-  readonly label: string;
-  readonly value: number;
-  readonly onChange: (value: number) => void;
-}) {
-  let stepping = false;
-  const commit = (input: HTMLInputElement) => {
-    stepping = false;
-    const value = input.valueAsNumber + 0;
-    if (Number.isFinite(value) && value !== props.value) props.onChange(value);
-    input.value = String(props.value);
-  };
-
-  return (
-    <label>
-      {props.label}
-      <input
-        type="number"
-        step="any"
-        value={props.value}
-        onChange={(event) => {
-          if (!stepping) commit(event.currentTarget);
-        }}
-        onKeyDown={({ key }) => {
-          if (key === "ArrowUp" || key === "ArrowDown") stepping = true;
-        }}
-        onKeyUp={(event) => {
-          if (stepping) commit(event.currentTarget);
-        }}
-        onBlur={(event) => {
-          if (stepping) commit(event.currentTarget);
-        }}
-      />
-    </label>
-  );
-}
 
 export function InstancePanel(props: {
   readonly scene: ProjectScene;

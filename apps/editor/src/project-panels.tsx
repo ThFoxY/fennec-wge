@@ -67,6 +67,7 @@ export function Contents(props: {
   readonly onOpenScene: (sceneId: string) => void;
   readonly onImport: (file: File) => void;
   readonly onEditImage: (image: ProjectImage) => void;
+  readonly onGameVariables: () => void;
   readonly onNewScene: () => void;
   readonly onEditScene: (sceneId: string) => void;
   readonly onNewObject: (image: ProjectImage) => void;
@@ -79,6 +80,9 @@ export function Contents(props: {
         <p>
           {settings().width} × {settings().height} pixels, {settings().textureFiltering} textures
         </p>
+        <button type="button" disabled={props.busy} onClick={() => props.onGameVariables()}>
+          Game variables
+        </button>
       </section>
       <section>
         <h2>Scenes ({props.project.scenes.length})</h2>

@@ -144,6 +144,15 @@ dialog {
   background: var(--surface);
 }
 
+/* Always in view, however long the dialog. */
+dialog footer {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -1rem -1rem;
+  padding: 0.75rem 1rem 1rem;
+  background: var(--surface);
+}
+
 dialog::backdrop {
   background: rgb(0 0 0 / 50%);
 }
@@ -209,6 +218,91 @@ figure path {
 .buttons .remove {
   margin-inline-end: auto;
   color: var(--danger);
+}
+
+fieldset.rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+fieldset.rows button {
+  justify-self: start;
+}
+
+fieldset.rows ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.variable-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8rem minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: end;
+  margin-block-end: 0.5rem;
+}
+
+.variable-row :is(input, select, textarea):not([type="checkbox"]) {
+  width: 100%;
+}
+
+.add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: end;
+}
+
+.add-row label {
+  min-width: 0;
+}
+
+.add-row select {
+  max-width: 100%;
+}
+
+.picture {
+  width: 4rem;
+  height: 4rem;
+  image-rendering: pixelated;
+  background: repeating-conic-gradient(#8883 0 25%, #0000 0 50%) 0 0 / 0.5rem 0.5rem;
+}
+
+.player {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.player .picture {
+  width: 8rem;
+  height: 8rem;
+}
+
+fieldset.frames {
+  display: flex;
+  flex-wrap: wrap;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+fieldset.frames label {
+  justify-items: center;
+}
+
+.frames input[type="radio"] {
+  width: auto;
+}
+
+.picker {
+  display: grid;
+  gap: 0.75rem;
+}
+
+svg.pickable {
+  cursor: pointer;
 }
 
 .scene-editor {
@@ -359,4 +453,9 @@ button[aria-current="true"] {
 .layers .buttons {
   flex-wrap: wrap;
   justify-content: start;
+}
+
+.picker figure svg {
+  height: auto;
+  max-height: 18rem;
 }
