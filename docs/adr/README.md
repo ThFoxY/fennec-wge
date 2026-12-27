@@ -84,3 +84,4 @@ Use [the template](template.md), or the `new-adr` agent skill.
 | [0069](0069-undo-and-redo-keep-earlier-files.md)            | Undo and redo by keeping the project's earlier files                                                     | Proposed |
 | [0070](0070-scene-editor-draws-with-the-game-renderer.md)   | Draw the scene editor with the game's renderer, without running the game                                 | Proposed |
 | [0071](0071-size-and-variables-per-instance.md)             | Give an instance its own size and variable values                                                        | Proposed |
+| [0072](0072-create-projects-in-memory.md)                   | Create a project in memory, and write it when the user saves                                             | Proposed |

@@ -203,7 +203,8 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
   an object (Q15).
 - **ADRs:** [0069](docs/adr/0069-undo-and-redo-keep-earlier-files.md) (undo and redo),
   [0070](docs/adr/0070-scene-editor-draws-with-the-game-renderer.md) (drawing the scene),
-  [0071](docs/adr/0071-size-and-variables-per-instance.md) (size and variables of an instance).
+  [0071](docs/adr/0071-size-and-variables-per-instance.md) (size and variables of an instance),
+  [0072](docs/adr/0072-create-projects-in-memory.md) (creating a project).
 - **Acceptance test:** build a level visually and save it.
 - **Depends on:** M3, M8.
 
@@ -270,6 +271,10 @@ New questions found while building go here, then become ADRs once answered.
       machine. Either the encoder gets faster (one reused buffer, fewer allocations), or a
       live recording keeps only its inputs and `fennec test --update` computes its hashes.
       Found in M7.
-- [ ] **Q15. Creating a project and its objects.** The editor opens existing projects only.
-      No milestone says where a new project, a new scene or a new object is created, which
-      M9 and M10 need to make a game from nothing. Found in M8. Decided: part 3 of M9.
+- [x] **Q15. Creating a project and its objects.** Answered in part 3 of M9: the editor creates
+      projects, scenes, and objects from an image
+      ([ADR-0072](docs/adr/0072-create-projects-in-memory.md)).
+- [ ] **Q16. Changing objects in the editor.** No milestone says where the editor changes an
+      object: animations of several frames, behaviors, variables, and Text and Counter objects.
+      Nor where it renames or removes a scene or an object. Until then, they are changed in the
+      project's files. M10 needs some of it to make a game without writing code. Found in M9.
