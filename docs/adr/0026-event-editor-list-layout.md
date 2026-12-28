@@ -1,6 +1,6 @@
 # ADR-0026: Lay out the event editor as a list, conditions left, actions right
 
-- Status: Accepted
+- Status: Superseded by [ADR-0077](0077-event-editor-grid.md)
 - Date: 2026-11-29
 - Deciders: @ThFoxY
 - Source: decision D26 of the [project brief](https://github.com/ThFoxY/fennec-wge/blob/main/docs/archive/2026-11-29-project-brief.md)

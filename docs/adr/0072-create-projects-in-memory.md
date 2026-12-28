@@ -1,6 +1,6 @@
 # ADR-0072: Create a project in memory, and write it when the user saves
 
-- Status: Proposed
+- Status: Proposed, changed in part by [ADR-0084](0084-create-projects-in-their-own-folder.md)
 - Date: 2026-12-27
 - Deciders: @ThFoxY (maintainer)
 
