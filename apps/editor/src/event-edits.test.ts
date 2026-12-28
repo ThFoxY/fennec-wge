@@ -16,6 +16,7 @@ import {
   type Edited,
   eventSettings,
   moveItem,
+  moveItemBy,
   NEW_EVENT,
   removeItem,
   replaceItem,
@@ -58,6 +59,29 @@ const shown = (edited: Edited) => {
 };
 /** The lines of an edit, or of the sheet, from one to another. */
 const lines = (all: string, from: number, to: number) => all.split("\n").slice(from - 1, to);
+
+describe("moveItemBy", () => {
+  const ACTIONS = `event k3x9w2a7p1qd
+  do A.a()
+  # Second.
+  do A.b()
+  do A.c()
+`;
+  const names = ({ sheet }: Edited) => text({ sheet, path: undefined }).match(/A\.\w/g)?.join(" ");
+
+  it("moves an action several places, with its comment, and gives where it is", () => {
+    const down = moveItemBy(read(ACTIONS), [0, 0], 2);
+    expect(names(down)).toBe("A.b A.c A.a");
+    expect(down.path).toEqual([0, 3]);
+    const back = moveItemBy(down.sheet, [0, 3], -2);
+    expect(text(back)).toBe(ACTIONS);
+  });
+
+  it("stops at the end, and changes nothing for 0 places", () => {
+    expect(names(moveItemBy(read(ACTIONS), [0, 0], 9))).toBe("A.b A.c A.a");
+    expect(text(moveItemBy(read(ACTIONS), [0, 2], 0))).toBe(ACTIONS);
+  });
+});
 
 describe("moveItem", () => {
   it("moves an event with its comments, and leaves the others and the layout", () => {

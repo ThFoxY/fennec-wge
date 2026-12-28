@@ -2,13 +2,17 @@
 import type { FunctionDeclarationNode } from "@fennec-wge/compiler";
 import { For, Show, untrack } from "solid-js";
 import {
+  firstAssigned,
+  firstStatement,
   firstValue,
   type LineDraft,
   parametersOf,
   type Statement,
   type ValueDraft,
+  withFirstValues,
 } from "./event-line.ts";
 import { membersOf, menuOf, ownersOf, type SheetContext, variablesOf } from "./event-members.ts";
+import { ASSIGNMENTS, COMPARISONS } from "./event-phrases.ts";
 import { FormulaField, ValueField } from "./value-field.tsx";
 
 /** What is not an object or a built-in, in the first menu. */
@@ -18,18 +22,6 @@ const OTHERS = {
   "#function": "Call a function",
   "#return": "End the function",
 } as const;
-
-const COMPARISONS = {
-  "=": "is equal to",
-  "!=": "is not equal to",
-  "<": "is less than",
-  "<=": "is at most",
-  ">": "is more than",
-  ">=": "is at least",
-  "": "is true",
-} as const;
-
-const ASSIGNMENTS = { "=": "becomes", "+=": "grows by", "-=": "goes down by" } as const;
 
 /** The option of the first menu a statement is under. */
 export const subjectOf = (statement: Statement): string =>
@@ -67,37 +59,10 @@ export function StatementFields(props: {
   const kind = isAction ? "action" : "condition";
   const set = (next: Statement) => props.onChange(next);
   /** Chooses a member or a function, whose fields start again. */
-  const start = (next: Statement) => {
-    const owner = next.kind === "member" ? next.owner : undefined;
-    const values = parametersOf(next, props.keyword, context).map((parameter) =>
-      firstValue(parameter, owner, context),
-    );
-    set(next.kind === "member" || next.kind === "function" ? { ...next, values } : next);
-  };
+  const start = (next: Statement) => set(withFirstValues(next, props.keyword, context));
 
   const variables = variablesOf(context);
   const functions = context.functions;
-  const [firstVariable] = variables.keys();
-  const firstOf = (target: string): ValueDraft =>
-    variables.get(target) === "string"
-      ? { isCalculated: false, text: "" }
-      : { isCalculated: true, text: variables.get(target) === "boolean" ? "true" : "1" };
-  const chooseSubject = (subject: string) => {
-    switch (subject) {
-      case "#comparison":
-        return set({ kind: "comparison", left: firstVariable ?? "0", operator: "=", right: "0" });
-      case "#assignment": {
-        const target = firstVariable ?? "";
-        return set({ kind: "assignment", target, operator: "=", value: firstOf(target) });
-      }
-      case "#function":
-        return start({ kind: "function", name: functions[0]?.name ?? "", values: [] });
-      case "#return":
-        return set({ kind: "return", value: "" });
-      default:
-        return set({ kind: "member", owner: subject, member: "", values: [] });
-    }
-  };
   const others = Object.fromEntries(
     Object.entries(OTHERS).filter(([key]) => {
       if (key === "#comparison") return !isAction;
@@ -153,7 +118,10 @@ export function StatementFields(props: {
     <>
       <label>
         {isAction ? "What acts" : "What to test"}
-        <select required onChange={(event) => chooseSubject(event.currentTarget.value)}>
+        <select
+          required
+          onChange={(event) => set(firstStatement(event.currentTarget.value, context))}
+        >
           <option value="" selected={subjectOf(props.statement) === ""}>
             Choose…
           </option>
@@ -247,7 +215,12 @@ export function StatementFields(props: {
               <select
                 onChange={(event) => {
                   const target = event.currentTarget.value;
-                  set({ kind: "assignment", target, operator: "=", value: firstOf(target) });
+                  set({
+                    kind: "assignment",
+                    target,
+                    operator: "=",
+                    value: firstAssigned(target, context),
+                  });
                 }}
               >
                 <For each={menuOf(variables.keys(), now().target)}>

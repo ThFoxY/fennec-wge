@@ -187,6 +187,15 @@ export function moveItem(sheet: EventSheet, path: Path, step: -1 | 1): Edited {
   return { sheet: next, path: [...container, start + offset] };
 }
 
+/** Moves an item several places up (below 0) or down. */
+export function moveItemBy(sheet: EventSheet, path: Path, places: number): Edited {
+  let edited: Edited = { sheet, path };
+  for (let left = Math.abs(places); left > 0; left -= 1) {
+    edited = moveItem(edited.sheet, edited.path ?? path, places < 0 ? -1 : 1);
+  }
+  return edited;
+}
+
 function setKind(nodes: Item[], kind: Item["kind"] | undefined): void {
   const last = nodes.at(-1);
   if (last?.kind !== "condition" && last?.kind !== "or") return;

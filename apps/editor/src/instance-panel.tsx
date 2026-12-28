@@ -1,12 +1,13 @@
 /** The settings of the instance selected: its place, layer and size, and its own variables. */
 import type { ObjectDefinition, Project, ProjectScene, VariableValue } from "@fennec-wge/format";
-import { type Element, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
 import { NumberField } from "./fields.tsx";
-import { Icon, IconButton, type IconName } from "./icon.tsx";
+import { IconButton } from "./icon.tsx";
 import { type ImageUrl, Thumbnail, typeLook } from "./object-thumbnail.tsx";
 import type { OpenProject } from "./open-project.ts";
 import { changeInstances, type InstanceChange, setInstanceVariable } from "./scene-edits.ts";
 import { clampSide, type PlacedInstance } from "./scene-view.ts";
+import { Section } from "./section.tsx";
 
 export function InstancePanel(props: {
   readonly project: Project;
@@ -134,24 +135,6 @@ export function InstancePanel(props: {
         </Section>
       </Show>
     </fieldset>
-  );
-}
-
-/** Settings of the same kind, which fold. */
-function Section(props: {
-  readonly icon: IconName;
-  readonly title: string;
-  readonly children: Element;
-}) {
-  return (
-    <details class="section" open>
-      <summary>
-        <Icon name={props.icon} />
-        <h3>{props.title}</h3>
-        <Icon name="chevron-right" />
-      </summary>
-      <div class="fields">{props.children}</div>
-    </details>
   );
 }
 
