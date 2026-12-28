@@ -1,6 +1,6 @@
 # ADR-0094: Keep preferences on the device, and scene aids in `.fennec/`
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Deciders: @ThFoxY (maintainer)
 

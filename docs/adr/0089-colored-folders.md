@@ -1,6 +1,6 @@
 # ADR-0089: Store a folder in its own file when it has a color or is empty
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Deciders: @ThFoxY (maintainer)
 

@@ -1,6 +1,6 @@
 # ADR-0084: Create a project in its own new folder
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Deciders: @ThFoxY (maintainer)
 

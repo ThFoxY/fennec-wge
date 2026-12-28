@@ -1,6 +1,6 @@
 # ADR-0091: Save every five minutes by default, and only what changed
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Deciders: @ThFoxY (maintainer)
 

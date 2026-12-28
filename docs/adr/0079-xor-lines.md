@@ -1,6 +1,6 @@
 # ADR-0079: Add `xor` lines for "one or the other, not both"
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Deciders: @ThFoxY (maintainer)
 

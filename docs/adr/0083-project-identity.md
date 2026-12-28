@@ -1,6 +1,6 @@
 # ADR-0083: Identify a project by an ID and a fixed slug, and describe it in its manifest
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Deciders: @ThFoxY (maintainer)
 

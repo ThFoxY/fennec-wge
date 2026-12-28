@@ -1,6 +1,6 @@
 # ADR-0078: Group events in sections
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Deciders: @ThFoxY (maintainer)
 

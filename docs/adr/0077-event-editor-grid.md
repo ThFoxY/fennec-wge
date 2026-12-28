@@ -1,6 +1,6 @@
 # ADR-0077: Show events as a grid, with list and text views
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Deciders: @ThFoxY (maintainer)
 - Supersedes: ADR-0026

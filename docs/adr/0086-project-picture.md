@@ -1,6 +1,6 @@
 # ADR-0086: Show a 16:9 picture for each project, taken by the editor or chosen
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Deciders: @ThFoxY (maintainer)
 

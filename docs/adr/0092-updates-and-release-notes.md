@@ -1,6 +1,6 @@
 # ADR-0092: Ask GitHub for new versions and release notes
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Deciders: @ThFoxY (maintainer)
 

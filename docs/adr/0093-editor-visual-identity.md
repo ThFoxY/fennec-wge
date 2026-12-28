@@ -1,6 +1,6 @@
 # ADR-0093: Give the editor the Graphite look, with Lucide icons
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Deciders: @ThFoxY (maintainer)
 

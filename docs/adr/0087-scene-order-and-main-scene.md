@@ -1,6 +1,6 @@
 # ADR-0087: Order scenes, and start the game with the first one
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Deciders: @ThFoxY (maintainer)
 

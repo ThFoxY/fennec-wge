@@ -1,6 +1,6 @@
 # ADR-0085: Remember recent projects on the device, and find them again by ID
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Deciders: @ThFoxY (maintainer)
 

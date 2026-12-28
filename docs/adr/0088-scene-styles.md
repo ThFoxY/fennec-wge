@@ -1,6 +1,6 @@
 # ADR-0088: Give each scene a style that never changes, and treat types of games as starting kits
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Deciders: @ThFoxY (maintainer)
 

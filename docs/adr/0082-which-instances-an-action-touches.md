@@ -1,6 +1,6 @@
 # ADR-0082: Say which instances an action touches, and pick a single one
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Deciders: @ThFoxY (maintainer)
 

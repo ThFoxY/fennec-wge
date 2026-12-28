@@ -1,6 +1,6 @@
 # ADR-0081: Count time in ticks, with "every" and "only once" conditions
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Deciders: @ThFoxY (maintainer)
 

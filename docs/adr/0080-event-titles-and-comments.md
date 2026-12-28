@@ -1,6 +1,6 @@
 # ADR-0080: Keep event titles apart from comments, and let comments have colors
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Deciders: @ThFoxY (maintainer)
 

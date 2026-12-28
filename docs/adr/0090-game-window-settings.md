@@ -1,6 +1,6 @@
 # ADR-0090: Let a project choose its window, and how the game fills it
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Deciders: @ThFoxY (maintainer)
 
