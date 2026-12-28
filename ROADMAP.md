@@ -260,10 +260,9 @@ New questions found while building go here, then become ADRs once answered.
       ([ADR-0041](docs/adr/0041-fixed-tick-rate-and-game-loop.md)). The maintainer wants it
       to become a project option later: it needs a format change and an ADR that
       supersedes ADR-0041.
-- [ ] **Q11. Desktop window size.** On the web, the game's screen fits the page
-      ([ADR-0051](docs/adr/0051-game-screen-fit-and-scroll-keys.md)). The desktop player
-      (M12) needs a window size at start: the resolution times a whole number, a
-      project setting, or full screen.
+- [x] **Q11. Desktop window size.** Answered: a setting of the project, by default the largest
+      whole multiple of the resolution that fits the screen
+      ([ADR-0090](docs/adr/0090-game-window-settings.md)). The desktop player (M12) applies it.
 - [ ] **Q12. Checking string values of events.** `fennec check` checks that a value is a
       string, but not that `playAnimation("rnu")` names one of the object's animations,
       nor that `keyHeldByPosition("ArowUp")` is a real key code: the first stops the game
@@ -290,3 +289,14 @@ New questions found while building go here, then become ADRs once answered.
       said where the editor changes an object (animations of several frames, behaviors,
       variables, Text and Counter objects), nor where it renames or removes a scene or an
       object. Found in M9.
+- [x] **Q17. When to build the new editor.** Answered: after part 4 of M10 and before part 5, as a
+      step of its own, so that the screens of parts 5 and 6 are made once. The maintainer approved
+      mock-ups of every screen; ADRs 0077 to 0094 hold the decisions. The "list view" in the scope
+      of M10 becomes the grid of [ADR-0077](docs/adr/0077-event-editor-grid.md).
+- [ ] **Q18. Git in the editor.** The new project screen offers a Git repository and its
+      publication on GitHub, GitLab or Codeberg. To decide: how the editor runs Git on each
+      platform, while [ADR-0068](docs/adr/0068-desktop-app-permissions.md) keeps it out of `.git`;
+      how the user signs in; what happens when `.git` is missing.
+- [ ] **Q19. Community templates and extensions.** Users should find, install and share templates,
+      objects and styles from the editor. To decide: where they are listed, who checks them, how
+      some are featured, and what code from someone else may do.

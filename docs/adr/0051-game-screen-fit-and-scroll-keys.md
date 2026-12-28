@@ -1,6 +1,6 @@
 # ADR-0051: Fit the game screen with bars, whole pixel scales, and no page scrolling
 
-- Status: Proposed
+- Status: Proposed, changed in part by [ADR-0090](0090-game-window-settings.md)
 - Date: 2026-12-06
 - Deciders: @ThFoxY
 

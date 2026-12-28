@@ -1,6 +1,6 @@
 # ADR-0073: Rename an object in event sheets too, and keep what events use
 
-- Status: Proposed
+- Status: Proposed, changed in part by [ADR-0087](0087-scene-order-and-main-scene.md)
 - Date: 2026-12-27
 - Deciders: @ThFoxY (maintainer)
 

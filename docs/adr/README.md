@@ -38,7 +38,7 @@ Use [the template](template.md), or the `new-adr` agent skill.
 | [0023](0023-desktop-export-with-prebuilt-player.md) | Export desktop games with a prebuilt Fennec player                                                     | Accepted |
 | [0024](0024-npm-scope.md)                           | Publish under the npm scope @fennec-wge                                                                | Accepted |
 | [0025](0025-browser-support.md)                     | Support the latest two versions of major browsers                                                      | Accepted |
-| [0026](0026-event-editor-list-layout.md)            | Lay out the event editor as a list, conditions left, actions right                                     | Accepted |
+| [0026](0026-event-editor-list-layout.md)            | Lay out the event editor as a list, conditions left, actions right                                     | Superseded by [0077](0077-event-editor-grid.md) |
 | [0027](0027-texture-filtering.md)                   | Set texture filtering per project, overridable per asset                                               | Accepted |
 | [0028](0028-aseprite-import-later.md)               | Import Aseprite files in v0.2 or later                                                                 | Accepted |
 | [0029](0029-no-dco-or-cla.md)                       | Require no DCO or CLA sign-off                                                                         | Accepted |
@@ -89,3 +89,21 @@ Use [the template](template.md), or the `new-adr` agent skill.
 | [0074](0074-names-events-take-from-objects.md)              | Rename variables and animations in events, and check animation names                                     | Proposed |
 | [0075](0075-event-editor-edits-the-syntax-tree.md)          | The event editor edits the syntax tree, and menus write the text of a line                               | Proposed |
 | [0076](0076-play-in-an-isolated-page.md)                    | Play a scene in an isolated page, from JavaScript the editor compiles                                    | Proposed |
+| [0077](0077-event-editor-grid.md) | Show events as a grid, with list and text views | Accepted |
+| [0078](0078-event-sections.md) | Group events in sections | Accepted |
+| [0079](0079-xor-lines.md) | Add `xor` lines for "one or the other, not both" | Accepted |
+| [0080](0080-event-titles-and-comments.md) | Keep event titles apart from comments, and let comments have colors | Accepted |
+| [0081](0081-time-conditions.md) | Count time in ticks, with "every" and "only once" conditions | Accepted |
+| [0082](0082-which-instances-an-action-touches.md) | Say which instances an action touches, and pick a single one | Accepted |
+| [0083](0083-project-identity.md) | Identify a project by an ID and a fixed slug, and describe it in its manifest | Accepted |
+| [0084](0084-create-projects-in-their-own-folder.md) | Create a project in its own new folder | Accepted |
+| [0085](0085-recent-projects.md) | Remember recent projects on the device, and find them again by ID | Accepted |
+| [0086](0086-project-picture.md) | Show a 16:9 picture for each project, taken by the editor or chosen | Accepted |
+| [0087](0087-scene-order-and-main-scene.md) | Order scenes, and start the game with the first one | Accepted |
+| [0088](0088-scene-styles.md) | Give each scene a style that never changes, and treat types of games as starting kits | Accepted |
+| [0089](0089-colored-folders.md) | Store a folder in its own file when it has a color or is empty | Accepted |
+| [0090](0090-game-window-settings.md) | Let a project choose its window, and how the game fills it | Accepted |
+| [0091](0091-autosave.md) | Save every five minutes by default, and only what changed | Accepted |
+| [0092](0092-updates-and-release-notes.md) | Ask GitHub for new versions and release notes | Accepted |
+| [0093](0093-editor-visual-identity.md) | Give the editor the Graphite look, with Lucide icons | Accepted |
+| [0094](0094-where-preferences-are-stored.md) | Keep preferences on the device, and scene aids in `.fennec/` | Accepted |
