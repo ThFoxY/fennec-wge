@@ -15,7 +15,8 @@
       "!**/.vitepress/cache",
       "!pnpm-lock.yaml",
       "!**/*.md",
-      "!packages/test-utils/fixtures"
+      "!packages/test-utils/fixtures",
+      "!apps/editor/src/icons"
     ]
   },
   "formatter": {

@@ -46,7 +46,7 @@ const runs = (playing: Locator) =>
 
 test("plays the scene shown, with its events and the keyboard", async ({ page }) => {
   await openZip(page, playable({ [LEVEL]: STOPS }));
-  await button(page, "Play").click();
+  await button(page, "Play scene").click();
   const playing = dialog(page);
   await runs(playing);
   // The player's animation moves: the game draws, tick after tick.
@@ -73,10 +73,18 @@ test("plays the scene shown, with its events and the keyboard", async ({ page })
 test("plays the scene picked, and gives the focus back", async ({ page }) => {
   await openZip(page, playable());
   await button(page, "Game Over").click();
-  await button(page, "Play").press("Enter");
+  await button(page, "Play scene").press("Enter");
   await runs(dialog(page, "Playing Game Over"));
   await dialog(page, "Playing Game Over").getByRole("button", { name: "Stop" }).press("Enter");
-  await expect(button(page, "Play")).toBeFocused();
+  await expect(button(page, "Play scene")).toBeFocused();
+});
+
+test("plays the game from its first scene, whatever the scene shown", async ({ page }) => {
+  await openZip(page, playable());
+  await button(page, "Game Over").click();
+  await expect(page.getByRole("application", { name: "Scene Game Over" })).toBeVisible();
+  await button(page, "Play game").click();
+  await runs(dialog(page, "Playing Level 1"));
 });
 
 test("plays edits that are not saved", async ({ page }) => {
@@ -84,7 +92,7 @@ test("plays edits that are not saved", async ({ page }) => {
   await button(page, "Events").click();
   await button(page, "New event").click();
   await expect(page.getByText("Unsaved changes")).toBeVisible();
-  await button(page, "Play").click();
+  await button(page, "Play scene").click();
   await runs(dialog(page));
   await dialog(page).getByRole("button", { name: "Stop" }).click();
   await expect(page.getByText("Unsaved changes")).toBeVisible();
@@ -92,7 +100,7 @@ test("plays edits that are not saved", async ({ page }) => {
 
 test("refuses to play a project with errors", async ({ page }) => {
   await openZip(page, sampleZip({ [LEVEL]: "event\n  do Nobody.destroy()\n" }));
-  await button(page, "Play").click();
+  await button(page, "Play scene").click();
   await expect(page.getByRole("alert")).toHaveText(
     "Fix the errors of the project first, then play",
   );
@@ -101,7 +109,7 @@ test("refuses to play a project with errors", async ({ page }) => {
 
 test("the game cannot reach the editor or what it stores", async ({ page }) => {
   await openZip(page, playable());
-  await button(page, "Play").click();
+  await button(page, "Play scene").click();
   await runs(dialog(page));
   const reached = await gameFrame(page).evaluate(() => {
     const works = (what: () => unknown) => {
@@ -132,7 +140,7 @@ test.describe("a hostile game", () => {
       return route.fulfill({ contentType: "text/html", body: "<p>Reached</p>" });
     });
     await openZip(page, playable());
-    await button(page, "Play").click();
+    await button(page, "Play scene").click();
     await runs(dialog(page));
     const request = gameFrame(page).evaluate(() => fetch("http://other.test/fetch"));
     await expect(request).rejects.toThrow();
@@ -151,7 +159,7 @@ test.describe("without the script of the page", () => {
   test("says that the game does not load", async ({ page }) => {
     await page.route("**/play.js", (route) => route.abort());
     await openZip(page, playable());
-    await button(page, "Play").click();
+    await button(page, "Play scene").click();
     await expect(dialog(page).getByRole("alert")).toHaveText(
       "The game stopped: its page did not load",
       { timeout: 15_000 },
@@ -161,7 +169,7 @@ test.describe("without the script of the page", () => {
 
 test("says why a game cannot start", async ({ page }) => {
   await openZip(page, sampleZip());
-  await button(page, "Play").click();
+  await button(page, "Play scene").click();
   await expect(dialog(page).getByRole("status")).toHaveText("Stopped");
   await expect(dialog(page).getByRole("alert")).toContainText(
     "example.text, which no plugin gives",

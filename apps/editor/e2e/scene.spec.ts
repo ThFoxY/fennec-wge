@@ -21,7 +21,7 @@ test.beforeEach(async ({ page }) => {
   await openZip(page, sampleZip());
   await expect(view(page)).toBeVisible();
   // The zoom is 100% until the editor has measured the view and fitted the scene in it.
-  await expect(page.locator(".scene-tools span").first()).not.toHaveText("100%");
+  await expect(page.locator(".scene-tools .zoom").first()).not.toHaveText("100%");
 });
 
 test("draws the scene with the game's renderer", async ({ page }) => {
@@ -50,7 +50,7 @@ test("builds a level with the pointer and saves only what changed", async ({ pag
   await page.mouse.up();
   const moved = await place(page);
   expect(moved.x).toBeGreaterThan(placed.x);
-  expect([moved.x % 16, moved.y % 16]).toEqual([0, 0]);
+  expect([Math.abs(moved.x % 16), Math.abs(moved.y % 16)]).toEqual([0, 0]);
 
   await page.getByRole("button", { name: "Undo" }).click();
   expect(await place(page)).toEqual(placed);
@@ -103,7 +103,7 @@ test("builds a level with the keyboard alone", async ({ page }) => {
 });
 
 test("selects several instances, and moves the view", async ({ page }) => {
-  const zoom = page.locator(".scene-tools span").first();
+  const zoom = page.locator(".scene-tools .zoom").first();
   const before = await zoom.textContent();
   await view(page).hover();
   await page.keyboard.down("Control");
@@ -184,7 +184,7 @@ test("does not mix an undo, or a scroll, with a move that is not finished", asyn
 
   // Scrolled by 100 pixels during the drag, the instance is still under the pointer.
   const zoom = Number.parseInt(
-    (await page.locator(".scene-tools span").first().textContent()) ?? "",
+    (await page.locator(".scene-tools .zoom").first().textContent()) ?? "",
     10,
   );
   const box = await view(page).boundingBox();

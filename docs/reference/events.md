@@ -45,7 +45,7 @@ function addScore(points: number)
 ## The event editor
 
 In the editor, **Events** shows the sheet of the scene, conditions on the left and actions on
-the right, and **Shared functions** shows `functions.events`. It edits the text file: comments,
+the right, and **Functions** shows `functions.events`. It edits the text file: comments,
 names and blank lines stay ([ADR-0075](../adr/0075-event-editor-edits-the-syntax-tree.md)).
 
 - **Add** a condition or an action with menus: choose an object or a built-in, then what it

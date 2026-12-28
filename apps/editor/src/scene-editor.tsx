@@ -3,8 +3,10 @@
  * the pointer or the keyboard. Only the instances of one layer can be selected at a time.
  */
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { Icon, IconButton } from "./icon.tsx";
 import { InstancePanel } from "./instance-panel.tsx";
 import { LayersPanel } from "./layers-panel.tsx";
+import { createImageUrls, Thumbnail } from "./object-thumbnail.tsx";
 import { createSceneCanvas, type SceneCanvas } from "./scene-canvas.ts";
 import { createSceneGestures } from "./scene-gestures.ts";
 import { SceneOverlay } from "./scene-overlay.tsx";
@@ -16,10 +18,11 @@ const MAX_GRID_STEP = 1024;
 
 export function SceneEditor(props: SceneEditorProps) {
   const state = createSceneState(props);
-  const { layer, objects, placed, inLayer, selected, selection, setSelection } = state;
+  const { layer, objects, looks, placed, inLayer, selected, selection, setSelection } = state;
   const { placing, setPlacing, step, setStep, screen, setScreen, view, setView } = state;
   let area: HTMLElement | undefined;
   let canvasHolder: HTMLElement | undefined;
+  const imageUrl = createImageUrls(props);
   const gestures = createSceneGestures(props, state, () => area);
 
   /** Made once the page has the element it draws in. */
@@ -105,19 +108,40 @@ export function SceneEditor(props: SceneEditorProps) {
 
   return (
     <section class="scene-editor" aria-label="Scene editor">
+      <div class="objects-bar">
+        <h2 class="unseen">Objects to place</h2>
+        <ul>
+          <For each={byName()} keyed={(object) => object.id}>
+            {(object) => (
+              <li>
+                <button
+                  type="button"
+                  title={`Place ${object().name}`}
+                  aria-label={object().name}
+                  aria-pressed={placing() === object().id ? "true" : "false"}
+                  onClick={() => setPlacing(placing() === object().id ? undefined : object().id)}
+                >
+                  <Thumbnail
+                    project={props.project}
+                    object={object()}
+                    look={looks().get(object().id)}
+                    url={imageUrl}
+                  />
+                  <span>{object().name}</span>
+                </button>
+              </li>
+            )}
+          </For>
+        </ul>
+      </div>
       <div class="scene-tools">
         <h2>{props.scene.definition.name}</h2>
-        <button type="button" onClick={gestures.zoomOut}>
-          Zoom out
-        </button>
-        <span>{Math.round(view().zoom * 100)}%</span>
-        <button type="button" onClick={gestures.zoomIn}>
-          Zoom in
-        </button>
-        <button type="button" onClick={gestures.fit}>
-          Show all
-        </button>
-        <label class="check">
+        <IconButton icon="zoom-out" label="Zoom out" onClick={gestures.zoomOut} />
+        <span class="zoom">{Math.round(view().zoom * 100)}%</span>
+        <IconButton icon="zoom-in" label="Zoom in" onClick={gestures.zoomIn} />
+        <IconButton icon="maximize" label="Show all" onClick={gestures.fit} />
+        <label class="inline">
+          <Icon name="grid-3x3" />
           Grid
           <input
             type="number"
@@ -131,48 +155,14 @@ export function SceneEditor(props: SceneEditorProps) {
               setStep(next);
             }}
           />
-          pixels
+          px
         </label>
-        <button
-          type="button"
+        <IconButton
+          icon="trash-2"
+          label="Remove selected"
           disabled={props.busy || selected().length === 0}
           onClick={gestures.remove}
-        >
-          Remove selected
-        </button>
-      </div>
-      <div class="scene-objects">
-        <h2>Objects ({props.project.objects.length})</h2>
-        <Show when={props.project.objects.length === 0}>
-          <p>For an object with a picture, import an image, then choose New object beside it.</p>
-        </Show>
-        <button type="button" disabled={props.busy} onClick={() => props.onNewObject()}>
-          New text or counter
-        </button>
-        <ul>
-          <For each={byName()} keyed={(object) => object.id}>
-            {(object) => (
-              <li>
-                <button
-                  type="button"
-                  aria-pressed={placing() === object().id ? "true" : "false"}
-                  onClick={() => setPlacing(placing() === object().id ? undefined : object().id)}
-                >
-                  {object().name}
-                </button>
-                <button
-                  type="button"
-                  class="link"
-                  aria-label={`Settings of the object ${object().name}`}
-                  disabled={props.busy}
-                  onClick={() => props.onEditObject(object().id)}
-                >
-                  Settings
-                </button>
-              </li>
-            )}
-          </For>
-        </ul>
+        />
       </div>
       <div
         class={placing() === undefined ? "scene-view" : "scene-view placing"}
@@ -210,7 +200,38 @@ export function SceneEditor(props: SceneEditorProps) {
           step={step()}
         />
       </div>
-      <div class="scene-side">
+      <div class="scene-info">
+        <p aria-live="polite">{describe()}</p>
+        <Show when={drawError() !== ""}>
+          <p class="error">The pictures cannot be shown, so boxes stand for them: {drawError()}</p>
+        </Show>
+      </div>
+      <aside class="scene-side" aria-label="Properties">
+        <Show when={state.single()}>
+          {(shown) => (
+            <InstancePanel
+              project={props.project}
+              imageUrl={imageUrl}
+              scene={props.scene}
+              shown={shown()}
+              object={objects().get(shown().instance.objectId)}
+              busy={props.busy}
+              onEdit={props.onEdit}
+              onEditObject={props.onEditObject}
+              onLayer={(layerId) => {
+                const { id } = shown().instance;
+                state.pickLayer(layerId);
+                setSelection(new Set([id]));
+              }}
+            />
+          )}
+        </Show>
+        {/* Read out for the scene even when the settings of an instance take its place. */}
+        <p id="scene-help" class="hint" hidden={state.single() !== undefined}>
+          {placing() === undefined
+            ? "Click an instance of the layer to select it, with Shift for several; drag it or use the arrow keys to move it, or drag a square around it to change its size. Drag beside it or scroll to move the view; Ctrl and scroll to zoom."
+            : "Click in the scene to place the object, or press Enter to place it in the center. Escape to stop."}
+        </p>
         <LayersPanel
           scene={props.scene}
           layer={layer()}
@@ -218,11 +239,11 @@ export function SceneEditor(props: SceneEditorProps) {
           onPick={state.pickLayer}
           onEdit={props.onEdit}
         />
-        <label>
+        <label class="instances">
           Instances of {layer().name} ({inLayer().length})
           <select
             multiple
-            size={8}
+            size={6}
             disabled={props.busy}
             onChange={(event) =>
               setSelection(
@@ -242,34 +263,7 @@ export function SceneEditor(props: SceneEditorProps) {
             </For>
           </select>
         </label>
-      </div>
-      <div class="scene-info">
-        <p aria-live="polite">{describe()}</p>
-        <p id="scene-help" class="detail">
-          {placing() === undefined
-            ? "Click an instance of the layer to select it, with Shift for several; drag it or use the arrow keys to move it, or drag a square around it to change its size. Drag beside it or scroll to move the view; Ctrl and scroll to zoom."
-            : "Click in the scene to place the object, or press Enter to place it in the center. Escape to stop."}
-        </p>
-        <Show when={drawError() !== ""}>
-          <p class="error">The pictures cannot be shown, so boxes stand for them: {drawError()}</p>
-        </Show>
-      </div>
-      <Show when={state.single()}>
-        {(shown) => (
-          <InstancePanel
-            scene={props.scene}
-            shown={shown()}
-            object={objects().get(shown().instance.objectId)}
-            busy={props.busy}
-            onEdit={props.onEdit}
-            onLayer={(layerId) => {
-              const { id } = shown().instance;
-              state.pickLayer(layerId);
-              setSelection(new Set([id]));
-            }}
-          />
-        )}
-      </Show>
+      </aside>
     </section>
   );
 }

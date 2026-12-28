@@ -1,205 +1,284 @@
-/* Colors and type of the editor: see DESIGN.md. */
+/* Colors, type and controls of the editor: DESIGN.md and docs/adr/0093. */
 :root {
   color-scheme: light dark;
   accent-color: var(--accent);
-  --background: light-dark(#f7f6f1, #20222c);
-  --surface: light-dark(#ffffff, #2b2d3a);
-  --border: light-dark(#7d7c76, #888a99);
+  --background: light-dark(#dfddd4, #15161d);
+  --bar: light-dark(#f4f2ea, #1c1d26);
+  --surface: light-dark(#faf9f5, #22242e);
+  --raised: light-dark(#ebe8de, #2f313e);
+  --line: light-dark(#d0cdc1, #383a49);
+  /* Around what is typed in: 3:1 with the panels, which lines do not need. */
+  --border: light-dark(#8b897f, #707387);
+  --canvas: light-dark(#e6e3da, #1a1b23);
   --text: light-dark(#2b2d3a, #f4f2ea);
-  --muted: light-dark(#5c5b57, #b9b9c2);
-  --accent: light-dark(#c9293c, #ff8c99);
-  --on-accent: light-dark(#ffffff, #20222c);
-  /* Amber: the accent is red. */
-  --danger: light-dark(#8a4b00, #ffc266);
-  font:
-    1rem / 1.5 system-ui,
-    sans-serif;
+  --muted: light-dark(#5b5c67, #acacb8);
+  --accent: light-dark(#2b2d3a, #dfddd4);
+  --on-accent: light-dark(#faf9f5, #1c1d26);
+  --selected: light-dark(#dcd9ce, #3d3f4e);
+  /* Green plays the game, and nothing else. */
+  --play: #2f7a4b;
+  --danger: light-dark(#b3202f, #f47c87);
+  --danger-surface: light-dark(#f6dfe0, #3a232b);
+  --code: "JetBrains Mono", ui-monospace, Consolas, monospace;
   color: var(--text);
   background: var(--background);
 }
 
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
 }
 
 body {
   margin: 0;
+  font:
+    0.8125rem / 1.4 "Inter",
+    system-ui,
+    sans-serif;
 }
 
 h1,
-h2 {
+h2,
+h3 {
   margin: 0;
-  font-size: 1.125rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 
 p {
   margin: 0;
 }
 
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* For screen readers only. */
+.unseen {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+}
+
+:where(.icon) svg {
+  width: 1rem;
+  height: 1rem;
+  stroke-width: 1.75;
+}
+
 button,
 input,
-select {
-  padding: 0.375rem 0.75rem;
+select,
+textarea {
+  min-height: 2rem;
+  padding: 0.25rem 0.625rem;
   border: 1px solid var(--border);
   border-radius: 0.375rem;
   font: inherit;
   color: inherit;
-  background: var(--surface);
+  background: var(--bar);
+}
+
+:is(input, textarea, select):disabled {
+  color: var(--muted);
+}
+
+input:is([type="checkbox"], [type="radio"]) {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  min-height: 0;
+  margin: 0;
 }
 
 input[type="color"] {
   width: 4rem;
-  height: 2.5rem;
-  padding: 0.25rem;
+  padding: 0.1875rem;
+}
+
+button {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
+  border-color: transparent;
+  font-weight: 500;
+  background: var(--raised);
+}
+
+button:where(:hover:not(:disabled)) {
+  background: var(--selected);
 }
 
 button:disabled {
-  opacity: 0.55;
+  opacity: 0.45;
 }
 
 button.primary {
-  border-color: var(--accent);
   color: var(--on-accent);
   background: var(--accent);
 }
 
-button.link {
+button.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, var(--on-accent));
+}
+
+button.icon-only {
+  flex: none;
+  width: 2rem;
   padding: 0;
-  border: 0;
-  text-align: start;
-  text-decoration: underline;
-  overflow-wrap: anywhere;
-  color: var(--accent);
   background: none;
 }
 
+button.icon-only:hover:not(:disabled) {
+  background: var(--raised);
+}
+
+button.link {
+  min-height: 0;
+  padding: 0;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+  background: none;
+}
+
+button[aria-pressed="true"] {
+  background: var(--selected);
+}
+
 :focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: center;
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-}
-
-.project-name {
-  margin-inline-start: auto;
-}
-
-.unsaved,
-.detail {
-  margin-inline-start: 0.5rem;
+.detail,
+.hint {
   color: var(--muted);
+}
+
+.hint {
+  font-size: 0.75rem;
 }
 
 .error {
   color: var(--danger);
 }
 
-[role="alert"],
-[role="status"] {
-  padding-inline: 1rem;
+.code,
+code,
+.formula {
+  font-family: var(--code);
+  font-size: 0.75rem;
 }
 
-[role="alert"]:not(:empty),
-[role="status"]:not(:empty) {
-  padding-block: 0.75rem;
+/* A color for each kind of object, always with its icon or its name. */
+.type-icon {
+  display: inline-flex;
 }
 
-main {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
-  gap: 1rem;
-  padding: 1rem;
+.type-icon.ghost {
+  color: light-dark(#48609c, #a7b7e0);
 }
 
-section {
-  padding: 1rem;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--surface);
+.type-icon.mountain {
+  color: light-dark(#75592f, #c4ae90);
 }
 
-section ul {
-  margin: 0.5rem 0 0;
-  padding: 0;
+.type-icon.type {
+  color: light-dark(#84508a, #cfabd0);
+}
+
+.type-icon.hash {
+  color: light-dark(#2a6470, #93c2ca);
+}
+
+summary {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  cursor: pointer;
   list-style: none;
 }
 
-.problems li {
-  overflow-wrap: anywhere;
+summary::-webkit-details-marker {
+  display: none;
 }
 
-dialog {
-  width: min(40rem, calc(100vw - 2rem));
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  color: inherit;
-  background: var(--surface);
-}
-
-/* Always in view, however long the dialog. */
-dialog footer {
-  position: sticky;
-  bottom: 0;
-  margin: 0 -1rem -1rem;
-  padding: 0.75rem 1rem 1rem;
-  background: var(--surface);
-}
-
-/* As large as the window: the game keeps its proportions inside. */
-dialog.play {
-  width: calc(100vw - 2rem);
-  height: calc(100vh - 2rem);
-  max-width: none;
-  max-height: none;
-}
-
-dialog.play[open] {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-dialog.play header {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: center;
-}
-
-dialog.play [role="status"] {
-  margin-inline-end: auto;
-  padding: 0;
-  color: var(--muted);
-}
-
-/* What stops a game may take several lines. */
-dialog.play [role="alert"] {
-  overflow: auto;
-  max-height: 40%;
-  white-space: pre-line;
-}
-
-dialog.play iframe {
-  flex: 1;
-  min-height: 0;
-  border: 0;
-}
-
-dialog::backdrop {
-  background: rgb(0 0 0 / 50%);
+details[open] > summary > [aria-hidden]:has(.lucide-chevron-right) {
+  rotate: 90deg;
 }
 
 form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
+}
+
+dialog {
+  width: min(40rem, calc(100vw - 2rem));
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.625rem;
+  color: inherit;
+  background: var(--surface);
+  box-shadow: 0 1.25rem 3.75rem rgb(0 0 0 / 45%);
+}
+
+dialog::backdrop {
+  background: rgb(10 11 16 / 60%);
+}
+
+dialog form {
+  position: relative;
+  padding: 0 1.25rem;
+}
+
+/* Always in view, however long the dialog. */
+dialog form > :is(h2, footer) {
+  position: sticky;
+  z-index: 1;
+  margin-inline: -1.25rem;
+  padding: 0.75rem 1.25rem;
+  background: var(--surface);
+}
+
+dialog form > h2 {
+  top: 0;
+  padding-inline-end: 3.5rem;
+  border-block-end: 1px solid var(--line);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+dialog form > footer {
+  bottom: 0;
+  border-block-start: 1px solid var(--line);
+}
+
+dialog form > footer .error:not(:empty) {
+  margin-block-end: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+  background: var(--danger-surface);
+}
+
+dialog form > button.close {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 0.375rem;
+  inset-inline-end: 0.75rem;
 }
 
 label {
@@ -207,7 +286,8 @@ label {
   gap: 0.25rem;
 }
 
-label.check {
+label.check,
+label.inline {
   display: flex;
   gap: 0.5rem;
   align-items: center;
@@ -217,17 +297,20 @@ fieldset {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
   gap: 0.5rem;
+  min-width: 0;
   margin: 0;
-  border: 1px solid var(--border);
-  border-radius: 0.375rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
 }
 
-fieldset input {
+legend {
+  padding-inline: 0.25rem;
+  font-weight: 600;
+}
+
+fieldset input:not([type="checkbox"], [type="radio"]) {
   width: 100%;
-}
-
-fieldset label.check input {
-  width: auto;
 }
 
 figure {
@@ -258,6 +341,7 @@ figure path {
 .buttons .remove {
   margin-inline-end: auto;
   color: var(--danger);
+  background: var(--danger-surface);
 }
 
 fieldset.rows {
@@ -268,12 +352,6 @@ fieldset.rows {
 
 fieldset.rows button {
   justify-self: start;
-}
-
-fieldset.rows ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .variable-row {
@@ -332,167 +410,9 @@ fieldset.frames label {
   justify-items: center;
 }
 
-.frames input[type="radio"] {
-  width: auto;
-}
-
 .picker {
   display: grid;
   gap: 0.75rem;
-}
-
-svg.pickable {
-  cursor: pointer;
-}
-
-.scene-editor {
-  display: grid;
-  grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr) minmax(12rem, 16rem);
-  grid-column: 1 / -1;
-  gap: 0.75rem;
-}
-
-@media (width < 50rem) {
-  .scene-editor {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.scene-tools,
-.scene-info {
-  grid-column: 1 / -1;
-}
-
-.scene-tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-.scene-objects,
-.scene-side {
-  overflow-y: auto;
-  max-height: 65vh;
-}
-
-.scene-objects li {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  margin-block-end: 0.25rem;
-}
-
-.scene-objects li button:first-child {
-  flex: 1;
-  min-width: 0;
-  text-align: start;
-  overflow-wrap: anywhere;
-}
-
-button[aria-pressed="true"] {
-  border-color: var(--accent);
-  color: var(--on-accent);
-  background: var(--accent);
-}
-
-button[aria-current="true"] {
-  font-weight: bold;
-}
-
-.scene-view {
-  position: relative;
-  overflow: hidden;
-  height: max(20rem, 65vh);
-  cursor: grab;
-  touch-action: none;
-}
-
-.scene-view.placing {
-  cursor: copy;
-}
-
-.scene-view svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.scene-view path {
-  fill: none;
-  stroke-width: 1;
-}
-
-.scene-view .outside {
-  /* Instances out of the scene can still be seen. */
-  fill: color-mix(in srgb, var(--background) 75%, transparent);
-}
-
-.scene-view .edge,
-.scene-view .boxes {
-  stroke: var(--border);
-}
-
-/* Filled with the grid's pattern. */
-.scene-view .grid {
-  fill: url("#scene-grid");
-}
-
-.scene-view .grid-line {
-  stroke: #8886;
-}
-
-.scene-view .game-screen {
-  stroke: var(--accent);
-  stroke-dasharray: 6 4;
-}
-
-/* Seen on every picture: light inside dark. */
-.scene-view .selected {
-  stroke: #ffffff;
-  stroke-width: 2;
-  filter: drop-shadow(0 0 1px #000000) drop-shadow(0 0 1px #000000);
-}
-
-.scene-view .handle {
-  fill: #ffffff;
-  stroke: #000000;
-}
-
-.scene-side {
-  display: grid;
-  gap: 0.75rem;
-  align-content: start;
-}
-
-.scene-side select,
-.scene-side input:not([type="checkbox"], [type="radio"]) {
-  width: 100%;
-}
-
-.layers {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-/* Under the scene, so that the lists beside it stay in place when it appears. */
-.instance {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
-  align-items: end;
-}
-
-.instance input:not([type="checkbox"]),
-.instance textarea,
-.instance select {
-  width: 100%;
-}
-
-.layers .buttons {
-  flex-wrap: wrap;
-  justify-content: start;
 }
 
 .picker figure svg {
@@ -500,124 +420,8 @@ button[aria-current="true"] {
   max-height: 18rem;
 }
 
-.code,
-code,
-.formula {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 0.9375rem;
-}
-
-fieldset.views {
-  display: flex;
-  flex-wrap: wrap;
-  grid-column: 1 / -1;
-  padding: 0;
-  border: 0;
-}
-
-.event-editor {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-column: 1 / -1;
-  gap: 0.75rem;
-}
-
-.event-tools {
-  display: flex;
-  position: sticky;
-  z-index: 1;
-  top: 0;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-  padding-block: 0.5rem;
-  background: var(--surface);
-}
-
-ul.events {
-  display: grid;
-  gap: 0.75rem;
-  margin: 0;
-}
-
-/* Events inside another. */
-.event ul.events {
-  margin: 0.5rem 0.5rem 0.5rem 1.5rem;
-}
-
-.event {
-  border: 1px solid var(--border);
-  border-radius: 0.375rem;
-}
-
-.event.disabled {
-  border-style: dashed;
-}
-
-.event.disabled .code {
-  text-decoration: line-through;
-}
-
-.event-body {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-top: 1px solid var(--border);
-}
-
-.event-lines {
-  display: grid;
-  gap: 0.25rem;
-  align-content: start;
-  justify-items: start;
-  padding: 0.5rem;
-}
-
-.event-lines + .event-lines {
-  border-inline-start: 1px solid var(--border);
-}
-
-@media (width < 40rem) {
-  .event-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .event-lines + .event-lines {
-    border-block-start: 1px solid var(--border);
-    border-inline-start: 0;
-  }
-}
-
-.event-row {
-  width: 100%;
-  /* The tools stay over the list. */
-  scroll-margin-block: 7rem 1rem;
-  padding: 0.125rem 0.5rem;
-  border-color: transparent;
-  text-align: start;
-  /* Names of the project cannot reorder the rest of the page. */
-  unicode-bidi: isolate;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  background: none;
-}
-
-.event-row[aria-current="true"] {
-  border-color: var(--accent);
-  font-weight: normal;
-}
-
-.event-row.event-name {
-  padding-block: 0.375rem;
-  font-weight: bold;
-}
-
-.event-row.comment {
-  color: var(--muted);
-}
-
-.hint {
-  color: var(--muted);
-  font-size: 0.875rem;
+svg.pickable {
+  cursor: pointer;
 }
 
 .value-field {
@@ -628,4 +432,46 @@ ul.events {
 /* Of use to calculations only. */
 form:not(:has(.formula)) .insert {
   display: none;
+}
+
+/* As large as the window: the game keeps its proportions inside. */
+dialog.play {
+  width: calc(100vw - 2rem);
+  height: calc(100vh - 2rem);
+  max-width: none;
+  max-height: none;
+}
+
+dialog.play[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.play header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.5rem 0.75rem 0.5rem 1.25rem;
+}
+
+dialog.play [role="status"] {
+  margin-inline-end: auto;
+  color: var(--muted);
+}
+
+/* What stops a game may take several lines. */
+dialog.play [role="alert"]:not(:empty) {
+  overflow: auto;
+  flex: none;
+  max-height: 40%;
+  padding: 0.75rem 1.25rem;
+  white-space: pre-line;
+  background: var(--danger-surface);
+}
+
+dialog.play iframe {
+  flex: 1;
+  min-height: 0;
+  border: 0;
 }
