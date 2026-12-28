@@ -27,6 +27,7 @@ import {
   zipFolder,
 } from "./create-project.ts";
 import { EventEditor } from "./event-editor.tsx";
+import type { EventLayout } from "./event-tools.tsx";
 import { Icon, IconButton } from "./icon.tsx";
 import { type EditedImage, ImageDialog } from "./image-dialog.tsx";
 import { suggestImagePath } from "./image-import.ts";
@@ -84,6 +85,7 @@ export function App() {
   const [sceneSettings, setSceneSettings] = createSignal<ProjectScene | undefined>(undefined);
   const [objectSettings, setObjectSettings] = createSignal<ObjectDefinition | undefined>(undefined);
   const [view, setView] = createSignal<View>("scene");
+  const [eventLayout, setEventLayout] = createSignal<EventLayout>("grid");
   const [inEvents, setInEvents] = createSignal(false);
   const [playing, setPlaying] = createSignal<PlayGame | undefined>(undefined);
   /** A dialog shows its own errors, over the window. */
@@ -461,6 +463,9 @@ export function App() {
                             ? `Events of ${scene()?.definition.name}`
                             : "Functions every scene can call"
                         }
+                        images={current().current.images}
+                        layout={eventLayout()}
+                        onLayout={setEventLayout}
                         busy={busy()}
                         error={error()}
                         onEdit={edit}

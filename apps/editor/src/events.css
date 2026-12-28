@@ -1,9 +1,21 @@
-/* The event editor. */
+/* The event editor: a sheet as a grid, a list or a text, and the event selected. */
 .event-editor {
+  display: grid;
+  grid-column: 2 / -1;
+  grid-row: 1 / -1;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
+}
+
+.workspace:is(.events, .functions) .problems-panel {
+  grid-column: 2 / 4;
+}
+
+.event-main {
   display: flex;
   flex-direction: column;
-  grid-column: 2 / -1;
-  grid-row: 1;
+  grid-area: 1 / 1 / 2 / 3;
+  min-width: 0;
   min-height: 0;
 }
 
@@ -21,105 +33,297 @@
   margin-inline-end: auto;
 }
 
-.event-editor > p {
+.event-tools .views {
+  gap: 0.125rem;
+  margin-inline-start: 0.5rem;
+}
+
+.event-note,
+.event-main > .hint {
   padding: 0.5rem 0.875rem;
 }
 
+.event-main > .hint {
+  border-block-start: 1px solid var(--line);
+}
+
 .event-list {
-  overflow-y: auto;
+  /* What is inside can fit its width, and never widens the page. */
+  container-type: inline-size;
+  overflow: auto;
+  position: relative;
   flex: 1;
-  padding: 0.875rem;
 }
 
-ul.events {
-  display: grid;
-  gap: 0.625rem;
+.event-list:focus-visible {
+  outline-offset: -2px;
 }
 
-/* Events inside another. */
-.event ul.events {
-  margin: 0.5rem 0.5rem 0.5rem 1.5rem;
+/* As wide as its columns: the sheet scrolls sideways under its conditions. */
+.event-grid {
+  --number: 3.25rem;
+  --conditions: clamp(14rem, 42cqi, 25rem);
+  --column: 4.5rem;
+  width: calc(var(--number) + var(--conditions) + var(--columns) * var(--column));
+  min-width: 100%;
 }
 
+.event-grid.as-list {
+  --conditions: 45%;
+  width: auto;
+}
+
+.event-head,
 .event {
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  display: grid;
+  grid-template-columns: calc(var(--number) + var(--conditions)) auto;
+  box-shadow: inset 0 -1px var(--line);
+}
+
+.event-head {
+  display: flex;
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  background: var(--bar);
+}
+
+/* The conditions stay in view, over the cells that pass under them. */
+.event-left {
+  display: flex;
+  position: sticky;
+  z-index: 2;
+  left: 0;
+  align-items: center;
+  border-inline-end: 1px solid var(--line);
   background: var(--surface);
 }
 
-.event.disabled {
-  border-style: dashed;
-  border-color: var(--border);
+/* It covers the line of its row. */
+.event > .event-left {
+  border-block-end: 1px solid var(--line);
 }
 
-.event.disabled .code {
-  text-decoration: line-through;
+.event-head > .event-left {
+  flex: none;
+  align-items: end;
+  width: calc(var(--number) + var(--conditions));
+  padding: 0.625rem 0.75rem 0.625rem calc(var(--number) + 0.75rem);
+  font-weight: 600;
+  background: inherit;
 }
 
-.event-body {
+.event-column {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-top: 1px solid var(--line);
-}
-
-.event-lines {
-  display: grid;
-  gap: 0.125rem;
-  align-content: start;
-  justify-items: start;
-  padding: 0.375rem;
-}
-
-.event-lines + .event-lines {
-  border-inline-start: 1px solid var(--line);
-}
-
-.event-lines .link {
-  margin: 0.25rem 0.5rem;
+  flex: none;
+  place-items: center;
+  width: var(--column);
+  padding: 0.375rem 0.25rem;
+  border-inline-end: 1px solid var(--line);
+  font-size: 0.75rem;
   color: var(--muted);
 }
 
+/* Under its picture, the name of an object is for everyone here. */
+.event-column .object {
+  display: grid;
+  place-items: center;
+  max-width: 100%;
+}
+
+.event-column .object > span:last-child {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+}
+
+.event-column :where(span):last-child {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.event-column .thumbnail {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.event.selected,
+.event.selected > .event-left {
+  background: var(--raised);
+}
+
+.event.off :is(.event-tests, .event-cell, .event-acts) {
+  opacity: 0.6;
+}
+
+.event.off .line {
+  text-decoration: line-through;
+}
+
 .event-row {
+  scroll-margin-block: 5rem 1rem;
   display: block;
-  width: 100%;
   min-height: 1.75rem;
-  scroll-margin-block: 1rem;
-  padding: 0.25rem 0.5rem;
+  padding: 0.1875rem 0.375rem;
   font-weight: 400;
   text-align: start;
   /* Names of the project cannot reorder the rest of the page. */
   unicode-bidi: isolate;
   overflow-wrap: anywhere;
-  white-space: pre-wrap;
   background: none;
 }
 
-.event-row[aria-current="true"] {
+:is(.event-row, .event-cell):where(:focus-visible) {
+  outline-offset: -2px;
+}
+
+.event-row[aria-current="true"],
+.event-cell[aria-current="true"] {
   background: var(--selected);
 }
 
-.event-row.event-name {
-  padding: 0.375rem 0.875rem;
+.event-row.event-number {
+  display: grid;
+  flex: none;
+  place-items: center;
+  align-self: stretch;
+  width: var(--number);
+  min-height: 3.25rem;
+  border-inline-end: 1px solid var(--line);
   border-radius: 0;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
-.event-row.comment {
+/* What is around the conditions selects their event too. */
+.event-number::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.event-tests {
+  flex: 1;
+  min-width: 0;
+  padding: 0.375rem 0.375rem;
+}
+
+.event-left > .event-tests {
+  padding-inline-start: calc(0.375rem + var(--depth) * 1.5rem);
+}
+
+:is(.event-tests, .event-left) :is(.line, .comment, .add) {
+  position: relative;
+  z-index: 1;
+}
+
+.event-grid button.add {
   color: var(--muted);
 }
 
+.event-comment {
+  border-block-end: 1px solid var(--line);
+  background: var(--bar);
+}
+
+.event-comment > .comment {
+  display: flex;
+  position: sticky;
+  left: 0;
+  gap: 0.5rem;
+  align-items: start;
+  width: fit-content;
+  max-width: 60rem;
+  padding: 0.375rem 0.75rem 0.375rem calc(1.125rem + var(--depth) * 1.5rem);
+}
+
+/* One element for the empty cells of a row, with the lines of its columns drawn on it. */
+.event-cells {
+  display: grid;
+  position: relative;
+  grid-auto-rows: 1fr;
+  grid-template-columns: repeat(var(--columns), var(--column));
+  width: calc(var(--columns) * var(--column));
+  background: repeating-linear-gradient(
+    to right,
+    transparent 0 calc(var(--column) - 1px),
+    var(--line) calc(var(--column) - 1px) var(--column)
+  );
+}
+
+.event-cells:hover::before {
+  display: grid;
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--pointed, -100) * var(--column));
+  place-items: center;
+  width: calc(var(--column) - 1px);
+  font-size: 1.125rem;
+  color: var(--muted);
+  pointer-events: none;
+  content: "+" / "";
+}
+
+.event-cell {
+  /* Not under the conditions, or the head, when it gets the focus. */
+  scroll-margin: 5rem 1rem 1rem calc(var(--number) + var(--conditions) + 1rem);
+  position: relative;
+  flex-direction: column;
+  gap: 0;
+  grid-row: 1;
+  min-height: 0;
+  margin: 0 1px 1px 0;
+  padding: 0;
+  border-radius: 0;
+  font-size: 0.75rem;
+}
+
+.selected .event-cell:not([aria-current="true"]) {
+  background: var(--selected);
+}
+
+.event-acts {
+  display: flex;
+  align-items: center;
+}
+
+.event-acts ol,
+.event-order {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0.375rem 0.375rem 0.375rem 2.25rem;
+  color: var(--muted);
+}
+
+.event-acts :where(li > .line) {
+  color: var(--text);
+}
+
+.event-new {
+  padding: 0.375rem 0.5rem;
+}
+
+.event-new button {
+  position: sticky;
+  left: 0.5rem;
+  color: var(--muted);
+  background: none;
+}
+
 @media (width < 60rem) {
+  .event-editor {
+    display: block;
+  }
+
   .event-list {
-    overflow: visible;
+    height: 70vh;
   }
 
-  .event-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .event-lines + .event-lines {
+  .event-panel {
     border-block-start: 1px solid var(--line);
-    border-inline-start: 0;
   }
 }

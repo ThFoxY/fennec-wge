@@ -76,6 +76,47 @@ export function parametersOf(
   return (declared?.parameters ?? []).map(({ name, type }) => ({ name, type, description: "" }));
 }
 
+/** A value of a statement: the place of a parameter, or the part of a comparison or a change. */
+export type ValueField = number | "left" | "right" | "value";
+
+/** A value of a statement, with what it takes; undefined when it has no such value. */
+export function valueIn(
+  { statement, keyword }: LineDraft,
+  field: ValueField,
+  context: SheetContext,
+): { readonly value: ValueDraft; readonly parameter: ParameterInfo } | undefined {
+  const calculated = (text: string) => ({
+    value: { isCalculated: true, text },
+    parameter: { name: "Value", type: "number", description: "" } as const,
+  });
+  if (typeof field === "number") {
+    const parameter = parametersOf(statement, keyword, context)[field];
+    const value = "values" in statement ? statement.values[field] : undefined;
+    return parameter && value && { value, parameter };
+  }
+  if (statement.kind === "comparison" && field !== "value") return calculated(statement[field]);
+  if (statement.kind === "return" && field === "value") return calculated(statement.value);
+  if (statement.kind !== "assignment" || field !== "value") return undefined;
+  const type = variablesOf(context).get(statement.target) ?? "number";
+  return { value: statement.value, parameter: { name: "Value", type, description: "" } };
+}
+
+/** A draft with another text in one of its values. */
+export function withValue(draft: LineDraft, field: ValueField, text: string): LineDraft {
+  const { statement } = draft;
+  if (typeof field === "number") {
+    if (!("values" in statement)) return draft;
+    const values = statement.values.map((value, index) =>
+      index === field ? { ...value, text } : value,
+    );
+    return { ...draft, statement: { ...statement, values } };
+  }
+  if (statement.kind === "assignment") {
+    return { ...draft, statement: { ...statement, value: { ...statement.value, text } } };
+  }
+  return { ...draft, statement: { ...statement, [field]: text } as Statement };
+}
+
 /** The value a field starts with. */
 export function firstValue(
   parameter: ParameterInfo,
@@ -94,6 +135,49 @@ export function firstValue(
     }
     case "string":
       return { isCalculated: false, text: choicesOf(parameter, object)?.[0] ?? "" };
+  }
+}
+
+/** A statement of a member or a function, with the values its fields start with. */
+export function withFirstValues(
+  statement: Statement,
+  keyword: LineDraft["keyword"],
+  context: SheetContext,
+): Statement {
+  if (statement.kind !== "member" && statement.kind !== "function") return statement;
+  const owner = statement.kind === "member" ? statement.owner : undefined;
+  const values = parametersOf(statement, keyword, context).map((parameter) =>
+    firstValue(parameter, owner, context),
+  );
+  return { ...statement, values };
+}
+
+/** The value a variable is given first. */
+export function firstAssigned(target: string, context: SheetContext): ValueDraft {
+  const type = variablesOf(context).get(target);
+  return type === "string"
+    ? { isCalculated: false, text: "" }
+    : { isCalculated: true, text: type === "boolean" ? "true" : "1" };
+}
+
+/** What starts a new line: an object or a built-in by its name, or a kind of statement. */
+export function firstStatement(subject: string, context: SheetContext): Statement {
+  const [variable] = variablesOf(context).keys();
+  switch (subject) {
+    case "#comparison":
+      return { kind: "comparison", left: variable ?? "0", operator: "=", right: "0" };
+    case "#assignment": {
+      const target = variable ?? "";
+      return { kind: "assignment", target, operator: "=", value: firstAssigned(target, context) };
+    }
+    case "#function": {
+      const name = context.functions[0]?.name ?? "";
+      return withFirstValues({ kind: "function", name, values: [] }, "do", context);
+    }
+    case "#return":
+      return { kind: "return", value: "" };
+    default:
+      return { kind: "member", owner: subject, member: "", values: [] };
   }
 }
 

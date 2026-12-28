@@ -5,7 +5,14 @@ import {
   formatEventLine,
 } from "@fennec-wge/compiler";
 import { createSignal, flush, Show, untrack } from "solid-js";
-import { canonicalLine, draftText, type LineDraft, readLine, toDraft } from "./event-line.ts";
+import {
+  canonicalLine,
+  draftText,
+  type LineDraft,
+  readLine,
+  type Statement,
+  toDraft,
+} from "./event-line.ts";
 import type { SheetContext } from "./event-members.ts";
 import { toVisible } from "./event-tree.ts";
 import { CheckField } from "./fields.tsx";
@@ -18,6 +25,8 @@ export function LineDialog(props: {
   /** The line to change; undefined for a new one. */
   readonly line: EventLine | undefined;
   readonly isAction: boolean;
+  /** What a new line starts from; nothing chosen when undefined. */
+  readonly start?: Statement | undefined;
   /** True when a condition comes before: this one may be joined to it with or. */
   readonly canJoin: boolean;
   /** The function the line is in, if any. */
@@ -29,17 +38,18 @@ export function LineDialog(props: {
   readonly onClose: () => void;
 }) {
   // The dialog is made anew for each line: what it starts from does not change.
-  const { line, isAction, inFunction, context } = untrack(() => ({
+  const { line, isAction, inFunction, context, start } = untrack(() => ({
     line: props.line,
     isAction: props.isAction,
     inFunction: props.inFunction,
     context: props.context,
+    start: props.start,
   }));
   const kind = isAction ? "action" : "condition";
   const first: LineDraft = {
     keyword: isAction ? "do" : "when",
     isNegated: false,
-    statement: { kind: "member", owner: "", member: "", values: [] },
+    statement: start ?? { kind: "member", owner: "", member: "", values: [] },
   };
   const opened = line === undefined ? first : toDraft(line, context);
   const [draft, setDraft] = createSignal<LineDraft>(opened ?? first);

@@ -44,18 +44,31 @@ function addScore(points: number)
 
 ## The event editor
 
-In the editor, **Events** shows the sheet of the scene, conditions on the left and actions on
-the right, and **Functions** shows `functions.events`. It edits the text file: comments,
-names and blank lines stay ([ADR-0075](../adr/0075-event-editor-edits-the-syntax-tree.md)).
+In the editor, **Events** shows the sheet of the scene, and **Functions** shows
+`functions.events`. It edits the text file: comments, names and blank lines stay
+([ADR-0075](../adr/0075-event-editor-edits-the-syntax-tree.md)). A sheet has three views
+([ADR-0077](../adr/0077-event-editor-grid.md)):
+
+- **Grid** has a row for each event, with its conditions on the left, and a column for the
+  variables, the functions and each object of the scene. A cell shows the icon of its action, or
+  "…" and how many there are. Click an empty cell to add an action there.
+- **List** writes the actions beside the conditions, from first to last.
+- **Text** shows the file, to read or copy it.
+
+The panel at the right shows the event selected. Its actions run from first to last, in the same
+frame: drag one to change the order. `Gem.isNear(Fennec, 12)` reads "is within 12 px of", with
+the pictures of the two objects; point at a picture to see its name. The numbers of the events
+follow their order, and are not in the file.
 
 - **Add** a condition or an action with menus: choose an object or a built-in, then what it
   does, then the values. **Compare values**, **Change a variable** and **Call a function** are
   in the same menu.
 - **Values** are written as in the file, such as `Fennec.x() + 8`; a menu inserts variables and
   values. A text needs no quotes, unless you choose to calculate it.
+- **Double-click** a value to change it in its place, or the rest of a line to change all of it.
 - **Edit as text** opens any line as the file writes it.
-- **Keys:** the arrows go from line to line, Enter changes a line, Delete removes it, and Alt
-  with an arrow moves it.
+- **Keys:** the arrows go from line to line, Enter changes a line, F2 its first value in
+  its place, Delete removes it, and Alt with an arrow moves it.
 - A mistake is refused at once, with its reason. A file with mistakes made elsewhere must be
   corrected there first.
 

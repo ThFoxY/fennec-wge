@@ -211,7 +211,7 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
 ### M10 Minimal event editor
 
 - **Goal:** make a game without writing code.
-- **Scope:** list view, conditions on the left, actions on the right; edits stay in sync
+- **Scope:** events as a grid, a list or a text; edits stay in sync
   with the text file, both ways; changing, renaming and removing objects and scenes; a Play
   button; changing scene, creating objects, timers and the mouse in events.
 - **Parts:** 1. rename and remove objects and scenes, create Text, Counter and ready-made
@@ -225,7 +225,8 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
 - **ADRs:** [0073](docs/adr/0073-rename-objects-in-event-sheets.md) (renaming and removing),
   [0074](docs/adr/0074-names-events-take-from-objects.md) (variables and animations in events),
   [0075](docs/adr/0075-event-editor-edits-the-syntax-tree.md) (the event editor),
-  [0076](docs/adr/0076-play-in-an-isolated-page.md) (Play); scene changes; object
+  [0076](docs/adr/0076-play-in-an-isolated-page.md) (Play),
+  [0077](docs/adr/0077-event-editor-grid.md) (the event grid); scene changes; object
   creation and timers; the mouse.
 - **Acceptance test:** make a small platform game with a score, a "Lost" screen and a "Play
   again" button, without writing code.

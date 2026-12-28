@@ -1,53 +1,51 @@
 /**
- * The event editor (docs/adr/0026, docs/adr/0075): the events of a scene, or the functions every
- * scene shares, as a list with conditions on the left and actions on the right.
+ * The event editor (docs/adr/0075, docs/adr/0077): the events of a scene, or the functions every
+ * scene shares, as a grid, a list or a text, with the event selected in a panel.
  */
-import type { EventLine, EventSheet, FunctionDeclarationNode } from "@fennec-wge/compiler";
-import { formatEventLine } from "@fennec-wge/compiler";
+import type { EventSheet } from "@fennec-wge/compiler";
 import type { Project } from "@fennec-wge/format";
 import { createEffect, createMemo, createSignal, flush, Show } from "solid-js";
-import { CommentDialog, EventDialog, FunctionDialog } from "./event-dialogs.tsx";
+import {
+  type EventEditorDialogState as Dialog,
+  dialogFor,
+  EventEditorDialog,
+} from "./event-editor-dialog.tsx";
 import {
   addBlock,
-  addLine,
   addSubEvent,
-  changeEvent,
-  commentAt,
   duplicateEvent,
   type Edited,
   moveItem,
+  moveItemBy,
   NEW_EVENT,
-  readFunction,
   removeItem,
   replaceItem,
   setComment,
 } from "./event-edits.ts";
-import { type EventListActions, Nodes, pathKey, toPath } from "./event-list.tsx";
+import { EventGrid } from "./event-grid.tsx";
+import { firstStatement } from "./event-line.ts";
+import { membersOf, variablesOf } from "./event-members.ts";
+import { EventPanel } from "./event-panel.tsx";
+import { type Column, columnsOf, pathKey, rowsOf, toPath } from "./event-rows.ts";
 import { editSheet, readSheet, sheetContext, sheetText } from "./event-sheets.ts";
-import { type Item, itemAt, nodesOf, type Path } from "./event-tree.ts";
-import { Icon, IconButton, type IconName } from "./icon.tsx";
-import { LineDialog } from "./line-dialog.tsx";
+import { EventText } from "./event-text.tsx";
+import { type EventLayout, EventTools } from "./event-tools.tsx";
+import { isBlock, itemAt, type Path } from "./event-tree.ts";
+import type { EventView } from "./event-view.tsx";
+import { Icon } from "./icon.tsx";
+import { createImageUrls } from "./object-thumbnail.tsx";
 import type { OpenProject } from "./open-project.ts";
-
-/** The dialog open over the list. */
-type Dialog =
-  | {
-      readonly kind: "line";
-      readonly parent: Path;
-      readonly path?: Path;
-      readonly isAction: boolean;
-    }
-  | { readonly kind: "event"; readonly path: Path; readonly isLoop?: boolean }
-  | { readonly kind: "comment"; readonly path: Path }
-  | { readonly kind: "function"; readonly path?: Path };
-
-const isTest = (item: Item) => item.kind === "condition" || item.kind === "or";
+import { objectLooks } from "./scene-view.ts";
 
 export function EventEditor(props: {
   readonly project: Project;
+  readonly images: ReadonlyMap<string, Blob>;
   /** ID of the scene; undefined for the shared functions. */
   readonly sceneId: string | undefined;
   readonly title: string;
+  /** How the events are shown: the same for every scene, and not in the project. */
+  readonly layout: EventLayout;
+  readonly onLayout: (layout: EventLayout) => void;
   readonly busy: boolean;
   /** Why the last edit was refused, for the dialog. */
   readonly error: string;
@@ -60,9 +58,37 @@ export function EventEditor(props: {
   const read = createMemo(() => readSheet(text()));
   const sheet = () => read().sheet;
   const context = createMemo(() => sheetContext(props.project, props.sceneId, sheet()));
+  const rows = createMemo(() => rowsOf(sheet()));
+  /** The built-ins that do something: they have a column. */
+  const builtIns = createMemo(
+    () =>
+      new Set(
+        context()
+          .providers.map(({ name }) => name)
+          .filter((name) => membersOf(context(), name, "action").length > 0),
+      ),
+  );
+  const columns = createMemo(() => {
+    const scene = props.project.scenes.find(({ definition }) => definition.id === props.sceneId);
+    const placed = scene && new Set(scene.instances.map(({ objectId }) => objectId));
+    // The functions are not of one scene: they may act on every object.
+    const objects = props.project.objects.filter(({ id }) => placed?.has(id) ?? true);
+    return columnsOf(
+      rows(),
+      builtIns(),
+      objects.map(({ name }) => name),
+    );
+  });
+  // Only pictures are shown here: the size of a text does not matter.
+  const looks = createMemo(() => objectLooks(props.project, () => ({ width: 1, height: 1 })));
+  const url = createImageUrls(props);
+
   const [selected, setSelected] = createSignal("");
   const [dialog, setDialog] = createSignal<Dialog | undefined>(undefined);
-  let list: HTMLElement | undefined;
+  let editor: HTMLElement | undefined;
+  /** The view or the panel, whichever had the focus last: a line may be in both. */
+  let lastArea: Element | null | undefined;
+  const areaOf = (element: Element) => element.closest(".event-list, .event-panel");
 
   /** The item selected, unless an edit took it away. */
   const current = createMemo(() => {
@@ -70,14 +96,34 @@ export function EventEditor(props: {
     const item = path && itemAt(sheet(), path);
     return item && path ? { path, item } : undefined;
   });
+  /** The event or function selected, or the one that holds the line selected. */
+  const block = createMemo(() => {
+    const now = current();
+    if (now === undefined || isBlock(now.item)) return now?.path;
+    return now.path.length > 1 ? now.path.slice(0, -1) : undefined;
+  });
+  const blockKey = createMemo(() => pathKey(block() ?? []));
+  const blockRow = createMemo(() =>
+    rows()
+      .filter((row) => row.kind === "block")
+      .find((row) => pathKey(row.path) === blockKey()),
+  );
 
   // Undo changes the sheet too: the path selected may then be that of another item.
   createEffect(text, () => {
     const focused = document.activeElement?.closest<HTMLElement>("[data-path]");
-    setSelected(focused && list?.contains(focused) ? (focused.dataset["path"] ?? "") : "");
+    setSelected(focused && editor?.contains(focused) ? (focused.dataset["path"] ?? "") : "");
   });
 
-  const focus = (wanted: Path | undefined) => {
+  /** The row of a path: in an area, or in the one that had the focus last if it is there too. */
+  const rowOf = (path: Path, area?: string) => {
+    const found = [
+      ...(editor?.querySelectorAll<HTMLElement>(`${area ?? ""} [data-path="${pathKey(path)}"]`) ??
+        []),
+    ];
+    return found.find((row) => lastArea?.contains(row)) ?? found[0];
+  };
+  const focus = (wanted: Path | undefined, area?: string) => {
     let path = wanted;
     // Comments may have moved out of an event: then the event itself.
     while (path !== undefined && itemAt(sheet(), path) === undefined) {
@@ -85,9 +131,10 @@ export function EventEditor(props: {
     }
     setSelected(path === undefined ? "" : pathKey(path));
     flush();
-    const row = path && list?.querySelector<HTMLElement>(`[data-path="${pathKey(path)}"]`);
-    (row ?? list)?.focus({ preventScroll: true });
-    row?.scrollIntoView({ block: "nearest" });
+    const row = path && rowOf(path, area);
+    // First: Safari gives no focus to a row just made, before it has a place in the page.
+    row?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    (row ?? editor?.querySelector<HTMLElement>(".event-list"))?.focus({ preventScroll: true });
   };
   /** What gets the focus once the dialog is closed. */
   let next: Path | undefined;
@@ -118,46 +165,50 @@ export function EventEditor(props: {
     props.onDialog(false);
     if (next !== undefined) focus(next.length === 0 ? undefined : next);
   };
-
-  /** Opens what is at a path. */
-  const open = (path: Path) => {
-    const item = itemAt(sheet(), path);
-    if (item === undefined) return;
-    switch (item.kind) {
-      case "comment":
-        return openDialog({ kind: "comment", path });
-      case "event":
-        return openDialog({ kind: "event", path });
-      case "forEach":
-        return openDialog({ kind: "event", path: path.slice(0, -1), isLoop: true });
-      case "functionDeclaration":
-        return openDialog({ kind: "function", path });
-      default:
-        return openDialog({
-          kind: "line",
-          parent: path.slice(0, -1),
-          path,
-          isAction: !isTest(item),
-        });
-    }
-  };
   const remove = (path: Path) =>
     change((now) =>
       itemAt(now, path)?.kind === "comment" ? setComment(now, path, "") : removeItem(now, path),
     );
 
-  const actions: EventListActions = {
+  /** What the dialog starts from, for the column pointed at. */
+  const startOf = (column: Column | undefined) => {
+    if (column === undefined) return undefined;
+    if (column.kind === "object" || builtIns().has(column.name)) {
+      const canAct = membersOf(context(), column.name, "action").length > 0;
+      return canAct ? firstStatement(column.name, context()) : undefined;
+    }
+    const [subject, isThere] =
+      column.name === "Variables"
+        ? (["#assignment", variablesOf(context()).size > 0] as const)
+        : (["#function", context().functions.length > 0] as const);
+    return isThere ? firstStatement(subject, context()) : undefined;
+  };
+
+  const view: EventView = {
+    context,
+    project: () => props.project,
+    looks,
+    url,
+    busy: () => props.busy,
     selected,
     select: (path) => setSelected(pathKey(path)),
-    open,
-    add: (parent, isAction) => openDialog({ kind: "line", parent, isAction }),
-    busy: () => props.busy,
+    open: (path) => {
+      const opened = dialogFor(sheet(), path);
+      if (opened !== undefined) openDialog(opened);
+    },
+    add: (parent, isAction, column) =>
+      openDialog({ kind: "line", parent, isAction, start: startOf(column) }),
+    showInPanel: (path) => focus(path, ".event-panel"),
+    replace: (path, line) => change((now) => replaceItem(now, path, line())),
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    const row = event.target instanceof HTMLElement && event.target.closest("[data-path]");
-    const path = row instanceof HTMLElement ? toPath(row.dataset["path"] ?? "") : undefined;
-    if (!row || path === undefined || event.ctrlKey || event.metaKey) return;
+    const { target } = event;
+    // The field of a value has its own keys.
+    if (!(target instanceof HTMLElement) || target.matches("input, select")) return;
+    const row = target.closest<HTMLElement>("[data-path]");
+    const path = toPath(row?.dataset["path"] ?? "");
+    if (row === null || path === undefined || event.ctrlKey || event.metaKey) return;
     if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
       remove(path);
@@ -170,210 +221,103 @@ export function EventEditor(props: {
       change((now) => moveItem(now, path, step));
       return;
     }
-    const rows = [...(list?.querySelectorAll<HTMLElement>("[data-path]") ?? [])];
-    rows[rows.indexOf(row as HTMLElement) + step]?.focus();
+    const around = [...(areaOf(row)?.querySelectorAll<HTMLElement>("[data-path]") ?? [])];
+    around[around.indexOf(row) + step]?.focus();
   };
 
-  /** The function a path is in, if any. */
-  const functionAt = (path: Path): FunctionDeclarationNode | undefined => {
-    const block = itemAt(sheet(), path.slice(0, 1));
-    return block?.kind === "functionDeclaration" ? block : undefined;
-  };
-  const isBlock = () => {
-    const kind = current()?.item.kind;
-    return kind === "event" || kind === "functionDeclaration";
-  };
-  /** The event or function selected, or the one that holds the line selected. */
-  const block = (): Path | undefined => {
-    const now = current();
-    if (now === undefined) return undefined;
-    if (isBlock()) return now.path;
-    return now.path.length > 1 ? now.path.slice(0, -1) : undefined;
-  };
-
-  const Tool = (tool: {
-    readonly icon: IconName;
-    readonly label: string;
-    readonly showLabel?: boolean;
-    readonly class?: string;
-    readonly needs?: "selection" | "event" | "block";
-    readonly onClick: (path: Path) => void;
-  }) => (
-    <IconButton
-      icon={tool.icon}
-      label={tool.label}
-      showLabel={tool.showLabel ?? false}
-      class={tool.class ?? ""}
-      disabled={
-        props.busy ||
-        read().isTooLong ||
-        (tool.needs === "selection" && current() === undefined) ||
-        (tool.needs === "event" && current()?.item.kind !== "event") ||
-        (tool.needs === "block" && block() === undefined)
-      }
-      onClick={() => tool.onClick(current()?.path ?? [])}
-    />
-  );
-
+  const isEmpty = () => sheet().items.length === 0;
   return (
-    <section class="event-editor" aria-label="Event editor">
-      <div class="event-tools">
-        <h2>{props.title}</h2>
-        <Show when={props.sceneId !== undefined}>
-          <Tool
-            icon="plus"
-            label="New event"
-            showLabel
-            class="primary"
-            onClick={(path) =>
-              change((now) =>
-                addBlock(now, NEW_EVENT, path.length === 0 ? undefined : path.slice(0, 1)),
-              )
-            }
-          />
+    // The keys act on the rows, which are buttons.
+    <section
+      class="event-editor"
+      aria-label="Event editor"
+      ref={(element) => {
+        editor = element;
+      }}
+      onKeyDown={onKeyDown}
+      onFocusIn={({ target }) => {
+        if (target instanceof Element) lastArea = areaOf(target) ?? lastArea;
+      }}
+    >
+      <div class="event-main">
+        <EventTools
+          title={props.title}
+          layout={props.layout}
+          onLayout={props.onLayout}
+          canAddEvent={props.sceneId !== undefined}
+          isDisabled={props.busy || read().isTooLong}
+          selected={current()}
+          block={block()}
+          onNewFunction={() => openDialog({ kind: "function" })}
+          onNewEvent={(after) => change((now) => addBlock(now, NEW_EVENT, after?.slice(0, 1)))}
+          onSubEvent={(parent) => change((now) => addSubEvent(now, parent))}
+          onOpen={view.open}
+          onComment={(path) => openDialog({ kind: "comment", path })}
+          onMove={(path, step) => change((now) => moveItem(now, path, step))}
+          onDuplicate={(path) => change((now) => duplicateEvent(now, path))}
+          onRemove={remove}
+        />
+        {/* The text has every line, those with a mistake too. */}
+        <Show when={read().note !== "" && (props.layout !== "text" || read().isTooLong)}>
+          <p class="event-note">{read().note}</p>
         </Show>
-        <Tool
-          icon="square-function"
-          label="New function"
-          showLabel
-          onClick={() => openDialog({ kind: "function" })}
-        />
-        <Tool
-          icon="corner-down-right"
-          label="New event inside"
-          needs="block"
-          onClick={() => change((now) => addSubEvent(now, block() ?? []))}
-        />
-        <Tool icon="pencil" label="Edit" needs="selection" onClick={open} />
-        <Tool
-          icon="message-square"
-          label="Comment"
-          needs="selection"
-          onClick={(path) => openDialog({ kind: "comment", path })}
-        />
-        <Tool
-          icon="arrow-up"
-          label="Move up"
-          needs="selection"
-          onClick={(path) => change((now) => moveItem(now, path, -1))}
-        />
-        <Tool
-          icon="arrow-down"
-          label="Move down"
-          needs="selection"
-          onClick={(path) => change((now) => moveItem(now, path, 1))}
-        />
-        <Tool
-          icon="copy"
-          label="Duplicate"
-          needs="event"
-          onClick={(path) => change((now) => duplicateEvent(now, path))}
-        />
-        <Tool icon="trash-2" label="Remove" needs="selection" onClick={remove} />
-      </div>
-      <Show when={read().note}>
-        <p>{read().note}</p>
-      </Show>
-      {/* The keys act on the rows, which are buttons. */}
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: the focus is always on a button inside */}
-      <div
-        class="event-list"
-        tabindex={-1}
-        ref={(element) => {
-          list = element;
-        }}
-        onKeyDown={onKeyDown}
-      >
-        <Show
-          when={sheet().items.length > 0}
-          fallback={
-            <div class="welcome">
-              <Icon name={props.sceneId === undefined ? "square-function" : "table-2"} />
-              <p>
-                {props.sceneId === undefined
-                  ? "No shared function yet. The events of every scene can call the functions made here."
-                  : "No event yet. An event does its actions when its conditions are true."}
-              </p>
-            </div>
-          }
-        >
-          <Nodes nodes={sheet().items} container={[]} actions={actions} />
+        <div class="event-list" tabindex={-1}>
+          <Show
+            when={props.layout !== "text"}
+            fallback={<EventText text={read().isTooLong ? "" : text()} />}
+          >
+            <Show when={isEmpty()}>
+              <div class="welcome">
+                <Icon name={props.sceneId === undefined ? "square-function" : "table-2"} />
+                <p>
+                  {props.sceneId === undefined
+                    ? "No shared function yet. The events of every scene can call the functions made here."
+                    : "No event yet. An event does its actions when its conditions are true."}
+                </p>
+              </div>
+            </Show>
+            <Show when={!isEmpty() || (props.sceneId !== undefined && !read().isTooLong)}>
+              <EventGrid
+                rows={rows()}
+                columns={columns()}
+                isGrid={props.layout === "grid"}
+                builtIns={builtIns()}
+                selectedBlock={blockKey()}
+                onNewCondition={
+                  props.sceneId === undefined
+                    ? undefined
+                    : () => openDialog({ kind: "line", parent: undefined, isAction: false })
+                }
+                view={view}
+              />
+            </Show>
+          </Show>
+        </div>
+        <Show when={props.layout !== "text"}>
+          <p class="hint">
+            Double-click a line or a value to change it. Keys: arrows to go from line to line, Enter
+            to change, F2 to change a value in its place, Delete to remove, Alt and an arrow to
+            move.
+          </p>
         </Show>
       </div>
-      <p class="hint">
-        Double-click a line to change it. Keys: arrows to go from line to line, Enter to change,
-        Delete to remove, Alt and an arrow to move.
-      </p>
+      <EventPanel
+        row={blockRow()}
+        view={view}
+        onMove={(path, places) => change((now) => moveItemBy(now, path, places))}
+      />
       <Show when={dialog()} keyed>
-        {(shown) => {
-          const item = shown.path && itemAt(sheet(), shown.path);
-          const common = {
-            onClose: () => closeDialog(shown),
-            onRemove: shown.path && (() => remove(shown.path as Path)),
-          };
-          switch (shown.kind) {
-            case "line": {
-              const before = nodesOf(sheet(), shown.parent).slice(0, shown.path?.at(-1));
-              return (
-                <LineDialog
-                  {...common}
-                  error={props.error}
-                  line={item as EventLine | undefined}
-                  isAction={shown.isAction}
-                  canJoin={before.some(isTest)}
-                  inFunction={functionAt(shown.parent)}
-                  context={context()}
-                  onSubmit={(line) =>
-                    change((now) =>
-                      shown.path === undefined
-                        ? addLine(now, shown.parent, line)
-                        : replaceItem(now, shown.path, line),
-                    )
-                  }
-                />
-              );
-            }
-            case "event":
-              return item?.kind === "event" ? (
-                <EventDialog
-                  {...common}
-                  // Not from the row of its loop: it would remove the whole event.
-                  onRemove={shown.isLoop ? undefined : common.onRemove}
-                  error={props.error}
-                  event={item}
-                  objects={props.project.objects.map(({ name }) => name)}
-                  onSubmit={(settings) => change((now) => changeEvent(now, shown.path, settings))}
-                />
-              ) : undefined;
-            case "comment":
-              return (
-                <CommentDialog
-                  error={props.error}
-                  onClose={common.onClose}
-                  text={commentAt(sheet(), shown.path)}
-                  onSubmit={(comment) => change((now) => setComment(now, shown.path, comment))}
-                />
-              );
-            case "function": {
-              const previous = item?.kind === "functionDeclaration" ? item : undefined;
-              return (
-                <FunctionDialog
-                  {...common}
-                  error={props.error}
-                  header={previous && formatEventLine(previous).replace(/^function /, "")}
-                  onSubmit={(header) =>
-                    change((now) => {
-                      const declaration = readFunction(header, previous);
-                      return shown.path === undefined
-                        ? addBlock(now, declaration)
-                        : replaceItem(now, shown.path, declaration);
-                    })
-                  }
-                />
-              );
-            }
-          }
-        }}
+        {(shown) => (
+          <EventEditorDialog
+            shown={shown}
+            sheet={sheet()}
+            context={context()}
+            error={props.error}
+            onChange={change}
+            onRemove={remove}
+            onClose={() => closeDialog(shown)}
+          />
+        )}
       </Show>
     </section>
   );
