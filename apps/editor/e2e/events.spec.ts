@@ -203,7 +203,7 @@ disabled event ID "Later"
 
 test("makes a function every scene can call, and calls it", async ({ page }) => {
   await openEvents(page, { [LEVEL]: EVENTS });
-  await button(page, "Shared functions").click();
+  await button(page, "Functions").click();
   await button(page, "New function").click();
   const dialog = page.getByRole("dialog", { name: "New function" });
   await dialog.getByRole("textbox").fill("heal(points number)");
@@ -232,7 +232,7 @@ test("makes a function every scene can call, and calls it", async ({ page }) => 
   await expect(row(page, 'heal(5, "The \\"start\\"")')).toBeFocused();
 
   // What events call cannot go.
-  await button(page, "Shared functions").click();
+  await button(page, "Functions").click();
   await row(page, "function heal").focus();
   await page.keyboard.press("Delete");
   await expect(page.getByRole("alert")).toContainText('There is no function named "heal"');

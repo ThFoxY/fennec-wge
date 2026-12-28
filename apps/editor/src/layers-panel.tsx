@@ -2,6 +2,7 @@
 import type { Layer, ProjectScene } from "@fennec-wge/format";
 import { createId } from "@fennec-wge/format";
 import { For } from "solid-js";
+import { IconButton } from "./icon.tsx";
 import type { OpenProject } from "./open-project.ts";
 import { addLayer, changeLayer, moveLayer, removeLayer } from "./scene-edits.ts";
 
@@ -31,6 +32,27 @@ export function LayersPanel(props: {
   return (
     <fieldset class="layers" disabled={props.busy}>
       <legend>Layers, front to back</legend>
+      <div class="buttons">
+        <IconButton
+          icon="arrow-up"
+          label="Forward"
+          disabled={place() === layers().length - 1}
+          onClick={() => move(1)}
+        />
+        <IconButton
+          icon="arrow-down"
+          label="Backward"
+          disabled={place() === 0}
+          onClick={() => move(-1)}
+        />
+        <IconButton
+          icon="trash-2"
+          label="Remove layer"
+          disabled={layers().length === 1}
+          onClick={() => props.onEdit((open) => removeLayer(open, sceneId(), props.layer.id))}
+        />
+        <IconButton icon="plus" label="Add layer" onClick={add} />
+      </div>
       <ul>
         <For each={layers().toReversed()} keyed={(layer) => layer.id}>
           {(layer) => (
@@ -48,9 +70,6 @@ export function LayersPanel(props: {
           )}
         </For>
       </ul>
-      <button type="button" onClick={add}>
-        Add layer
-      </button>
       <label>
         Layer name
         <input
@@ -81,21 +100,6 @@ export function LayersPanel(props: {
         />
         Fixed to the screen
       </label>
-      <div class="buttons">
-        <button type="button" disabled={place() === layers().length - 1} onClick={() => move(1)}>
-          Forward
-        </button>
-        <button type="button" disabled={place() === 0} onClick={() => move(-1)}>
-          Backward
-        </button>
-        <button
-          type="button"
-          disabled={layers().length === 1}
-          onClick={() => props.onEdit((open) => removeLayer(open, sceneId(), props.layer.id))}
-        >
-          Remove layer
-        </button>
-      </div>
     </fieldset>
   );
 }

@@ -1,5 +1,6 @@
 /** The frame every dialog shares: a title, its fields, an error, and two buttons. */
 import { type Element, onSettled, Show } from "solid-js";
+import { IconButton } from "./icon.tsx";
 
 export function FormDialog(props: {
   readonly title: string;
@@ -59,6 +60,8 @@ export function FormDialog(props: {
             </button>
           </div>
         </footer>
+        {/* Last, though shown at the top: the first field gets the focus. */}
+        <IconButton icon="x" label="Close" class="close" onClick={() => dialog?.close()} />
       </form>
     </dialog>
   );

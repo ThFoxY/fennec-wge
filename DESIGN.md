@@ -48,8 +48,8 @@ completed as it takes shape. Changes to these principles need an ADR.
 
 ## Visual identity
 
-The look below is decided in [ADR-0093](docs/adr/0093-editor-visual-identity.md). The editor does
-not have it yet: its current colors are in `apps/editor/src/style.css`.
+The look below is decided in [ADR-0093](docs/adr/0093-editor-visual-identity.md). Its colors are
+variables at the top of `apps/editor/src/style.css`: use them, never a color of your own.
 
 | Element         | Status                                                                           |
 | --------------- | -------------------------------------------------------------------------------- |

@@ -13,8 +13,7 @@ import {
   toPrintable,
   type Variables,
 } from "@fennec-wge/format";
-import { isTauri } from "@tauri-apps/api/core";
-import { createMemo, createSignal, For, flush, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, flush, onSettled, Show } from "solid-js";
 import { canPickFolder, download, guardClosing, pickFolder } from "./browser-files.ts";
 import { LabelDialog, ObjectDialog, ProjectDialog, SceneDialog } from "./create-dialogs.tsx";
 import {
@@ -28,6 +27,7 @@ import {
   zipFolder,
 } from "./create-project.ts";
 import { EventEditor } from "./event-editor.tsx";
+import { Icon, IconButton } from "./icon.tsx";
 import { type EditedImage, ImageDialog } from "./image-dialog.tsx";
 import { suggestImagePath } from "./image-import.ts";
 import {
@@ -54,13 +54,14 @@ import {
 import { PlayDialog } from "./play-dialog.tsx";
 import { gameToPlay } from "./play-game.ts";
 import type { PlayGame } from "./play-message.ts";
-import { Contents, FileButton, Problems } from "./project-panels.tsx";
+import { Contents, Problems } from "./project-panels.tsx";
 import { type ProjectStorage, ProjectStorageError } from "./project-storage.ts";
 import { readImageHeader } from "./read-project.ts";
 import { SceneEditor } from "./scene-editor.tsx";
 import { checkImagePixels } from "./scene-view.ts";
 import { GameVariablesDialog } from "./variable-fields.tsx";
 import { MAX_ROWS } from "./variable-rows.ts";
+import { Home, Toolbar, type View } from "./window-frame.tsx";
 import { newZipStorage, zipStorage } from "./zip-storage.ts";
 
 /** What a dialog creates, an object with a picture being given by its image, or changes. */
@@ -68,10 +69,6 @@ type Creating = "project" | "scene" | "label" | "variables" | EditedImage | unde
 
 /** The image an object is being created from. */
 const imageOf = (what: Creating) => (typeof what === "object" ? what : undefined);
-
-/** What the main part of the window edits. */
-const VIEWS = { scene: "Scene", events: "Events", functions: "Shared functions" } as const;
-type View = keyof typeof VIEWS;
 
 /** Fields where Ctrl+Z belongs to the browser. */
 const TEXT_FIELDS = "input:not([type=checkbox], [type=radio])";
@@ -287,6 +284,12 @@ export function App() {
     if (!isOpening) restoreFocus(null);
   };
 
+  const editObject = (id: string) =>
+    showSettings(
+      undefined,
+      open()?.project?.objects.find((object) => object.id === id),
+    );
+
   /** Removes something after a question; a refusal comes before it, with its reason. */
   const removeAfter = async (
     question: string,
@@ -330,12 +333,12 @@ export function App() {
       setStatus(`Saved ${current.storage.name}`);
     });
 
-  /** Plays the scene shown, from its beginning. */
-  const play = () => {
+  /** Plays from the beginning of a scene. */
+  const play = (sceneId = "") => {
     const current = open();
     if (current === undefined) return;
     try {
-      setPlaying(gameToPlay(current, scene()?.definition.id ?? ""));
+      setPlaying(gameToPlay(current, sceneId));
       setError("");
     } catch (caught) {
       if (!(caught instanceof ProjectStorageError)) console.error(caught);
@@ -396,106 +399,52 @@ export function App() {
     }
   };
 
+  const openActions = {
+    get busy() {
+      return busy();
+    },
+    onNew: () => startCreating("project"),
+    onOpenFolder: () => openFrom(() => pickFolder("Open a Fennec project")),
+    onOpenZip: openZip,
+  };
+
   return (
     <>
-      <header class="toolbar">
-        <h1>Fennec</h1>
-        <button type="button" disabled={busy()} onClick={() => startCreating("project")}>
-          New project
-        </button>
-        <Show when={canPickFolder()}>
-          <button
-            type="button"
-            disabled={busy()}
-            onClick={() => openFrom(() => pickFolder("Open a Fennec project"))}
-          >
-            Open folder
-          </button>
-        </Show>
-        <Show when={!isTauri()}>
-          <FileButton label="Open zip" accept=".zip" disabled={busy()} onPick={openZip} />
-        </Show>
-        <Show when={open()}>
-          {(current) => (
-            <>
-              <p class="project-name">
-                {current().storage.name}
-                <Show when={unsaved()}>
-                  <span class="unsaved">Unsaved changes</span>
-                </Show>
-              </p>
-              <button type="button" disabled={busy()} onClick={play}>
-                Play
-              </button>
-              <button
-                type="button"
-                disabled={busy() || current().past.length === 0}
-                onClick={() => edit(undo)}
-              >
-                Undo
-              </button>
-              <button
-                type="button"
-                disabled={busy() || current().future.length === 0}
-                onClick={() => edit(redo)}
-              >
-                Redo
-              </button>
-              <button
-                type="button"
-                class="primary"
-                disabled={busy() || !canSave(current())}
-                onClick={save}
-              >
-                {current().storage.saveLabel}
-              </button>
-            </>
-          )}
-        </Show>
-      </header>
-      <p role="alert" class="error">
-        {inDialog() ? "" : error()}
-      </p>
-      <p
-        role="status"
-        tabindex={-1}
-        ref={(element) => {
-          statusLine = element;
-        }}
-      >
-        {status()}
-      </p>
-      <main>
-        <Show
-          when={open()}
-          fallback={
-            <section class="welcome">
-              <h2>Create or open a project to start</h2>
-              <p>
-                {canPickFolder()
-                  ? "A Fennec project is a folder: pick the one that holds fennec.json."
-                  : "A Fennec project is a folder. This browser does not let Fennec save into one, so open a zip of it instead; saving downloads a new zip. To work directly in the folder, use Chrome or Edge."}
-              </p>
-            </section>
-          }
-        >
-          {(current) => (
-            <>
+      <Show when={open()} fallback={<Home {...openActions} />}>
+        {(current) => (
+          <>
+            <Toolbar
+              {...openActions}
+              open={current()}
+              view={view()}
+              onView={setView}
+              onUndo={() => edit(undo)}
+              onRedo={() => edit(redo)}
+              onSave={save}
+              onPlayScene={() => play(scene()?.definition.id)}
+              onPlayGame={() => play(current().project?.manifest.startSceneId)}
+            />
+            <main class={`workspace ${current().project === undefined ? "broken" : view()}`}>
               <Show when={current().project}>
-                <fieldset class="views">
-                  <legend>Edit</legend>
-                  <For each={Object.entries(VIEWS) as [View, string][]}>
-                    {([shown, label]) => (
-                      <button
-                        type="button"
-                        aria-pressed={view() === shown ? "true" : "false"}
-                        onClick={() => setView(shown)}
-                      >
-                        {label}
-                      </button>
-                    )}
-                  </For>
-                </fieldset>
+                {(project) => (
+                  <Contents
+                    project={project()}
+                    sceneId={scene()?.definition.id}
+                    busy={busy()}
+                    onOpenScene={setPickedScene}
+                    onImport={importImage}
+                    onEditImage={editImage}
+                    onGameVariables={() => startCreating("variables")}
+                    onNewScene={() => startCreating("scene")}
+                    onEditScene={(id) =>
+                      showSettings(project().scenes.find(({ definition }) => definition.id === id))
+                    }
+                    onNewObject={(image) =>
+                      startCreating(image === undefined ? "label" : toEdited(image))
+                    }
+                    onEditObject={editObject}
+                  />
+                )}
               </Show>
               <Show when={view() === "scene" ? undefined : current().project}>
                 {(project) => (
@@ -536,13 +485,7 @@ export function App() {
                             scene={shown()}
                             busy={busy()}
                             onEdit={edit}
-                            onNewObject={() => startCreating("label")}
-                            onEditObject={(id) =>
-                              showSettings(
-                                undefined,
-                                project().objects.find((object) => object.id === id),
-                              )
-                            }
+                            onEditObject={editObject}
                           />
                         )}
                       </Show>
@@ -551,28 +494,39 @@ export function App() {
                 )}
               </Show>
               <Problems open={current()} />
-              <Show when={current().project}>
-                {(project) => (
-                  <Contents
-                    project={project()}
-                    sceneId={scene()?.definition.id}
-                    busy={busy()}
-                    onOpenScene={setPickedScene}
-                    onImport={importImage}
-                    onEditImage={editImage}
-                    onGameVariables={() => startCreating("variables")}
-                    onNewScene={() => startCreating("scene")}
-                    onEditScene={(id) =>
-                      showSettings(project().scenes.find(({ definition }) => definition.id === id))
-                    }
-                    onNewObject={(image) => startCreating(toEdited(image))}
-                  />
-                )}
-              </Show>
-            </>
+            </main>
+          </>
+        )}
+      </Show>
+      <div class="toast">
+        <Icon name="circle-alert" />
+        <p role="alert" class="error">
+          {inDialog() ? "" : error()}
+        </p>
+        <IconButton icon="x" label="Close the message" onClick={() => setError("")} />
+      </div>
+      <footer class="status-bar">
+        <p
+          role="status"
+          tabindex={-1}
+          ref={(element) => {
+            statusLine = element;
+          }}
+        >
+          {status()}
+        </p>
+        <Show when={unsaved()}>
+          <span>Unsaved changes</span>
+        </Show>
+        <Show when={open()?.project?.manifest.settings}>
+          {(settings) => (
+            <span class="game-size">
+              Game: {settings().width} × {settings().height} pixels, {settings().textureFiltering}{" "}
+              textures
+            </span>
           )}
         </Show>
-      </main>
+      </footer>
       <Show when={playing()} keyed>
         {(game) => (
           <PlayDialog

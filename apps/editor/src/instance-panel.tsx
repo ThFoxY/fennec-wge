@@ -1,18 +1,23 @@
 /** The settings of the instance selected: its place, layer and size, and its own variables. */
-import type { ObjectDefinition, ProjectScene, VariableValue } from "@fennec-wge/format";
-import { For, Show } from "solid-js";
+import type { ObjectDefinition, Project, ProjectScene, VariableValue } from "@fennec-wge/format";
+import { type Element, For, Show } from "solid-js";
 import { NumberField } from "./fields.tsx";
+import { Icon, IconButton, type IconName } from "./icon.tsx";
+import { type ImageUrl, Thumbnail, typeLook } from "./object-thumbnail.tsx";
 import type { OpenProject } from "./open-project.ts";
 import { changeInstances, type InstanceChange, setInstanceVariable } from "./scene-edits.ts";
 import { clampSide, type PlacedInstance } from "./scene-view.ts";
 
 export function InstancePanel(props: {
+  readonly project: Project;
+  readonly imageUrl: ImageUrl;
   readonly scene: ProjectScene;
   readonly shown: PlacedInstance;
   readonly object: ObjectDefinition | undefined;
   readonly busy: boolean;
   /** Makes an edit; false when it is refused. */
   readonly onEdit: (change: (open: OpenProject) => OpenProject) => boolean;
+  readonly onEditObject: (objectId: string) => void;
   /** Follows the instance to a layer: before the edit, so that this panel stays. */
   readonly onLayer: (layerId: string) => void;
 }) {
@@ -35,61 +40,118 @@ export function InstancePanel(props: {
 
   return (
     <fieldset class="instance" disabled={props.busy}>
-      <legend>Selected: {props.object?.name}</legend>
-      <NumberField label="X" value={props.shown.at.x} onChange={(x) => change({ x })} />
-      <NumberField label="Y" value={props.shown.at.y} onChange={(y) => change({ y })} />
-      <Show when={hasSize()}>
-        <NumberField
-          label="Width"
-          value={props.shown.at.width}
-          onChange={(width) => change({ width: clampSide(width), height: props.shown.at.height })}
-        />
-        <NumberField
-          label="Height"
-          value={props.shown.at.height}
-          onChange={(height) => change({ width: props.shown.at.width, height: clampSide(height) })}
-        />
-        <button
-          type="button"
-          disabled={instance().width === undefined}
-          onClick={() => change({ width: undefined, height: undefined })}
-        >
-          Use the picture's size
-        </button>
+      <legend class="unseen">Selected: {props.object?.name}</legend>
+      <Show when={props.object}>
+        {(object) => (
+          <header>
+            <Thumbnail
+              project={props.project}
+              object={object()}
+              look={props.shown.look}
+              url={props.imageUrl}
+            />
+            <div>
+              <h2>{object().name}</h2>
+              <p class={`type-icon ${typeLook(object().type).icon}`}>
+                {typeLook(object().type).label}
+              </p>
+            </div>
+            <IconButton
+              icon="pencil"
+              label="Edit the object"
+              onClick={() => props.onEditObject(object().id)}
+            />
+          </header>
+        )}
       </Show>
-      <label>
-        Layer
-        <select
-          onChange={(event) => {
-            const select = event.currentTarget;
-            const layerId = select.value;
-            const before = instance().layerId;
-            props.onLayer(layerId);
-            if (change({ layerId })) return;
-            props.onLayer(before);
-            select.value = before;
-          }}
-        >
-          <For each={props.scene.definition.layers.toReversed()} keyed={(layer) => layer.id}>
-            {(layer) => (
-              <option value={layer().id} selected={layer().id === instance().layerId}>
-                {layer().name}
-              </option>
+      <Section icon="move" title="Position and size">
+        <div class="pair">
+          <NumberField label="X" value={props.shown.at.x} onChange={(x) => change({ x })} />
+          <NumberField label="Y" value={props.shown.at.y} onChange={(y) => change({ y })} />
+          <Show when={hasSize()}>
+            <NumberField
+              label="Width"
+              value={props.shown.at.width}
+              onChange={(width) =>
+                change({ width: clampSide(width), height: props.shown.at.height })
+              }
+            />
+            <NumberField
+              label="Height"
+              value={props.shown.at.height}
+              onChange={(height) =>
+                change({ width: props.shown.at.width, height: clampSide(height) })
+              }
+            />
+          </Show>
+        </div>
+        <Show when={hasSize()}>
+          <IconButton
+            icon="rotate-ccw"
+            label="Use the picture's size"
+            showLabel
+            disabled={instance().width === undefined}
+            onClick={() => change({ width: undefined, height: undefined })}
+          />
+        </Show>
+      </Section>
+      <Section icon="layers" title="Layer and order">
+        <label>
+          Layer
+          <select
+            onChange={(event) => {
+              const select = event.currentTarget;
+              const layerId = select.value;
+              const before = instance().layerId;
+              props.onLayer(layerId);
+              if (change({ layerId })) return;
+              props.onLayer(before);
+              select.value = before;
+            }}
+          >
+            <For each={props.scene.definition.layers.toReversed()} keyed={(layer) => layer.id}>
+              {(layer) => (
+                <option value={layer().id} selected={layer().id === instance().layerId}>
+                  {layer().name}
+                </option>
+              )}
+            </For>
+          </select>
+        </label>
+      </Section>
+      <Show when={variables().length > 0}>
+        <Section icon="variable" title={`Variables (${variables().length})`}>
+          <For each={variables()}>
+            {(name) => (
+              <VariableField
+                name={name}
+                initial={props.object?.variables[name] ?? ""}
+                own={ownValue(name)}
+                onChange={(value) => setVariable(name, value)}
+              />
             )}
           </For>
-        </select>
-      </label>
-      <For each={variables()}>
-        {(name) => (
-          <VariableField
-            name={name}
-            initial={props.object?.variables[name] ?? ""}
-            own={ownValue(name)}
-            onChange={(value) => setVariable(name, value)}
-          />
-        )}
-      </For>
+        </Section>
+      </Show>
     </fieldset>
+  );
+}
+
+/** Settings of the same kind, which fold. */
+function Section(props: {
+  readonly icon: IconName;
+  readonly title: string;
+  readonly children: Element;
+}) {
+  return (
+    <details class="section" open>
+      <summary>
+        <Icon name={props.icon} />
+        <h3>{props.title}</h3>
+        <Icon name="chevron-right" />
+      </summary>
+      <div class="fields">{props.children}</div>
+    </details>
   );
 }
 

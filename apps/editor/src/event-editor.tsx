@@ -25,6 +25,7 @@ import {
 import { type EventListActions, Nodes, pathKey, toPath } from "./event-list.tsx";
 import { editSheet, readSheet, sheetContext, sheetText } from "./event-sheets.ts";
 import { type Item, itemAt, nodesOf, type Path } from "./event-tree.ts";
+import { Icon, IconButton, type IconName } from "./icon.tsx";
 import { LineDialog } from "./line-dialog.tsx";
 import type { OpenProject } from "./open-project.ts";
 
@@ -191,12 +192,18 @@ export function EventEditor(props: {
   };
 
   const Tool = (tool: {
+    readonly icon: IconName;
     readonly label: string;
+    readonly showLabel?: boolean;
+    readonly class?: string;
     readonly needs?: "selection" | "event" | "block";
     readonly onClick: (path: Path) => void;
   }) => (
-    <button
-      type="button"
+    <IconButton
+      icon={tool.icon}
+      label={tool.label}
+      showLabel={tool.showLabel ?? false}
+      class={tool.class ?? ""}
       disabled={
         props.busy ||
         read().isTooLong ||
@@ -205,9 +212,7 @@ export function EventEditor(props: {
         (tool.needs === "block" && block() === undefined)
       }
       onClick={() => tool.onClick(current()?.path ?? [])}
-    >
-      {tool.label}
-    </button>
+    />
   );
 
   return (
@@ -216,7 +221,10 @@ export function EventEditor(props: {
         <h2>{props.title}</h2>
         <Show when={props.sceneId !== undefined}>
           <Tool
+            icon="plus"
             label="New event"
+            showLabel
+            class="primary"
             onClick={(path) =>
               change((now) =>
                 addBlock(now, NEW_EVENT, path.length === 0 ? undefined : path.slice(0, 1)),
@@ -224,34 +232,44 @@ export function EventEditor(props: {
             }
           />
         </Show>
-        <Tool label="New function" onClick={() => openDialog({ kind: "function" })} />
         <Tool
+          icon="square-function"
+          label="New function"
+          showLabel
+          onClick={() => openDialog({ kind: "function" })}
+        />
+        <Tool
+          icon="corner-down-right"
           label="New event inside"
           needs="block"
           onClick={() => change((now) => addSubEvent(now, block() ?? []))}
         />
-        <Tool label="Edit" needs="selection" onClick={open} />
+        <Tool icon="pencil" label="Edit" needs="selection" onClick={open} />
         <Tool
+          icon="message-square"
           label="Comment"
           needs="selection"
           onClick={(path) => openDialog({ kind: "comment", path })}
         />
         <Tool
+          icon="arrow-up"
           label="Move up"
           needs="selection"
           onClick={(path) => change((now) => moveItem(now, path, -1))}
         />
         <Tool
+          icon="arrow-down"
           label="Move down"
           needs="selection"
           onClick={(path) => change((now) => moveItem(now, path, 1))}
         />
         <Tool
+          icon="copy"
           label="Duplicate"
           needs="event"
           onClick={(path) => change((now) => duplicateEvent(now, path))}
         />
-        <Tool label="Remove" needs="selection" onClick={remove} />
+        <Tool icon="trash-2" label="Remove" needs="selection" onClick={remove} />
       </div>
       <Show when={read().note}>
         <p>{read().note}</p>
@@ -269,11 +287,14 @@ export function EventEditor(props: {
         <Show
           when={sheet().items.length > 0}
           fallback={
-            <p>
-              {props.sceneId === undefined
-                ? "No shared function yet. The events of every scene can call the functions made here."
-                : "No event yet. An event does its actions when its conditions are true."}
-            </p>
+            <div class="welcome">
+              <Icon name={props.sceneId === undefined ? "square-function" : "table-2"} />
+              <p>
+                {props.sceneId === undefined
+                  ? "No shared function yet. The events of every scene can call the functions made here."
+                  : "No event yet. An event does its actions when its conditions are true."}
+              </p>
+            </div>
           }
         >
           <Nodes nodes={sheet().items} container={[]} actions={actions} />

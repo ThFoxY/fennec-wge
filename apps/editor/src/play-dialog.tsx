@@ -1,6 +1,7 @@
 /** The window that plays a scene, in an isolated page (docs/adr/0076). */
 import { toPrintable } from "@fennec-wge/format";
 import { createSignal, onSettled, Show, untrack } from "solid-js";
+import { IconButton } from "./icon.tsx";
 import { type PlayGame, readPlayMessage } from "./play-message.ts";
 
 /** How long the page of the game may take to say it is ready, once loaded. */
@@ -89,12 +90,14 @@ export function PlayDialog(props: { readonly game: PlayGame; readonly onClose: (
         <p role="status">
           {state() === "starting" ? "Starting" : state() === "running" ? "Running" : "Stopped"}
         </p>
-        <button type="button" onClick={restart}>
-          Restart
-        </button>
-        <button type="button" class="primary" onClick={() => dialog?.close()}>
-          Stop
-        </button>
+        <IconButton icon="rotate-ccw" label="Restart" showLabel onClick={restart} />
+        <IconButton
+          icon="square"
+          label="Stop"
+          showLabel
+          class="primary"
+          onClick={() => dialog?.close()}
+        />
       </header>
       <p role="alert" class="error">
         {reason() === "" ? "" : `The game stopped: ${reason()}`}

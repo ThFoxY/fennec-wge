@@ -1,0 +1,125 @@
+/* The event editor. */
+.event-editor {
+  display: flex;
+  flex-direction: column;
+  grid-column: 2 / -1;
+  grid-row: 1;
+  min-height: 0;
+}
+
+.event-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  align-items: center;
+  padding: 0.25rem 0.5rem 0.25rem 0.875rem;
+  border-block-end: 1px solid var(--line);
+  background: var(--bar);
+}
+
+.event-tools h2 {
+  margin-inline-end: auto;
+}
+
+.event-editor > p {
+  padding: 0.5rem 0.875rem;
+}
+
+.event-list {
+  overflow-y: auto;
+  flex: 1;
+  padding: 0.875rem;
+}
+
+ul.events {
+  display: grid;
+  gap: 0.625rem;
+}
+
+/* Events inside another. */
+.event ul.events {
+  margin: 0.5rem 0.5rem 0.5rem 1.5rem;
+}
+
+.event {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+.event.disabled {
+  border-style: dashed;
+  border-color: var(--border);
+}
+
+.event.disabled .code {
+  text-decoration: line-through;
+}
+
+.event-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+}
+
+.event-lines {
+  display: grid;
+  gap: 0.125rem;
+  align-content: start;
+  justify-items: start;
+  padding: 0.375rem;
+}
+
+.event-lines + .event-lines {
+  border-inline-start: 1px solid var(--line);
+}
+
+.event-lines .link {
+  margin: 0.25rem 0.5rem;
+  color: var(--muted);
+}
+
+.event-row {
+  display: block;
+  width: 100%;
+  min-height: 1.75rem;
+  scroll-margin-block: 1rem;
+  padding: 0.25rem 0.5rem;
+  font-weight: 400;
+  text-align: start;
+  /* Names of the project cannot reorder the rest of the page. */
+  unicode-bidi: isolate;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  background: none;
+}
+
+.event-row[aria-current="true"] {
+  background: var(--selected);
+}
+
+.event-row.event-name {
+  padding: 0.375rem 0.875rem;
+  border-radius: 0;
+  font-weight: 600;
+}
+
+.event-row.comment {
+  color: var(--muted);
+}
+
+@media (width < 60rem) {
+  .event-list {
+    overflow: visible;
+  }
+
+  .event-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .event-lines + .event-lines {
+    border-block-start: 1px solid var(--line);
+    border-inline-start: 0;
+  }
+}

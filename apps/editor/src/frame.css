@@ -1,0 +1,682 @@
+/* The window around the project, and the scene editor inside it. */
+html,
+body,
+#app {
+  height: 100%;
+}
+
+#app {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 1.75rem;
+}
+
+#app:has(> .toolbar) {
+  grid-template-rows: 3rem minmax(0, 1fr) 1.75rem;
+}
+
+.toolbar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 1rem;
+  align-items: center;
+  min-width: 0;
+  padding-inline: 0.75rem;
+  border-block-end: 1px solid var(--line);
+  background: var(--bar);
+}
+
+.toolbar .tools {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.toolbar .tools:last-child {
+  grid-column: 3;
+  justify-content: end;
+}
+
+.toolbar h1 {
+  margin-inline-end: 0.5rem;
+}
+
+.toolbar h1 img {
+  display: block;
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.toolbar .detail {
+  overflow: hidden;
+  margin-inline-start: 0.5rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.round {
+  flex: none;
+  margin-inline-start: 0.25rem;
+  padding-inline: 0.875rem;
+  border-radius: 1rem;
+}
+
+button.play-game {
+  color: #ffffff;
+  background: var(--play);
+}
+
+button.play-game:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--play) 88%, #000000);
+}
+
+.views {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0;
+  border: 0;
+}
+
+.views :where(button:not([aria-pressed="true"], :hover)) {
+  color: var(--muted);
+  background: none;
+}
+
+.status-bar {
+  display: flex;
+  gap: 1.25rem;
+  align-items: center;
+  overflow: hidden;
+  padding-inline: 0.875rem;
+  border-block-start: 1px solid var(--line);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  color: var(--muted);
+  background: var(--bar);
+}
+
+.status-bar [role="status"] {
+  color: var(--text);
+}
+
+/* It takes the focus of a button that is gone, even with nothing to say. */
+.status-bar [role="status"]:empty {
+  outline: none;
+  margin-inline-end: -1.25rem;
+}
+
+.game-size {
+  margin-inline-start: auto;
+}
+
+/* Over the window, until the next action or until it is closed; not over the problems. */
+.toast {
+  display: flex;
+  position: fixed;
+  z-index: 2;
+  top: 6rem;
+  right: 50%;
+  gap: 0.75rem;
+  align-items: center;
+  max-width: min(40rem, calc(100vw - 2rem));
+  padding: 0.5rem 0.5rem 0.5rem 0.875rem;
+  border: 1px solid var(--danger);
+  border-radius: 0.5rem;
+  color: var(--danger);
+  background: var(--danger-surface);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 30%);
+  overflow-wrap: anywhere;
+  translate: 50%;
+}
+
+/* Out of sight, not gone: screen readers watch it for its first message. */
+.toast:has([role="alert"]:empty) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.toast:has([role="alert"]:empty) :where(button) {
+  visibility: hidden;
+}
+
+.home {
+  display: grid;
+  grid-template-columns: 16.25rem minmax(0, 1fr);
+}
+
+.home nav {
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+  padding: 1.25rem 1rem;
+  border-inline-end: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.home nav h1 {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  margin-block-end: 1rem;
+  font-size: 1.375rem;
+}
+
+.home nav img {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.home nav :where(button) {
+  min-height: 2.375rem;
+}
+
+/* Nothing to show yet, and how to start. */
+.welcome {
+  display: grid;
+  gap: 0.75rem;
+  place-content: center;
+  justify-items: center;
+  padding: 2rem;
+  text-align: center;
+  color: var(--muted);
+}
+
+.welcome > :where(.icon) svg {
+  width: 2.25rem;
+  height: 2.25rem;
+  stroke-width: 1.25;
+}
+
+.welcome h2 {
+  font-size: 1.125rem;
+  color: var(--text);
+}
+
+.welcome p {
+  max-width: 32rem;
+}
+
+/* The tree, the objects, what is edited, and its properties. */
+.workspace {
+  display: grid;
+  grid-template-columns: 16.25rem 5.25rem minmax(0, 1fr) 20rem;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+
+.tree {
+  overflow-y: auto;
+  grid-row: 1 / -1;
+  padding-block-end: 1rem;
+  border-inline-end: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.tree > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.375rem 0.5rem 0.375rem 0.875rem;
+}
+
+.tree > :where(header) h2 {
+  overflow-wrap: anywhere;
+}
+
+.group {
+  position: relative;
+}
+
+.group summary {
+  gap: 0.375rem;
+  min-height: 2rem;
+  padding-inline: 0.75rem 2.75rem;
+}
+
+.group > button {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0.5rem;
+}
+
+.group h2 {
+  font-weight: 500;
+}
+
+.group .hint {
+  padding: 0.25rem 0.875rem 0.5rem 2.125rem;
+}
+
+.group li {
+  display: flex;
+  align-items: center;
+  margin-inline: 0.375rem;
+  padding-inline-end: 0.125rem;
+  border-radius: 0.375rem;
+}
+
+.group li:where(:hover) {
+  background: var(--raised);
+}
+
+.group li:where(:has([aria-current="true"])) {
+  background: var(--selected);
+}
+
+/* Two actions on a row: the second shows when the row is pointed at or has the focus. */
+.group li > .icon-only {
+  opacity: 0;
+}
+
+.group li:is(:hover, :focus-within) > .icon-only {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .group li > .icon-only {
+    opacity: 1;
+  }
+}
+
+.group .row {
+  flex: 1;
+  justify-content: start;
+  min-width: 0;
+  min-height: 1.75rem;
+  padding-inline: 1.75rem 0.25rem;
+  font-weight: 400;
+  background: none;
+}
+
+.group .row > :where(span:last-child) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group .row > .icon,
+.start-scene {
+  color: var(--muted);
+}
+
+.problems-panel {
+  overflow-y: auto;
+  grid-column: 2 / -1;
+  grid-row: 2;
+  max-height: 12rem;
+  border-block-start: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.workspace.scene .problems-panel {
+  grid-column: 3;
+}
+
+.workspace.broken .problems-panel {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  max-height: none;
+}
+
+.problems-panel summary {
+  position: sticky;
+  top: 0;
+  min-height: 2rem;
+  padding-inline: 0.875rem;
+  background: inherit;
+}
+
+.problems-panel :where(.icon) :where(.lucide-circle-alert) {
+  color: var(--danger);
+}
+
+.problems-panel :is(p, li) {
+  padding: 0.25rem 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.problems-panel li {
+  font-family: var(--code);
+  font-size: 0.75rem;
+}
+
+/* On the same grid as the window: the problems are under the scene only. */
+.scene-editor {
+  display: grid;
+  grid-column: 2 / -1;
+  grid-row: 1 / -1;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
+}
+
+.objects-bar {
+  overflow-y: auto;
+  grid-row: 1 / -1;
+  padding: 0.375rem;
+  border-inline-end: 1px solid var(--line);
+  background: var(--bar);
+}
+
+.objects-bar button {
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 100%;
+  margin-block-end: 0.125rem;
+  padding: 0.375rem 0.125rem;
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.objects-bar button:not([aria-pressed="true"], :hover) {
+  background: none;
+}
+
+.objects-bar button > span:last-child {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thumbnail {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.thumbnail > svg {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.thumbnail :where(.icon) svg {
+  width: 1.625rem;
+  height: 1.625rem;
+}
+
+.scene-tools {
+  display: flex;
+  z-index: 1;
+  grid-area: 1 / 2;
+  gap: 0.25rem;
+  align-items: center;
+  align-self: start;
+  height: 2.5rem;
+  padding-inline: 0.875rem 0.5rem;
+  border-block-end: 1px solid var(--line);
+  background: var(--bar);
+}
+
+.scene-tools h2 {
+  overflow: hidden;
+  margin-inline-end: auto;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scene-tools .zoom {
+  min-width: 2.75rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.scene-tools label {
+  margin-inline: 0.5rem;
+  color: var(--muted);
+}
+
+.scene-tools input {
+  width: 4rem;
+  min-height: 1.75rem;
+  color: var(--text);
+}
+
+.scene-view {
+  position: relative;
+  overflow: hidden;
+  grid-area: 1 / 2;
+  margin-block-start: 2.5rem;
+  background: var(--canvas);
+  cursor: grab;
+  touch-action: none;
+}
+
+.scene-view:focus-visible {
+  outline-offset: -2px;
+}
+
+.scene-view.placing {
+  cursor: copy;
+}
+
+.scene-view svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.scene-view path {
+  fill: none;
+  stroke-width: 1;
+}
+
+.scene-view .outside {
+  /* Instances out of the scene can still be seen. */
+  fill: color-mix(in srgb, var(--canvas) 88%, transparent);
+}
+
+.scene-view .edge,
+.scene-view .boxes {
+  stroke: var(--border);
+}
+
+/* Filled with the grid's pattern. */
+.scene-view .grid {
+  fill: url("#scene-grid");
+}
+
+.scene-view .grid-line {
+  stroke: #8886;
+}
+
+.scene-view .game-screen {
+  stroke: var(--accent);
+  stroke-dasharray: 6 4;
+}
+
+/* Seen on every picture: light inside dark. */
+.scene-view .selected {
+  stroke: #ffffff;
+  stroke-width: 2;
+  filter: drop-shadow(0 0 1px #000000) drop-shadow(0 0 1px #000000);
+}
+
+.scene-view .handle {
+  fill: #ffffff;
+  stroke: #000000;
+}
+
+/* What is selected, over the bottom of the scene, which still takes the pointer. */
+.scene-info {
+  z-index: 1;
+  grid-area: 1 / 2;
+  align-self: end;
+  justify-self: start;
+  max-width: calc(100% - 1rem);
+  margin: 0.5rem;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+  pointer-events: none;
+  background: var(--surface);
+}
+
+.scene-side {
+  overflow-y: auto;
+  grid-area: 1 / 3 / -1;
+  border-inline-start: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.scene-side > .hint {
+  padding: 0.875rem;
+}
+
+:is(.instance, .layers) {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.scene-side :is(select, textarea) {
+  width: 100%;
+}
+
+.instance > header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.75rem;
+}
+
+.instance > header h2 {
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.instance .thumbnail {
+  border-radius: 0.375rem;
+  background: var(--raised);
+}
+
+.section > summary {
+  min-height: 2.375rem;
+  padding-inline: 0.75rem;
+  border-block-start: 1px solid var(--line);
+  background: var(--bar);
+}
+
+.section > summary > :last-child {
+  margin-inline-start: auto;
+}
+
+.section > .fields {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.75rem;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.variable {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.layers,
+.instances {
+  padding: 0.75rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.layers {
+  position: relative;
+}
+
+/* On the line of the title, which a fieldset puts on its edge otherwise. */
+.layers > legend {
+  float: inline-start;
+  padding: 0.375rem 0;
+}
+
+.layers > .buttons {
+  gap: 0;
+}
+
+.layers ul {
+  clear: both;
+  margin: 0.375rem -0.375rem 0.625rem;
+}
+
+.layers li label {
+  position: relative;
+  min-height: 2rem;
+  padding-inline: 0.5rem;
+  border-radius: 0.375rem;
+}
+
+.layers li label:where(:hover) {
+  background: var(--raised);
+}
+
+.layers li label:where(:has(:checked)) {
+  background: var(--selected);
+}
+
+.layers li label:where(:has(:focus-visible)) {
+  outline: 2px solid var(--accent);
+}
+
+/* The whole row is the button. */
+.layers li input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+.layers > label + label {
+  margin-block-start: 0.625rem;
+}
+
+/* Too narrow for four columns: the window scrolls instead. */
+@media (width < 60rem) {
+  #app,
+  #app:has(> .toolbar) {
+    grid-template-rows: auto;
+  }
+
+  .toolbar,
+  .home,
+  .workspace,
+  .scene-editor {
+    display: block;
+  }
+
+  .toolbar > * {
+    flex-wrap: wrap;
+    padding-block: 0.375rem;
+  }
+
+  .scene-tools {
+    flex-wrap: wrap;
+    height: auto;
+  }
+
+  .scene-view {
+    height: 65vh;
+    margin-block-start: 0;
+  }
+
+  .objects-bar ul {
+    display: flex;
+    overflow-x: auto;
+  }
+
+  .objects-bar li {
+    flex: none;
+    width: 4.5rem;
+  }
+}

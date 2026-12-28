@@ -11,7 +11,13 @@ live preview comes in M11: see [ROADMAP.md](../../ROADMAP.md).
 | --------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Layer                 | Authoring (see [ARCHITECTURE.md](../../ARCHITECTURE.md))                                                     |
 | Internal dependencies | `@fennec-wge/format`, `@fennec-wge/cli` (`project-rules` only), `@fennec-wge/compiler` (to read, change and write events), `@fennec-wge/renderer`, `@fennec-wge/plugins-core` and `@fennec-wge/runtime` (to draw and play scenes) |
-| Decisions             | [ADR-0066](../../docs/adr/0066-editor-state-is-the-project-text.md) (state), [ADR-0067](../../docs/adr/0067-project-storage-per-platform.md) (files), [ADR-0069](../../docs/adr/0069-undo-and-redo-keep-earlier-files.md) (undo), [ADR-0070](../../docs/adr/0070-scene-editor-draws-with-the-game-renderer.md) (scenes), [ADR-0072](../../docs/adr/0072-create-projects-in-memory.md) (new projects), [ADR-0073](../../docs/adr/0073-rename-objects-in-event-sheets.md) (renaming and removing), [ADR-0074](../../docs/adr/0074-names-events-take-from-objects.md) (variables and animations in events), [ADR-0075](../../docs/adr/0075-event-editor-edits-the-syntax-tree.md) (events), [ADR-0076](../../docs/adr/0076-play-in-an-isolated-page.md) (playing) |
+| Decisions             | [ADR-0066](../../docs/adr/0066-editor-state-is-the-project-text.md) (state), [ADR-0067](../../docs/adr/0067-project-storage-per-platform.md) (files), [ADR-0069](../../docs/adr/0069-undo-and-redo-keep-earlier-files.md) (undo), [ADR-0070](../../docs/adr/0070-scene-editor-draws-with-the-game-renderer.md) (scenes), [ADR-0072](../../docs/adr/0072-create-projects-in-memory.md) (new projects), [ADR-0073](../../docs/adr/0073-rename-objects-in-event-sheets.md) (renaming and removing), [ADR-0074](../../docs/adr/0074-names-events-take-from-objects.md) (variables and animations in events), [ADR-0075](../../docs/adr/0075-event-editor-edits-the-syntax-tree.md) (events), [ADR-0076](../../docs/adr/0076-play-in-an-isolated-page.md) (playing), [ADR-0093](../../docs/adr/0093-editor-visual-identity.md) (look) |
+
+## Licenses of what it ships
+
+The icons come from [Lucide](https://lucide.dev), the fonts are Inter and JetBrains Mono. Their
+licenses are in [public/licenses/](public/licenses/), which the built editor contains. To add an
+icon, copy its SVG from Lucide into `src/icons/` as it is, and list it in `src/icon.tsx`.
 
 ## Usage
 
@@ -52,6 +58,10 @@ To try it, open the folder `apps/demo/project`, or a zip of it.
 | File                                  | Role                                                                      |
 | ------------------------------------- | ------------------------------------------------------------------------- |
 | `app.tsx`, `image-dialog.tsx`         | The window, and the dialog that imports an image or changes its settings  |
+| `window-frame.tsx`                    | The home page, and the bar at the top                                     |
+| `icon.tsx`, `icons/`                  | Icons from Lucide, and buttons with an icon                               |
+| `object-thumbnail.tsx`                | The picture of an object in lists, and the icon of its type               |
+| `style.css`, `frame.css`, `events.css`, `fonts.css` | Colors and controls, the window and the scene, the events, and the fonts |
 | `create-dialogs.tsx`, `form-dialog.tsx` | The dialogs that create a project, create or change a scene or an object, and the frame every dialog shares |
 | `create-project.ts`                   | Creates a project, scenes, and objects                                    |
 | `manage-project.ts`                   | Changes, renames and removes scenes, objects and the variables of the game |
@@ -60,7 +70,7 @@ To try it, open the folder `apps/demo/project`, or a zip of it.
 | `behavior-fields.tsx`                 | Behaviors of an object and their settings                                 |
 | `variable-fields.tsx`, `variable-rows.ts` | Variables of an object, a scene or the game                        |
 | `fields.tsx`                          | The number and check box fields that dialogs share                        |
-| `project-panels.tsx`                  | The panels that show the project's problems, scenes and images            |
+| `project-panels.tsx`                  | The project tree (scenes, objects, images), and the problems              |
 | `scene-editor.tsx`, `scene-overlay.tsx` | The scene editor, and the lines and size handles over the scene |
 | `instance-panel.tsx`, `layers-panel.tsx` | The settings of the instance selected, and the layers |
 | `scene-state.ts`, `scene-gestures.ts` | What the scene editor remembers, and what the pointer and keys do         |

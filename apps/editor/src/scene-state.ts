@@ -14,8 +14,6 @@ export interface SceneEditorProps {
   readonly images: ReadonlyMap<string, Blob>;
   readonly scene: ProjectScene;
   readonly busy: boolean;
-  /** Opens the dialog that creates an object without an image. */
-  readonly onNewObject: () => void;
   /** Opens the settings of an object. */
   readonly onEditObject: (objectId: string) => void;
   /** Makes an edit; false when it is refused. */

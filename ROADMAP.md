@@ -217,7 +217,9 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
 - **Parts:** 1. rename and remove objects and scenes, create Text, Counter and ready-made
   objects (Q16); 2. change an object: animations, behaviors and variables, with the variables
   of the scene and of the game; 3. the event editor, with menus, each line also open as text;
-  4. a Play button that starts the scene again from its beginning; 5. scene changes, object
+  4. a Play button that starts the scene again from its beginning; then the new editor (Q17), in
+  its own steps: look and frame, event grid, new project and home page, sections and `xor`,
+  preferences; 5. scene changes, object
   creation and timers in events; 6. the mouse in events and in replays.
 - **Out of scope:** sounds, gamepads, changing the game while it runs (M11), export (M12).
 - **ADRs:** [0073](docs/adr/0073-rename-objects-in-event-sheets.md) (renaming and removing),
