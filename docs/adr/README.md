@@ -88,3 +88,4 @@ Use [the template](template.md), or the `new-adr` agent skill.
 | [0073](0073-rename-objects-in-event-sheets.md)              | Rename an object in event sheets too, and keep what events use                                           | Proposed |
 | [0074](0074-names-events-take-from-objects.md)              | Rename variables and animations in events, and check animation names                                     | Proposed |
 | [0075](0075-event-editor-edits-the-syntax-tree.md)          | The event editor edits the syntax tree, and menus write the text of a line                               | Proposed |
+| [0076](0076-play-in-an-isolated-page.md)                    | Play a scene in an isolated page, from JavaScript the editor compiles                                    | Proposed |

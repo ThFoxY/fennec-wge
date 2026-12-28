@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- docs/adr/0076: no network, no other page, nothing but its script, the events of the
+         game and its images, which the editor sends. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' blob:; img-src blob:; connect-src blob:; base-uri 'none'; form-action 'none'"
+    />
+    <title>Fennec game</title>
+  </head>
+  <body>
+    <!-- Not a module: an isolated page cannot load one from the desktop app (vite.config.ts). -->
+    <script src="play.js"></script>
+  </body>
+</html>

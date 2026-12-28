@@ -2,21 +2,14 @@
  * Runs a project's replays headless (docs/adr/0065): compiles the event sheet of each
  * replay's scene with the built-in plugins, replays its events and compares the hashes.
  */
-import { stripTypeScriptTypes } from "node:module";
-import { compileEventSheet } from "@fennec-wge/compiler";
-import {
-  type Project,
-  type ProjectReplay,
-  replayPath,
-  SHARED_FUNCTIONS_PATH,
-  scenePaths,
-} from "@fennec-wge/format";
+import { type Project, type ProjectReplay, replayPath } from "@fennec-wge/format";
 import {
   CORE_BEHAVIOR_TYPES,
   CORE_EVENT_PROVIDERS,
   CORE_OBJECT_TYPES,
 } from "@fennec-wge/plugins-core";
 import { createGame, type EventSystemFactory, runReplay, TICK_RATE } from "@fennec-wge/runtime";
+import { compileScene } from "./project-rules.ts";
 
 /** What running one replay gave. */
 export type ReplayOutcome =
@@ -101,27 +94,9 @@ async function loadSheet(
   project: Project,
   sceneId: string,
 ): Promise<EventSystemFactory | undefined> {
-  const scene = project.scenes.find((candidate) => candidate.definition.id === sceneId);
-  if (scene?.events === undefined) return undefined;
-  const path = scenePaths(scene.definition.name).events;
-  const result = compileEventSheet(scene.events, {
-    path,
-    ...(project.functions === undefined
-      ? {}
-      : { functions: { path: SHARED_FUNCTIONS_PATH, text: project.functions } }),
-    objects: project.objects,
-    gameVariables: project.manifest.variables,
-    sceneVariables: scene.definition.variables,
-    objectTypes: CORE_OBJECT_TYPES,
-    behaviorTypes: CORE_BEHAVIOR_TYPES,
-    providers: CORE_EVENT_PROVIDERS,
-  });
-  if (result.code === undefined) {
-    const first = result.issues[0];
-    throw new Error(`${path} does not compile: ${first?.message ?? "unknown mistake"}`);
-  }
-  // The module imports types only: without them, it is plain JavaScript with no import.
-  const javascript = stripTypeScriptTypes(result.code);
+  const javascript = compileScene(project, sceneId);
+  if (javascript === undefined) return undefined;
+  // The module imports nothing, so it loads from its text.
   const module = (await import(`data:text/javascript,${encodeURIComponent(javascript)}`)) as {
     readonly createEventSystem: EventSystemFactory;
   };

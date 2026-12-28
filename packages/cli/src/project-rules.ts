@@ -3,16 +3,18 @@
  * Shared by the CLI and the editor, as `@fennec-wge/cli/project-rules`: nothing here
  * touches the disk or Node.js, so it also runs in a browser (docs/adr/0067).
  */
-import { createEventsCheck, type EventPlugins } from "@fennec-wge/compiler";
+import { compileEventSheet, createEventsCheck, type EventPlugins } from "@fennec-wge/compiler";
 import {
   ASSETS_FOLDER,
   type EventsCheck,
   GENERATED_FILES,
   MANIFEST_PATH,
   MAX_JSON_LENGTH,
+  type Project,
   type PropertiesCheck,
   REPLAYS_FOLDER,
   SHARED_FUNCTIONS_PATH,
+  scenePaths,
 } from "@fennec-wge/format";
 import {
   CORE_BEHAVIOR_TYPES,
@@ -105,6 +107,32 @@ export const EVENT_PLUGINS = {
 
 /** Checks event sheets with the built-in objects and providers (docs/adr/0055). */
 export const checkEvents: EventsCheck = createEventsCheck(EVENT_PLUGINS);
+
+/**
+ * Compiles the event sheet of a scene to a JavaScript module that imports nothing, for
+ * `fennec test` and the editor's Play button (docs/adr/0076). Undefined when the scene has no
+ * events. Throws an error with the first mistake.
+ */
+export function compileScene(project: Project, sceneId: string): string | undefined {
+  const scene = project.scenes.find(({ definition }) => definition.id === sceneId);
+  if (scene?.events === undefined) return undefined;
+  const path = scenePaths(scene.definition.name).events;
+  const { code, issues } = compileEventSheet(scene.events, {
+    ...EVENT_PLUGINS,
+    path,
+    language: "javascript",
+    ...(project.functions === undefined
+      ? {}
+      : { functions: { path: SHARED_FUNCTIONS_PATH, text: project.functions } }),
+    objects: project.objects,
+    gameVariables: project.manifest.variables,
+    sceneVariables: scene.definition.variables,
+  });
+  if (code === undefined) {
+    throw new Error(`${path} does not compile: ${issues[0]?.message ?? "unknown mistake"}`);
+  }
+  return code;
+}
 
 /** Tells whether a name at the top of a folder is one Fennec reads, or one in the wrong case. */
 export function isProjectName(name: string): boolean {

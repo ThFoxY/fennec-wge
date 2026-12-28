@@ -376,7 +376,7 @@ Behaviors do not animate: events choose the animation, as in the demo's
 
 ## Compiled code
 
-Each event sheet compiles to a TypeScript module that exports `createEventSystem`: one
+Each event sheet compiles to a TypeScript or JavaScript module that exports `createEventSystem`: one
 block per event, one `if` for its conditions, one line per action, and a comment with the
 event's line in the sheet. Functions, the sheet's own and the shared ones, are local
 functions of the module, so each scene's module stands alone. Give it to `createGame` with the built-in providers:

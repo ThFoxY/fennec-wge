@@ -40,8 +40,7 @@ Rejected alternatives:
 
 - Identity is checked on the same build and on the three OSes in CI; a replay recorded in
   a browser and replayed in Node.js relies on both using the same math, which CI shows.
-- `fennec test` compiles TypeScript output with Node.js's `stripTypeScriptTypes`, so it
-  needs Node.js 24 or later, like the rest of the tools.
+- `fennec test` compiles event sheets to JavaScript ([ADR-0076](0076-play-in-an-isolated-page.md)).
 - `fennec test` runs a project's compiled events in Node.js, with its full rights, also in
   CI on pull requests. This is safe only while the compiler emits nothing but its own
   code: names are checked identifiers, text values are escaped string literals, and

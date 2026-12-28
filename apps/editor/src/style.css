@@ -153,6 +153,46 @@ dialog footer {
   background: var(--surface);
 }
 
+/* As large as the window: the game keeps its proportions inside. */
+dialog.play {
+  width: calc(100vw - 2rem);
+  height: calc(100vh - 2rem);
+  max-width: none;
+  max-height: none;
+}
+
+dialog.play[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+dialog.play header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+dialog.play [role="status"] {
+  margin-inline-end: auto;
+  padding: 0;
+  color: var(--muted);
+}
+
+/* What stops a game may take several lines. */
+dialog.play [role="alert"] {
+  overflow: auto;
+  max-height: 40%;
+  white-space: pre-line;
+}
+
+dialog.play iframe {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+}
+
 dialog::backdrop {
   background: rgb(0 0 0 / 50%);
 }

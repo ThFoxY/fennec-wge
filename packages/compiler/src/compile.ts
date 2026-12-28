@@ -12,7 +12,7 @@ import {
 import type { BehaviorType, EventProvider, ObjectType } from "@fennec-wge/runtime";
 import { checkNames, type EventSheetContext, type NameCheckOptions } from "./check-names.ts";
 import { addEventIds, formatEventSheet } from "./format-sheet.ts";
-import { generateModule } from "./generate.ts";
+import { generateModule, type ModuleLanguage } from "./generate.ts";
 import type { EventSheetIssue } from "./issues.ts";
 import { parseEventSheet } from "./parse.ts";
 
@@ -29,18 +29,23 @@ export interface CompileOptions extends EventSheetContext {
   readonly path: string;
   /** The project's shared functions, which the sheet may call. */
   readonly functions?: SharedFunctions;
+  /**
+   * TypeScript by default; JavaScript to run the module where nothing strips its types, such as
+   * a page (docs/adr/0076).
+   */
+  readonly language?: ModuleLanguage;
 }
 
 /** The module's code, or the mistakes that prevent it. */
 export interface CompileResult {
-  /** TypeScript code, or undefined when an issue is found. */
+  /** The code, in the language asked for, or undefined when an issue is found. */
   readonly code: string | undefined;
   /** Every mistake, sorted by line and column. */
   readonly issues: readonly EventSheetIssue[];
 }
 
 /**
- * Compiles an event sheet to a TypeScript module that exports `createEventSystem`, with the
+ * Compiles an event sheet to a module that exports `createEventSystem`, with the
  * shared functions it may call. Mistakes in the shared functions carry their path.
  */
 export function compileEventSheet(text: string, options: CompileOptions): CompileResult {
@@ -50,7 +55,8 @@ export function compileEventSheet(text: string, options: CompileOptions): Compil
   if (parsed.issues.length > 0) return { code: undefined, issues: parsed.issues };
   const names = checkNames(parsed.sheet, options, shared);
   if (names.issues.length > 0) return { code: undefined, issues: sortIssues(names.issues) };
-  return { code: generateModule(parsed.sheet, names, options.path), issues: [] };
+  const code = generateModule(parsed.sheet, names, options.path, options.language);
+  return { code, issues: [] };
 }
 
 /** The mistakes in an event sheet, and its canonical text. */
