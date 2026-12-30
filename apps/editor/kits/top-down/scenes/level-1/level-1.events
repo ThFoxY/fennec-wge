@@ -1,0 +1,29 @@
+# Arrows, or W, A, S and D, to walk. The EightDirection behavior moves the player: the events
+# only pick its animation.
+
+event zuf167cg6fch "Stand"
+  when not Player.EightDirection.isMoving()
+  do Player.playAnimation("idle")
+
+event 8a2aqimpqgxp "Walk"
+  when Player.EightDirection.isMoving()
+  do Player.playAnimation("run")
+
+event pkhy2ifixjtz "Face left"
+  when Player.EightDirection.speedX() < 0
+  do Player.setFlipped(true)
+
+event b4yo71qs03j4 "Face right"
+  when Player.EightDirection.speedX() > 0
+  do Player.setFlipped(false)
+
+# The player is 16 pixels square: the camera centers on its middle.
+event 8vnxndexvqab "Follow the player"
+  do Player.keepInScene(16, 16)
+  do Player.centerCamera(8, 8)
+
+event 9yxhlp24y8zr "Collect a gem"
+  when Gem.collidesWith(Player)
+  do Gem.destroy()
+  do game.score += 10
+  do Score.setText("Score: " + str(game.score))

@@ -1,9 +1,11 @@
 import { type JsonValue, toCanonicalJson, type VariableValue } from "@fennec-wge/format";
 import { describe, expect, it } from "vitest";
+import { addScene } from "./create-project.ts";
 import {
   changeGameVariables,
   changeObject,
   changeScene,
+  moveScene,
   type ObjectChange,
   removeObject,
   removeScene,
@@ -308,9 +310,12 @@ it("lists only the first places when there are many", async () => {
   );
 });
 
-describe("changeScene", () => {
-  const cave = { name: "Cave", width: 800, height: 600, backgroundColor: "#102030" };
+const cave = { name: "Cave", width: 800, height: 600, backgroundColor: "#102030" };
 
+const namesOf = (open: OpenProject) =>
+  open.project?.scenes.map(({ definition }) => definition.name);
+
+describe("changeScene", () => {
   it("moves its folder and its events, and may make the game start with it", async () => {
     const { open } = await sample({ [LEVEL]: EVENTS });
     const id = sceneId(open, "Level 1");
@@ -325,11 +330,11 @@ describe("changeScene", () => {
       "scenes/level-1/scene.json",
     ]);
     expect(after.current.files.get("scenes/cave/cave.events")).toBe(EVENTS);
-    expect(after.project?.manifest.startSceneId).toBe(id);
+    expect(namesOf(after)).toEqual(["Cave", "Game Over"]);
 
     const other = sceneId(open, "Game Over");
     const started = changeScene(after, other, { ...cave, name: "Game Over" }, true, []);
-    expect(started.project?.manifest.startSceneId).toBe(other);
+    expect(namesOf(started)).toEqual(["Game Over", "Cave"]);
   });
 
   it("does nothing when nothing changes, and keeps what redo goes back to", async () => {
@@ -338,9 +343,8 @@ describe("changeScene", () => {
     const scene = undone.project?.scenes[0]?.definition;
     if (scene === undefined) throw new Error("The sample has scenes");
     const { id, name, width, height, backgroundColor, variables } = scene;
-    const isStart = undone.project?.manifest.startSceneId === id;
     expect(
-      changeScene(undone, id, { name, width, height, backgroundColor }, isStart, toRows(variables)),
+      changeScene(undone, id, { name, width, height, backgroundColor }, true, toRows(variables)),
     ).toBe(undone);
   });
 
@@ -353,8 +357,55 @@ describe("changeScene", () => {
   });
 });
 
+describe("moveScene", () => {
+  const scene = (name: string, order: number) => ({ name, order });
+  /** The sample, with the order of its two scenes and more scenes after them. */
+  const withOrders = async (first: number, second: number, more: readonly string[] = []) => {
+    const orders = { "scenes/level-1/scene.json": first, "scenes/game-over/scene.json": second };
+    const files = sampleFiles();
+    const texts = Object.entries(orders).map(([path, order]) => {
+      const text = new TextDecoder().decode(files.get(path));
+      return [path, text.replace(/"order": \d+/, `"order": ${order}`)];
+    });
+    const { open } = await sample(Object.fromEntries(texts));
+    return more.reduce((now, name) => addScene(now, { ...cave, name }), open);
+  };
+  const ordersOf = (open: OpenProject) =>
+    open.project?.scenes.map(({ definition: { name, order } }) => scene(name, order));
+
+  it("changes the order of that scene only", async () => {
+    const open = await withOrders(1, 2, ["Cave"]);
+    const id = sceneId(open, "Cave");
+    const between = moveScene(open, id, 1);
+    expect(ordersOf(between)).toEqual([
+      scene("Level 1", 1),
+      scene("Cave", 1.5),
+      scene("Game Over", 2),
+    ]);
+    expect(changed(open, between)).toEqual(["scenes/cave/scene.json"]);
+    expect(ordersOf(moveScene(open, id, 0))?.[0]).toEqual(scene("Cave", 0));
+    const last = moveScene(open, sceneId(open, "Level 1"), 2);
+    expect(ordersOf(last)?.[2]).toEqual(scene("Level 1", 4));
+  });
+
+  it("numbers all the scenes again when no number is left between two", async () => {
+    const open = await withOrders(1, 1, ["Cave"]);
+    expect(ordersOf(moveScene(open, sceneId(open, "Cave"), 1))).toEqual([
+      scene("Level 1", 1),
+      scene("Cave", 2),
+      scene("Game Over", 3),
+    ]);
+  });
+
+  it("does nothing past the ends", async () => {
+    const open = await withOrders(1, 2);
+    expect(moveScene(open, sceneId(open, "Level 1"), -1)).toBe(open);
+    expect(moveScene(open, sceneId(open, "Game Over"), 2)).toBe(open);
+  });
+});
+
 describe("removeScene", () => {
-  it("removes its files, but not the scene the game starts with", async () => {
+  it("removes its files, and even the last scene, with a warning", async () => {
     const { open } = await sample();
     const after = removeScene(open, sceneId(open, "Game Over"));
     expect(after.problems).toEqual([]);
@@ -362,9 +413,9 @@ describe("removeScene", () => {
       "scenes/game-over/instances.jsonl",
       "scenes/game-over/scene.json",
     ]);
-    expect(() => removeScene(open, sceneId(open, "Level 1"))).toThrow(
-      "The game starts with Level 1",
-    );
+    const none = removeScene(after, sceneId(open, "Level 1"));
+    expect(none.problems.map(({ code }) => code)).toEqual(["no-scene"]);
+    expect(namesOf(addScene(none, cave))).toEqual(["Cave"]);
   });
 
   it("refuses a scene that a replay starts in, and names the replay", async () => {

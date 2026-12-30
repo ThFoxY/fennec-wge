@@ -46,7 +46,7 @@ export {
   type ProjectDocuments,
   UnsupportedVersionError,
 } from "./migrations.ts";
-export { toSlug } from "./names.ts";
+export { slugError, toSlug } from "./names.ts";
 export {
   createProblem,
   formatProblem,
@@ -108,6 +108,7 @@ export {
   InstanceSchema,
   type Layer,
   MAX_BEHAVIORS,
+  MAX_LINE_LENGTH,
   MAX_SIZE,
   MAX_VARIABLES,
   type ObjectDefinition,
@@ -115,8 +116,10 @@ export {
   type ProjectManifest,
   ProjectManifestSchema,
   type ProjectSettings,
+  SCENE_STYLES,
   type SceneDefinition,
   SceneDefinitionSchema,
+  type SceneStyle,
   TEXTURE_FILTERING_MODES,
   type TextureFiltering,
   VARIABLE_NAME_PATTERN,

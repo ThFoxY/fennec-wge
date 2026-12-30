@@ -60,7 +60,6 @@ function data(filtering: "pixel" | "smooth", sceneWidth = 640): GameData {
   return {
     manifest: {
       name: "Test",
-      startSceneId: "scene0000001",
       settings: { width: 320, height: 180, textureFiltering: filtering },
     },
     objects: [

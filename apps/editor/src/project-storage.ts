@@ -27,6 +27,18 @@ export interface ProjectStorage {
   apply(changes: StorageChanges): Promise<void>;
 }
 
+/** A folder that holds projects, where the user makes new ones (docs/adr/0084). */
+export interface ProjectLocation {
+  /** The path of a project in it, for the user: in a browser, only the last folder is known. */
+  pathOf(slug: string): string;
+  /** Its own path, or its name in a browser. */
+  readonly path: string;
+  /** The names of what it holds, in lower case: some systems do not tell cases apart. */
+  list(): Promise<ReadonlySet<string>>;
+  /** Creates the folder of a project. Refuses a name already taken. */
+  create(slug: string): Promise<ProjectStorage>;
+}
+
 /** Thrown when a project cannot be read or saved, with a message for the user. */
 export class ProjectStorageError extends Error {
   constructor(message: string, options?: ErrorOptions) {

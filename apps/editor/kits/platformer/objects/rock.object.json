@@ -1,0 +1,12 @@
+{
+  "behaviors": [],
+  "folder": "Scenery",
+  "id": "lbvcfvf4ez0d",
+  "name": "Rock",
+  "properties": {
+    "cell": 3,
+    "image": "assets/tiles/desert.png"
+  },
+  "type": "fennec.backdrop",
+  "variables": {}
+}

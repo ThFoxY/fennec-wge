@@ -1,9 +1,13 @@
 /** Icons from Lucide (docs/adr/0093): their license is in public/licenses/lucide.txt. */
+
 import arrowDown from "./icons/arrow-down.svg?raw";
 import arrowDownToLine from "./icons/arrow-down-to-line.svg?raw";
 import arrowUp from "./icons/arrow-up.svg?raw";
 import arrowUpToLine from "./icons/arrow-up-to-line.svg?raw";
+import box from "./icons/box.svg?raw";
+import brickWall from "./icons/brick-wall.svg?raw";
 import camera from "./icons/camera.svg?raw";
+import car from "./icons/car.svg?raw";
 import chevronRight from "./icons/chevron-right.svg?raw";
 import circleAlert from "./icons/circle-alert.svg?raw";
 import circleStop from "./icons/circle-stop.svg?raw";
@@ -12,11 +16,16 @@ import code from "./icons/code.svg?raw";
 import copy from "./icons/copy.svg?raw";
 import cornerDownLeft from "./icons/corner-down-left.svg?raw";
 import cornerDownRight from "./icons/corner-down-right.svg?raw";
+import crown from "./icons/crown.svg?raw";
+import cuboid from "./icons/cuboid.svg?raw";
+import dices from "./icons/dices.svg?raw";
 import ellipsis from "./icons/ellipsis.svg?raw";
 import fileArchive from "./icons/file-archive.svg?raw";
 import film from "./icons/film.svg?raw";
 import flipVertical2 from "./icons/flip-vertical-2.svg?raw";
+import folder from "./icons/folder.svg?raw";
 import folderOpen from "./icons/folder-open.svg?raw";
+import footprints from "./icons/footprints.svg?raw";
 import gamepad2 from "./icons/gamepad-2.svg?raw";
 import gauge from "./icons/gauge.svg?raw";
 import ghost from "./icons/ghost.svg?raw";
@@ -27,14 +36,18 @@ import house from "./icons/house.svg?raw";
 import image from "./icons/image.svg?raw";
 import imageUp from "./icons/image-up.svg?raw";
 import infinityIcon from "./icons/infinity.svg?raw";
+import info from "./icons/info.svg?raw";
 import keyboard from "./icons/keyboard.svg?raw";
 import layers from "./icons/layers.svg?raw";
 import list from "./icons/list.svg?raw";
 import listChecks from "./icons/list-checks.svg?raw";
 import listFilter from "./icons/list-filter.svg?raw";
+import lock from "./icons/lock.svg?raw";
+import mapIcon from "./icons/map.svg?raw";
 import maximize from "./icons/maximize.svg?raw";
 import messageSquare from "./icons/message-square.svg?raw";
 import mountain from "./icons/mountain.svg?raw";
+import mousePointerClick from "./icons/mouse-pointer-click.svg?raw";
 import move from "./icons/move.svg?raw";
 import pencil from "./icons/pencil.svg?raw";
 import play from "./icons/play.svg?raw";
@@ -42,19 +55,26 @@ import plus from "./icons/plus.svg?raw";
 import puzzle from "./icons/puzzle.svg?raw";
 import redo2 from "./icons/redo-2.svg?raw";
 import repeat from "./icons/repeat.svg?raw";
+import rocket from "./icons/rocket.svg?raw";
 import rotateCcw from "./icons/rotate-ccw.svg?raw";
 import save from "./icons/save.svg?raw";
 import scan from "./icons/scan.svg?raw";
 import settings2 from "./icons/settings-2.svg?raw";
 import slidersHorizontal from "./icons/sliders-horizontal.svg?raw";
 import square from "./icons/square.svg?raw";
+import squareDashed from "./icons/square-dashed.svg?raw";
 import squareFunction from "./icons/square-function.svg?raw";
+import sword from "./icons/sword.svg?raw";
+import swords from "./icons/swords.svg?raw";
 import table2 from "./icons/table-2.svg?raw";
+import towerControl from "./icons/tower-control.svg?raw";
 import trash2 from "./icons/trash-2.svg?raw";
 import type from "./icons/type.svg?raw";
 import undo2 from "./icons/undo-2.svg?raw";
 import variable from "./icons/variable.svg?raw";
+import waypoints from "./icons/waypoints.svg?raw";
 import x from "./icons/x.svg?raw";
+import zap from "./icons/zap.svg?raw";
 import zoomIn from "./icons/zoom-in.svg?raw";
 import zoomOut from "./icons/zoom-out.svg?raw";
 
@@ -63,7 +83,10 @@ const ICONS = {
   "arrow-down-to-line": arrowDownToLine,
   "arrow-up": arrowUp,
   "arrow-up-to-line": arrowUpToLine,
+  box,
+  "brick-wall": brickWall,
   camera,
+  car,
   "chevron-right": chevronRight,
   "circle-alert": circleAlert,
   "circle-stop": circleStop,
@@ -72,11 +95,16 @@ const ICONS = {
   copy,
   "corner-down-left": cornerDownLeft,
   "corner-down-right": cornerDownRight,
+  crown,
+  cuboid,
+  dices,
   ellipsis,
   "file-archive": fileArchive,
   film,
   "flip-vertical-2": flipVertical2,
+  folder,
   "folder-open": folderOpen,
+  footprints,
   "gamepad-2": gamepad2,
   gauge,
   ghost,
@@ -87,14 +115,18 @@ const ICONS = {
   image,
   "image-up": imageUp,
   infinity: infinityIcon,
+  info,
   keyboard,
   layers,
   list,
   "list-checks": listChecks,
   "list-filter": listFilter,
+  lock,
+  map: mapIcon,
   maximize,
   "message-square": messageSquare,
   mountain,
+  "mouse-pointer-click": mousePointerClick,
   move,
   pencil,
   play,
@@ -102,19 +134,26 @@ const ICONS = {
   puzzle,
   "redo-2": redo2,
   repeat,
+  rocket,
   "rotate-ccw": rotateCcw,
   save,
   scan,
   "settings-2": settings2,
   "sliders-horizontal": slidersHorizontal,
   square,
+  "square-dashed": squareDashed,
   "square-function": squareFunction,
+  sword,
+  swords,
   "table-2": table2,
+  "tower-control": towerControl,
   "trash-2": trash2,
   type,
   "undo-2": undo2,
   variable,
+  waypoints,
   x,
+  zap,
   "zoom-in": zoomIn,
   "zoom-out": zoomOut,
 } as const;

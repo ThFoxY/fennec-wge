@@ -6,22 +6,20 @@ import { EVENT_PLUGINS } from "@fennec-wge/cli/project-rules";
 import {
   type BehaviorDefinition,
   CURRENT_FORMAT_VERSION,
-  classifyPath,
   createId,
-  DEFAULT_IMAGE_SETTINGS,
-  imageSettingsPath,
+  loadProject,
   MANIFEST_PATH,
   type ObjectDefinition,
   type Problem,
   type Project,
+  type ProjectManifest,
   type ProjectScene,
-  type ProjectSettings,
   SaveProjectError,
   type SceneDefinition,
   saveProject,
+  slugError,
   toSlug,
 } from "@fennec-wge/format";
-import { FOLDER_OR_FILE } from "./image-import.ts";
 import { editProject, type OpenProject, withFiles } from "./open-project.ts";
 import { type ProjectStorage, ProjectStorageError } from "./project-storage.ts";
 import { readFiles } from "./read-project.ts";
@@ -74,9 +72,10 @@ export type NewLabel = { readonly name: string; readonly size: number; readonly 
   | { readonly type: "fennec.counter"; readonly value: number }
 );
 
-function toScene(scene: NewScene, id: string): ProjectScene {
+function toScene(scene: NewScene, id: string, order: number): ProjectScene {
   const layers = [{ id: createId(), name: "Main", followsCamera: true }];
-  return { definition: { ...scene, id, folder: "", layers, variables: {} }, instances: [] };
+  const definition = { ...scene, id, style: "2d" as const, order, layers, variables: {} };
+  return { definition, instances: [] };
 }
 
 /** Why a project cannot be created. No project opens to show the file, so the message names it. */
@@ -84,55 +83,75 @@ function refusal({ file, message }: Problem): ProjectStorageError {
   return new ProjectStorageError(file === MANIFEST_PATH ? message : `${file}: ${message}`);
 }
 
-/** The folder of a new project in its zip: a name every system can create. */
-export function zipFolder(projectName: string): string {
-  const slug = toSlug(projectName);
-  return FOLDER_OR_FILE.test(slug) ? slug : "game";
+/** The slug proposed for a name: `Moon Garden` → `moon-garden` (docs/adr/0083). */
+export function suggestSlug(name: string): string {
+  const slug = toSlug(name).slice(0, MAX_SLUG_LENGTH).replace(/-$/, "");
+  return slugError(slug) === undefined ? slug : "game";
 }
 
+/** Longest slug the format takes. */
+const MAX_SLUG_LENGTH = 64;
+
+/** The slug, or the first one free with a number: `moon-garden-2`. */
+export function freeSlug(slug: string, taken: ReadonlySet<string>): string {
+  let free = slug;
+  for (let number = 2; taken.has(free); number++) {
+    const end = `-${number}`;
+    free = `${slug.slice(0, MAX_SLUG_LENGTH - end.length).replace(/-$/, "")}${end}`;
+  }
+  return free;
+}
+
+/** What the user chooses for a new project. Its other settings start empty. */
+export type NewProject = Pick<
+  ProjectManifest,
+  "name" | "slug" | "author" | "description" | "gameType" | "settings"
+>;
+
 /**
- * Starts a project in a storage that holds none, with one empty scene. Nothing is written
- * before the user saves. Images already there become part of it, and no file is replaced.
+ * Starts a project in a storage that holds nothing, from the files of a kit: with one empty
+ * scene when there are none. Nothing is written before it is saved.
  */
 export async function createProject(
   storage: ProjectStorage,
-  name: string,
-  settings: ProjectSettings,
+  chosen: NewProject,
+  kit: ReadonlyMap<string, Blob> = new Map(),
 ): Promise<OpenProject> {
-  const found = await readFiles(await storage.list());
-  for (const path of found.files.keys()) {
-    const { kind } = classifyPath(path);
-    if (kind === "generated" || kind === "image" || kind === "image-settings") continue;
-    throw new ProjectStorageError(
-      `${storage.name} already holds ${path}. Open that project, or pick another folder`,
-    );
-  }
-  // Names in another case, such as Scenes/, or files too deep: saving would refuse them later,
-  // when the project made here is only in memory.
-  if (found.problems[0] !== undefined) throw refusal(found.problems[0]);
-  const { width, height } = settings;
-  const startSceneId = createId();
+  const found = await readFiles(kit);
+  const { project: start } =
+    kit.size === 0 ? {} : loadProject(found.files, { imageHeaders: found.imageHeaders });
+  if (kit.size > 0 && start === undefined) throw new Error(`The kit ${chosen.gameType} is broken`);
+  const { width, height } = chosen.settings;
   const scene = { name: "Level 1", width, height, backgroundColor: DEFAULT_BACKGROUND };
   const project: Project = {
+    ...start,
     manifest: {
+      ...chosen,
       formatVersion: CURRENT_FORMAT_VERSION,
-      name,
-      startSceneId,
-      settings,
-      variables: {},
+      id: createId(),
+      version: "0.1.0",
+      copyright: "",
+      multiplayer: false,
+      variables: start?.manifest.variables ?? {},
     },
-    objects: [],
-    scenes: [toScene(scene, startSceneId)],
-    images: [...found.images.keys()]
-      .filter((path) => !found.files.has(imageSettingsPath(path)))
-      .map((path) => ({ path, settings: DEFAULT_IMAGE_SETTINGS })),
+    objects: start?.objects ?? [],
+    // A scene smaller than the screen would leave a part of it empty.
+    scenes: start?.scenes.map(({ definition, ...rest }) => ({
+      ...rest,
+      definition: {
+        ...definition,
+        width: Math.max(width, definition.width),
+        height: Math.max(height, definition.height),
+      },
+    })) ?? [toScene(scene, createId(), 1)],
+    images: start?.images ?? [],
   };
-  const files = new Map([...found.files, ...saveProject(project, found.files)]);
+  const nothing = { files: new Map(), images: new Map(), imageHeaders: new Map(), problems: [] };
   const open = withFiles(
-    { storage, saved: found, attempts: [], past: [], future: [] },
-    { ...found, files },
+    { storage, saved: nothing, attempts: [], past: [], future: [] },
+    { ...found, files: new Map([...found.files, ...saveProject(project)]) },
   );
-  const error = open.problems.find(({ severity, fixable }) => severity === "error" && !fixable);
+  const error = open.problems.find(({ severity }) => severity === "error");
   if (error !== undefined) throw refusal(error);
   return open;
 }
@@ -171,11 +190,14 @@ export function editNamedObject(
   return editNamed(open, name, change);
 }
 
-/** Adds an empty scene, with one layer. */
+/** Adds an empty scene, with one layer, after the others. */
 export function addScene(open: OpenProject, scene: NewScene, id = createId()): OpenProject {
   return editNamed(open, scene.name, (project) => ({
     ...project,
-    scenes: [...project.scenes, toScene(scene, id)],
+    scenes: [
+      ...project.scenes,
+      toScene(scene, id, (project.scenes.at(-1)?.definition.order ?? 0) + 1),
+    ],
   }));
 }
 

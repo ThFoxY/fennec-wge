@@ -8,8 +8,7 @@ import { checkpointCount } from "./replays.ts";
 import { saveProject } from "./save-project.ts";
 
 const SAMPLE = readFixtureProject("sample");
-const SCENE_ID = (JSON.parse(SAMPLE.get("fennec.json") ?? "{}") as { startSceneId: string })
-  .startSceneId;
+const SCENE_ID = "4hx2k9q7wm3a";
 const HASH = "a".repeat(64);
 
 const REPLAY = {

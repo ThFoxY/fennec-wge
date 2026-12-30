@@ -8,14 +8,19 @@ import {
   type ObjectDefinition,
   type ProjectImage,
   type ProjectScene,
-  type ProjectSettings,
   readImageSize,
   toPrintable,
   type Variables,
 } from "@fennec-wge/format";
 import { createMemo, createSignal, flush, onSettled, Show } from "solid-js";
-import { canPickFolder, download, guardClosing, pickFolder } from "./browser-files.ts";
-import { LabelDialog, ObjectDialog, ProjectDialog, SceneDialog } from "./create-dialogs.tsx";
+import {
+  canPickFolder,
+  download,
+  guardClosing,
+  pickFolder,
+  pickLocation,
+} from "./browser-files.ts";
+import { LabelDialog, ObjectDialog, SceneDialog } from "./create-dialogs.tsx";
 import {
   addLabel,
   addObject,
@@ -23,21 +28,24 @@ import {
   createProject,
   type NewLabel,
   type NewObject,
+  type NewProject,
   type NewScene,
-  zipFolder,
 } from "./create-project.ts";
 import { EventEditor } from "./event-editor.tsx";
 import type { EventLayout } from "./event-tools.tsx";
 import { Icon, IconButton } from "./icon.tsx";
 import { type EditedImage, ImageDialog } from "./image-dialog.tsx";
 import { suggestImagePath } from "./image-import.ts";
+import { readKit } from "./kits.ts";
 import {
   changeGameVariables,
   changeObject,
   changeScene,
+  moveScene,
   removeObject,
   removeScene,
 } from "./manage-project.ts";
+import { NewProjectDialog, type PickedLocation } from "./new-project.tsx";
 import { ObjectSettingsDialog } from "./object-dialog.tsx";
 import { isTooLarge, toChange } from "./object-draft.ts";
 import {
@@ -56,7 +64,11 @@ import { PlayDialog } from "./play-dialog.tsx";
 import { gameToPlay } from "./play-game.ts";
 import type { PlayGame } from "./play-message.ts";
 import { Contents, Problems } from "./project-panels.tsx";
-import { type ProjectStorage, ProjectStorageError } from "./project-storage.ts";
+import {
+  type ProjectLocation,
+  type ProjectStorage,
+  ProjectStorageError,
+} from "./project-storage.ts";
 import { readImageHeader } from "./read-project.ts";
 import { SceneEditor } from "./scene-editor.tsx";
 import { checkImagePixels } from "./scene-view.ts";
@@ -79,6 +91,8 @@ export function App() {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
   const [status, setStatus] = createSignal("");
+  /** What the last edit changed that the user may not expect: "Undo" stands beside it. */
+  const [notice, setNotice] = createSignal("");
   const [edited, setEdited] = createSignal<EditedImage | undefined>(undefined);
   const [creating, setCreating] = createSignal<Creating>(undefined);
   /** The scene or object whose settings are open, as it was when they opened. */
@@ -87,6 +101,8 @@ export function App() {
   const [view, setView] = createSignal<View>("scene");
   const [eventLayout, setEventLayout] = createSignal<EventLayout>("grid");
   const [inEvents, setInEvents] = createSignal(false);
+  /** Where new projects go, until the window closes. */
+  const [place, setPlace] = createSignal<PickedLocation | undefined>(undefined);
   const [playing, setPlaying] = createSignal<PlayGame | undefined>(undefined);
   /** A dialog shows its own errors, over the window. */
   const inDialog = () =>
@@ -96,12 +112,12 @@ export function App() {
     );
 
   const [pickedScene, setPickedScene] = createSignal<string | undefined>(undefined);
-  /** The scene in the scene editor: the one picked, or the one the game starts with. */
+  /** The scene in the scene editor: the one picked, or the first one. */
   const scene = createMemo(() => {
     const project = open()?.project;
     const find = (id: string | undefined) =>
       project?.scenes.find(({ definition }) => definition.id === id);
-    return find(pickedScene()) ?? find(project?.manifest.startSceneId);
+    return find(pickedScene()) ?? project?.scenes[0];
   });
 
   let statusLine: HTMLElement | undefined;
@@ -142,6 +158,7 @@ export function App() {
     setBusy(true);
     setError("");
     setStatus("");
+    setNotice("");
     try {
       await action();
     } catch (caught) {
@@ -161,6 +178,7 @@ export function App() {
     if (busy() || current === undefined) return false;
     const focused = document.activeElement;
     setStatus("");
+    setNotice("");
     try {
       setOpen(change(current));
       setError("");
@@ -195,8 +213,7 @@ export function App() {
   /** Opens what the user picks. Gives true once it is open. */
   const openFrom = async (
     pick: () => Promise<ProjectStorage | undefined>,
-    /** Reads the project; undefined when the user cancelled in the meantime. */
-    read: (storage: ProjectStorage) => Promise<OpenProject | undefined> = openProject,
+    read: (storage: ProjectStorage) => Promise<OpenProject> = openProject,
   ) => {
     let opened = false;
     await run(async () => {
@@ -206,9 +223,7 @@ export function App() {
       // The desktop app answers later, with a promise, unlike browsers.
       const question = "Open another project and lose the unsaved changes?";
       if (unsaved() && !(await window.confirm(question))) return;
-      const next = await read(storage);
-      if (next === undefined) return;
-      setOpen(next);
+      setOpen(await read(storage));
       opened = true;
     });
     return opened;
@@ -217,17 +232,42 @@ export function App() {
   const openZip = (file: File) =>
     openFrom(async () => zipStorage(file.name, new Uint8Array(await file.arrayBuffer()), download));
 
-  const newProject = (name: string, settings: ProjectSettings) =>
-    openFrom(
-      async () =>
-        canPickFolder()
-          ? pickFolder("Pick an empty folder for the project")
-          : newZipStorage(zipFolder(name), download),
-      async (storage) => {
-        const created = await createProject(storage, name, settings);
-        return creating() === "project" ? created : undefined;
+  const setLocation = async (location: ProjectLocation) =>
+    setPlace({ location, taken: await location.list() });
+
+  /** Reads the names there again: other programs also make and remove folders. */
+  const refreshLocation = async () => {
+    const location = place()?.location;
+    // It may be gone: the user picks another.
+    if (location !== undefined) await setLocation(location).catch(() => setPlace(undefined));
+  };
+
+  const chooseLocation = () =>
+    run(async () => {
+      const location = await pickLocation();
+      if (location !== undefined) await setLocation(location);
+    });
+
+  /** Creates a project: at once in its own folder, or in a zip that saving downloads. */
+  const newProject = async (project: NewProject) => {
+    const location = place()?.location;
+    const created = await openFrom(
+      async () => newZipStorage(project.slug, download),
+      async (zip) => {
+        const files = await createProject(zip, project, await readKit(project.gameType));
+        if (location === undefined) return files;
+        // Last: a project that cannot be made leaves no folder behind.
+        return saveProject({ ...files, storage: await location.create(project.slug) });
       },
     );
+    if (!created) {
+      await refreshLocation();
+      return false;
+    }
+    setPickedScene(undefined);
+    setStatus(`Created ${location?.pathOf(project.slug) ?? project.name}`);
+    return true;
+  };
 
   const newScene = (scene: NewScene) => {
     const id = createId();
@@ -320,12 +360,35 @@ export function App() {
     );
   };
 
-  const removeSceneAfter = ({ definition: { id, name } }: ProjectScene) =>
-    removeAfter(
-      `Remove the scene "${toPrintable(name)}", with its instances and its events? Undo brings it back.`,
+  const removeSceneAfter = ({ definition: { id, name } }: ProjectScene) => {
+    const scenes = open()?.project?.scenes ?? [];
+    const next = scenes[1]?.definition.name;
+    const effect =
+      scenes[0]?.definition.id !== id
+        ? ""
+        : next === undefined
+          ? " Without a scene, the game cannot be played."
+          : ` The game will start with "${toPrintable(next)}".`;
+    return removeAfter(
+      `Remove the scene "${toPrintable(name)}", with its instances and its events?${effect} Undo brings it back.`,
       (current) => removeScene(current, id),
       name,
     );
+  };
+
+  const reorderScene = (id: string, place: number) => {
+    const before = open();
+    if (!edit((current) => moveScene(current, id, place)) || open() === before) return;
+    const scenes = open()?.project?.scenes ?? [];
+    const index = scenes.findIndex(({ definition }) => definition.id === id);
+    const name = scenes[index]?.definition.name ?? "";
+    setStatus(`Moved ${name} to ${index + 1}`);
+    setNotice(
+      index === 0
+        ? `${name} moved to 1: the game now starts with it.`
+        : `${name} moved to ${index + 1}. The order decides which scene comes next in the game.`,
+    );
+  };
 
   const save = () =>
     run(async () => {
@@ -336,9 +399,9 @@ export function App() {
     });
 
   /** Plays from the beginning of a scene. */
-  const play = (sceneId = "") => {
+  const play = (sceneId: string | undefined) => {
     const current = open();
-    if (current === undefined) return;
+    if (current === undefined || sceneId === undefined) return;
     try {
       setPlaying(gameToPlay(current, sceneId));
       setError("");
@@ -405,8 +468,11 @@ export function App() {
     get busy() {
       return busy();
     },
-    onNew: () => startCreating("project"),
-    onOpenFolder: () => openFrom(() => pickFolder("Open a Fennec project")),
+    onNew: () => {
+      startCreating("project");
+      void refreshLocation();
+    },
+    onOpenFolder: () => openFrom(pickFolder),
     onOpenZip: openZip,
   };
 
@@ -424,7 +490,7 @@ export function App() {
               onRedo={() => edit(redo)}
               onSave={save}
               onPlayScene={() => play(scene()?.definition.id)}
-              onPlayGame={() => play(current().project?.manifest.startSceneId)}
+              onPlayGame={() => play(current().project?.scenes[0]?.definition.id)}
             />
             <main class={`workspace ${current().project === undefined ? "broken" : view()}`}>
               <Show when={current().project}>
@@ -441,6 +507,7 @@ export function App() {
                     onEditScene={(id) =>
                       showSettings(project().scenes.find(({ definition }) => definition.id === id))
                     }
+                    onMoveScene={reorderScene}
                     onNewObject={(image) =>
                       startCreating(image === undefined ? "label" : toEdited(image))
                     }
@@ -498,6 +565,21 @@ export function App() {
                   </Show>
                 )}
               </Show>
+              <Show when={view() !== "functions" && current().project?.scenes.length === 0}>
+                <section class="no-scene">
+                  <Icon name="clapperboard" />
+                  <h2>This project has no scene</h2>
+                  <p>A game needs at least one: it starts with the first.</p>
+                  <IconButton
+                    icon="plus"
+                    label="Create a scene"
+                    showLabel
+                    class="primary"
+                    disabled={busy()}
+                    onClick={() => startCreating("scene")}
+                  />
+                </section>
+              </Show>
               <Problems open={current()} />
             </main>
           </>
@@ -510,6 +592,15 @@ export function App() {
         </p>
         <IconButton icon="x" label="Close the message" onClick={() => setError("")} />
       </div>
+      {/* The status line says it to screen readers. */}
+      <Show when={notice()}>
+        <div class="toast notice">
+          <Icon name="info" />
+          <p>{notice()}</p>
+          <IconButton icon="undo-2" label="Undo" showLabel onClick={() => edit(undo)} />
+          <IconButton icon="x" label="Close the message" onClick={() => setNotice("")} />
+        </div>
+      </Show>
       <footer class="status-bar">
         <p
           role="status"
@@ -541,8 +632,11 @@ export function App() {
         )}
       </Show>
       <Show when={creating() === "project"}>
-        <ProjectDialog
+        <NewProjectDialog
+          busy={busy()}
           inFolder={canPickFolder()}
+          place={place()}
+          onPickLocation={chooseLocation}
           error={error()}
           onClose={() => stopCreating("project")}
           onSubmit={newProject}
@@ -576,7 +670,7 @@ export function App() {
           <SceneDialog
             scene={shown.definition}
             size={shown.definition}
-            isStart={open()?.project?.manifest.startSceneId === shown.definition.id}
+            isStart={open()?.project?.scenes[0]?.definition.id === shown.definition.id}
             error={error()}
             onClose={() => {
               if (sceneSettings() === shown) showSettings();

@@ -51,7 +51,7 @@ export interface CreateGameOptions {
   readonly behaviorTypes?: readonly BehaviorType[];
   /** The random generator's seed: an integer from 0 to 2^32 − 1. */
   readonly seed: number;
-  /** ID of the scene to start; the project's start scene by default. */
+  /** ID of the scene to start; the project's first scene by default. */
   readonly sceneId?: string;
   /** The game's own systems. They run each tick after the event sheet. */
   readonly systems?: readonly System[];
@@ -127,10 +127,17 @@ export function createGame(options: CreateGameOptions): Game {
     throw new GameDataError(`The project cannot start:\n- ${errors.join("\n- ")}`);
   }
 
-  const sceneId = options.sceneId ?? data.manifest.startSceneId;
-  const scene = data.scenes.find((candidate) => candidate.definition.id === sceneId);
+  const { sceneId } = options;
+  const scene =
+    sceneId === undefined
+      ? data.scenes[0]
+      : data.scenes.find((candidate) => candidate.definition.id === sceneId);
   if (scene === undefined) {
-    throw new GameDataError(`The project has no scene with the ID "${sceneId}"`);
+    throw new GameDataError(
+      sceneId === undefined
+        ? "The project has no scene to start with"
+        : `The project has no scene with the ID "${sceneId}"`,
+    );
   }
   const typeSystems = options.objectTypes.flatMap(
     (objectType) => objectType.systems?.(byType.get(objectType.type) ?? new Map()) ?? [],

@@ -4,8 +4,15 @@ import { type Project, SaveProjectError, saveProject, sortById } from "./save-pr
 const PROJECT: Project = {
   manifest: {
     formatVersion: 1,
+    id: "p00000000001",
+    slug: "tiny",
     name: "Tiny",
-    startSceneId: "s00000000001",
+    author: "",
+    description: "",
+    version: "0.1.0",
+    copyright: "",
+    gameType: "empty",
+    multiplayer: false,
     settings: { width: 320, height: 180, textureFiltering: "smooth" },
     variables: {},
   },
@@ -34,7 +41,8 @@ const PROJECT: Project = {
       definition: {
         id: "s00000000001",
         name: "Main Menu",
-        folder: "",
+        style: "2d",
+        order: 1,
         width: 320,
         height: 180,
         backgroundColor: "#000000",

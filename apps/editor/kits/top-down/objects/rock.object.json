@@ -1,0 +1,18 @@
+{
+  "behaviors": [
+    {
+      "name": "Solid",
+      "properties": {},
+      "type": "fennec.solid"
+    }
+  ],
+  "folder": "Walls",
+  "id": "hf0yehdhq51f",
+  "name": "Rock",
+  "properties": {
+    "cell": 3,
+    "image": "assets/tiles/desert.png"
+  },
+  "type": "fennec.backdrop",
+  "variables": {}
+}

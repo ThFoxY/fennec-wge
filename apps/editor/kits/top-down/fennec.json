@@ -1,0 +1,20 @@
+{
+  "author": "",
+  "copyright": "",
+  "description": "",
+  "formatVersion": 1,
+  "gameType": "top-down",
+  "id": "xdiit1n56r41",
+  "multiplayer": false,
+  "name": "Top-down",
+  "settings": {
+    "height": 360,
+    "textureFiltering": "pixel",
+    "width": 640
+  },
+  "slug": "top-down",
+  "variables": {
+    "score": 0
+  },
+  "version": "0.1.0"
+}

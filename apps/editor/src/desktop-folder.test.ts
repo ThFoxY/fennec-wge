@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { DEFAULT_IMAGE_SETTINGS } from "@fennec-wge/format";
 import { copyFixtureProject } from "@fennec-wge/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { desktopFolder } from "./desktop-folder.ts";
-import { folderStorage } from "./folder-storage.ts";
+import { createDesktopFolder, desktopFolder } from "./desktop-folder.ts";
+import { folderLocation, folderStorage } from "./folder-storage.ts";
 import { openProject, saveProject, setImage } from "./open-project.ts";
 
 // Tauri's file plugin, played by Node.js on a real folder. Like the plugin, it rejects with
@@ -95,5 +95,37 @@ describe("desktopFolder", () => {
     expect(readdirSync(join(folder, "replays"))).toEqual([]);
     const again = storage.apply({ write: new Map(), remove: ["replays/old.txt"] });
     await expect(again).rejects.toThrow(/^Cannot remove replays\/old\.txt: ENOENT/);
+  });
+});
+
+describe("a location of projects", () => {
+  const locationOf = (path: string) =>
+    folderLocation(desktopFolder(path), path, (name) => createDesktopFolder(path, name));
+
+  it("creates the folder of a project, and refuses a name already taken", async () => {
+    const location = locationOf(folder);
+    const storage = await location.create("moon-garden");
+    expect(storage.name).toBe("moon-garden");
+    await storage.apply({ write: new Map([["fennec.json", new Blob(["{}"])]]), remove: [] });
+    expect(readFileSync(join(folder, "moon-garden", "fennec.json"), "utf8")).toBe("{}");
+
+    mkdirSync(join(folder, "Desert"));
+    expect([...(await location.list())]).toEqual(expect.arrayContaining(["moon-garden", "desert"]));
+    await expect(location.create("desert")).rejects.toThrow(/desert already exists$/);
+    // Made by another program after the names were read.
+    await expect(createDesktopFolder(folder, "moon-garden")).rejects.toMatch("EEXIST");
+  });
+
+  it("says why it cannot", async () => {
+    await expect(locationOf(join(folder, "gone")).create("moon")).rejects.toThrow(
+      /^Cannot read the folder .*gone: ENOENT/,
+    );
+  });
+
+  it("writes paths as the system does", () => {
+    expect(locationOf("D:\\Games").pathOf("moon")).toBe("D:\\Games\\moon");
+    expect(locationOf("D:\\").pathOf("moon")).toBe("D:\\moon");
+    expect(locationOf("/home/me").pathOf("moon")).toBe("/home/me/moon");
+    expect(locationOf("Games").pathOf("moon")).toBe("Games/moon");
   });
 });

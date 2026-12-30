@@ -67,8 +67,13 @@ test("changes a scene, makes the game start with it, and removes another", async
   await openZip(page, sampleZip());
   const start = await openSettings(page, "scene", "Level 1");
   await expect(start.getByLabel("The game starts with this scene")).toBeDisabled();
+  let asked = "";
+  page.once("dialog", (question) => {
+    asked = question.message();
+    return question.dismiss();
+  });
   await start.getByRole("button", { name: "Remove", exact: true }).click();
-  await expect(start.getByRole("alert")).toContainText("The game starts with Level 1");
+  expect(asked).toContain('The game will start with "Game Over".');
   await start.getByRole("button", { name: "Cancel" }).click();
   await expect(start).toBeHidden();
 
@@ -92,6 +97,47 @@ test("changes a scene, makes the game start with it, and removes another", async
     name: "Lost",
     width: 500,
   });
+});
+
+test("orders the scenes by hand or with the keyboard, and undoes it", async ({ page }) => {
+  await openZip(page, sampleZip());
+  const rows = page.locator(".scene-list .row");
+  await expect(rows).toHaveText(["1Level 1", "2Game Over"]);
+  await rows.nth(1).dragTo(rows.nth(0));
+  await expect(rows).toHaveText(["1Game Over", "2Level 1"]);
+  const notice = page.locator(".notice");
+  await expect(notice).toContainText("Game Over moved to 1: the game now starts with it.");
+  await notice.getByRole("button", { name: "Undo" }).click();
+  await expect(notice).toBeHidden();
+  await expect(rows).toHaveText(["1Level 1", "2Game Over"]);
+
+  await rows.nth(0).press("Alt+ArrowDown");
+  await expect(rows).toHaveText(["1Game Over", "2Level 1"]);
+  await expect(rows.nth(1)).toBeFocused();
+  await expect(page.getByRole("status")).toHaveText("Moved Level 1 to 2");
+});
+
+test("keeps a project without a scene, which cannot be played", async ({ page }) => {
+  await openZip(page, sampleZip());
+  const questions: string[] = [];
+  page.on("dialog", (question) => {
+    questions.push(question.message());
+    return question.accept();
+  });
+  for (const name of ["Game Over", "Level 1"]) {
+    const dialog = await openSettings(page, "scene", name);
+    await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(dialog).toBeHidden();
+  }
+  expect(questions[1]).toContain("Without a scene, the game cannot be played.");
+  await expect(page.getByRole("heading", { name: "This project has no scene" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Play game" })).toBeDisabled();
+  await page.getByRole("button", { name: "Create a scene" }).click();
+  const dialog = page.getByRole("dialog", { name: "New scene" });
+  await dialog.getByLabel("Name").fill("Cave");
+  await dialog.getByRole("button", { name: "Create" }).click();
+  await expect(page.getByRole("application", { name: "Scene Cave" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Play game" })).toBeEnabled();
 });
 
 test("makes a text and a counter, and places one", async ({ page }) => {

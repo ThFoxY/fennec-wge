@@ -1,0 +1,27 @@
+{
+  "backgroundColor": "#8fd3f4",
+  "height": 360,
+  "id": "px6nklo69eli",
+  "layers": [
+    {
+      "followsCamera": true,
+      "id": "5mbc6caua2kx",
+      "name": "Scenery"
+    },
+    {
+      "followsCamera": true,
+      "id": "geu5rvlmkhm5",
+      "name": "Main"
+    },
+    {
+      "followsCamera": false,
+      "id": "448o9zu2bhio",
+      "name": "HUD"
+    }
+  ],
+  "name": "Level 1",
+  "order": 1,
+  "style": "2d",
+  "variables": {},
+  "width": 1280
+}

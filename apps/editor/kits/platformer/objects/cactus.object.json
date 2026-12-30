@@ -1,0 +1,12 @@
+{
+  "behaviors": [],
+  "folder": "Scenery",
+  "id": "0kqvuxknjqqw",
+  "name": "Cactus",
+  "properties": {
+    "cell": 2,
+    "image": "assets/tiles/desert.png"
+  },
+  "type": "fennec.backdrop",
+  "variables": {}
+}

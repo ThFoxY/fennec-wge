@@ -57,26 +57,44 @@ as `k3f9x0q2m7ab`. IDs never change and carry no meaning
 
 ```json
 {
+  "author": "",
+  "copyright": "",
+  "description": "",
   "formatVersion": 1,
+  "gameType": "platformer",
+  "id": "s4mpl3pr0j3c",
+  "multiplayer": false,
   "name": "Sample Platformer",
   "settings": {
     "height": 270,
     "textureFiltering": "pixel",
     "width": 480
   },
-  "startSceneId": "4hx2k9q7wm3a",
-  "variables": { "highScore": 0 }
+  "slug": "sample-platformer",
+  "variables": { "highScore": 0 },
+  "version": "0.1.0"
 }
 ```
 
 | Key                         | Value                                                 |
 | --------------------------- | ----------------------------------------------------- |
 | `formatVersion`             | Format version of the files, a whole number from 1    |
-| `name`                      | Project name, 1 to 64 characters                      |
-| `startSceneId`              | ID of the scene the game starts with                  |
+| `id`                        | The project's ID, given at creation; never changes    |
+| `slug`                      | Name of its folder and repository; never changes      |
+| `name`                      | Name of the game, 1 to 64 characters                  |
+| `author`, `copyright`       | A line of at most 160 characters, or `""`             |
+| `description`               | What the game is about, as above                      |
+| `version`                   | Version of the game, such as `0.1.0`                  |
+| `gameType`                  | The kit the project started from, such as `platformer`, or `empty`. It limits nothing: see [Styles and types of games](game-types.md) |
+| `multiplayer`               | `true` once a multiplayer module is added; none exists yet |
 | `settings.width`, `height`  | Game resolution in pixels, 1 to 16384                 |
 | `settings.textureFiltering` | `"smooth"` or `"pixel"` (nearest-neighbor, pixel art) |
 | `variables`                 | The game's [variables](#variables)                    |
+
+The slug has 1 to 64 characters: `a` to `z`, `0` to `9`, and single hyphens between them. It is
+not a name that Windows reserves, such as `con`. The folder on the disk may have another name,
+as when a repository is cloned elsewhere: Fennec opens it without a problem
+([ADR-0083](../adr/0083-project-identity.md)).
 
 The resolution is the size of the game's screen. The screen is scaled to fit the window,
 with bars around it; with `"pixel"` filtering, by a whole number of device pixels, so that
@@ -129,7 +147,6 @@ kept as they are.
 ```json
 {
   "backgroundColor": "#87ceeb",
-  "folder": "",
   "height": 540,
   "id": "4hx2k9q7wm3a",
   "layers": [
@@ -150,6 +167,8 @@ kept as they are.
     }
   ],
   "name": "Level 1",
+  "order": 1,
+  "style": "2d",
   "variables": { "score": 0 },
   "width": 1920
 }
@@ -157,12 +176,19 @@ kept as they are.
 
 | Key                    | Value                                                                |
 | ---------------------- | -------------------------------------------------------------------- |
-| `id`, `name`, `folder` | As for objects; the name gives the folder name                       |
+| `id`, `name`           | As for objects; the name gives the folder name                       |
+| `style`                | `"2d"`, the only style for now; never changes ([ADR-0088](../adr/0088-scene-styles.md)) |
+| `order`                | A number: the scene's place among the others                         |
 | `width`, `height`      | Scene size in pixels, 1 to 1,000,000                                 |
 | `backgroundColor`      | `#` and six lower-case hexadecimal digits                            |
 | `layers`               | At least one layer. The first is drawn at the back. Names are unique |
 | `layers[].followsCamera` | `true` to scroll with the camera; `false` to stay on the screen, as a HUD |
 | `variables`            | The scene's [variables](#variables)                                  |
+
+Scenes go from the lowest `order` to the highest, then by ID when two have the same. The game
+starts with the first. The numbers need not follow each other: a scene moved between 1 and 2
+gets 1.5, so that no other file changes ([ADR-0087](../adr/0087-scene-order-and-main-scene.md)).
+A project without a scene is valid, but cannot be played.
 
 A scene larger than the resolution scrolls: the camera shows part of it, and stays inside
 it. On a layer that does not follow the camera, positions are screen pixels

@@ -1,0 +1,13 @@
+{
+  "behaviors": [],
+  "folder": "HUD",
+  "id": "68ysvek0vx65",
+  "name": "Score",
+  "properties": {
+    "color": "#4a2c12",
+    "size": 16,
+    "text": "Score: 0"
+  },
+  "type": "fennec.text",
+  "variables": {}
+}

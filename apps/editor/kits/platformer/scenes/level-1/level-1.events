@@ -1,0 +1,39 @@
+# Arrows, or A and D, to run; Space, Up or W to jump. The Platform behavior moves the player:
+# the events only pick its animation.
+
+event kfbo3ootrm4k "Stand"
+  when Player.Platform.isOnFloor()
+  when not Player.Platform.isMoving()
+  do Player.playAnimation("idle")
+
+event mor2izhnv7vp "Run"
+  when Player.Platform.isOnFloor()
+  when Player.Platform.isMoving()
+  do Player.playAnimation("run")
+
+event zeqddivu688z "Jump"
+  when Player.Platform.isJumping()
+  do Player.playAnimation("jump")
+
+event oc8nj2k2ai1a "Fall"
+  when Player.Platform.isFalling()
+  do Player.playAnimation("fall")
+
+event y4jnr58eogjk "Face left"
+  when Player.Platform.speedX() < 0
+  do Player.setFlipped(true)
+
+event 41liszpn32w6 "Face right"
+  when Player.Platform.speedX() > 0
+  do Player.setFlipped(false)
+
+# The player is 16 pixels square: the camera centers on its middle.
+event a1hk27g8mkrt "Follow the player"
+  do Player.keepInScene(16, 16)
+  do Player.centerCamera(8, 8)
+
+event g5yxxdcyzusy "Collect a gem"
+  when Gem.collidesWith(Player)
+  do Gem.destroy()
+  do game.score += 10
+  do Score.setText("Score: " + str(game.score))

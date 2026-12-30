@@ -11,8 +11,15 @@ import { describePath, validateValue } from "./validate.ts";
 
 const MANIFEST = {
   formatVersion: 1,
+  id: "p00000000001",
+  slug: "my-game",
   name: "My Game",
-  startSceneId: "s00000000001",
+  author: "",
+  description: "A game about games",
+  version: "0.1.0",
+  copyright: "",
+  gameType: "platformer",
+  multiplayer: false,
   settings: { width: 480, height: 270, textureFiltering: "pixel" },
   variables: { highScore: 0 },
 };
@@ -33,7 +40,8 @@ const OBJECT = {
 const SCENE = {
   id: "s00000000001",
   name: "Level 1",
-  folder: "",
+  style: "2d",
+  order: 1.5,
   width: 1920,
   height: 1080,
   backgroundColor: "#1a2b3c",
@@ -88,7 +96,13 @@ describe("ProjectManifestSchema", () => {
   it.each([
     [{ ...MANIFEST, formatVersion: 0 }, /formatVersion: Invalid value: Expected >=1/],
     [{ ...MANIFEST, name: "" }, /name: The name must not be empty/],
-    [{ ...MANIFEST, startSceneId: "S1" }, /startSceneId: Expected an ID/],
+    [{ ...MANIFEST, id: "P1" }, /id: Expected an ID/],
+    [{ ...MANIFEST, slug: "My Game" }, /slug: The slug takes only a to z/],
+    [{ ...MANIFEST, author: "a".repeat(161) }, /author: Expected at most 160 characters/],
+    [{ ...MANIFEST, description: "Two\nlines" }, /description: Expected one line/],
+    [{ ...MANIFEST, version: "1.0" }, /version: Expected a version such as "0\.1\.0"/],
+    [{ ...MANIFEST, gameType: "Role Playing" }, /gameType: Expected a type of game/],
+    [{ ...MANIFEST, multiplayer: 0 }, /multiplayer: /],
     [
       { ...MANIFEST, settings: { ...MANIFEST.settings, width: 0 } },
       /settings\.width: Expected a size of at least 1/,
@@ -108,16 +122,16 @@ describe("ProjectManifestSchema", () => {
   it("reports one problem per wrong value", () => {
     const settings = { ...MANIFEST.settings, width: 0.5 };
     expect(problemsOf(ProjectManifestSchema, json({ ...MANIFEST, settings }))).toEqual([
-      "6:14 settings.width: Expected a whole number",
+      "13:14 settings.width: Expected a whole number",
     ]);
   });
 
   it("reports unknown and missing keys clearly, at their line", () => {
     const { name: _, ...withoutName } = MANIFEST;
-    const problems = problemsOf(ProjectManifestSchema, json({ ...withoutName, author: "x" }));
+    const problems = problemsOf(ProjectManifestSchema, json({ ...withoutName, team: "x" }));
     expect(problems).toEqual([
       '1:1 Missing key "name"',
-      '12:13 Unknown key "author". Remove it or fix its spelling',
+      '19:11 Unknown key "team". Remove it or fix its spelling',
     ]);
   });
 
@@ -201,7 +215,7 @@ describe("SceneDefinitionSchema", () => {
       layers: [SCENE.layers[0], { id: "bad", name: "Main", followsCamera: true }],
     });
     expect(problemsOf(SceneDefinitionSchema, text)).toEqual([
-      "15:13 layers[1].id: Expected an ID: 12 characters from 0-9 and a-z",
+      "16:13 layers[1].id: Expected an ID: 12 characters from 0-9 and a-z",
     ]);
   });
 });

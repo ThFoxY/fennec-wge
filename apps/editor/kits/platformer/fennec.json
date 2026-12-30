@@ -1,0 +1,20 @@
+{
+  "author": "",
+  "copyright": "",
+  "description": "",
+  "formatVersion": 1,
+  "gameType": "platformer",
+  "id": "26rcj5r53ws6",
+  "multiplayer": false,
+  "name": "Platformer",
+  "settings": {
+    "height": 360,
+    "textureFiltering": "pixel",
+    "width": 640
+  },
+  "slug": "platformer",
+  "variables": {
+    "score": 0
+  },
+  "version": "0.1.0"
+}

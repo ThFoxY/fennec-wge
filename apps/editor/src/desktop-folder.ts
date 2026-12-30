@@ -14,9 +14,16 @@ import { MAX_SIZE_IN_MEMORY, ProjectStorageError } from "./project-storage.ts";
 const LOCAL_FOLDER = ".fennec";
 
 /** Lets the user pick a folder, the only one the app may then read and write. */
-export async function pickDesktopFolder(title: string): Promise<FolderAccess | undefined> {
-  const root = await open({ directory: true, recursive: true, title });
-  return root === null ? undefined : desktopFolder(root);
+export async function pickDesktopFolder(title: string): Promise<string | undefined> {
+  return (await open({ directory: true, recursive: true, title })) ?? undefined;
+}
+
+/** Creates a folder in one the user picked. The system refuses a name already taken. */
+export async function createDesktopFolder(location: string, name: string): Promise<FolderAccess> {
+  // At the root of a disk, such as D:\, the separator is there already.
+  const path = `${location.replace(/[\\/]$/, "")}/${name}`;
+  await mkdir(path);
+  return desktopFolder(path);
 }
 
 /** Gives access to a folder, by its absolute path. */

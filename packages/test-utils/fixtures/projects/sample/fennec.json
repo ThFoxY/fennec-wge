@@ -1,13 +1,20 @@
 {
+  "author": "",
+  "copyright": "",
+  "description": "",
   "formatVersion": 1,
+  "gameType": "platformer",
+  "id": "s4mpl3pr0j3c",
+  "multiplayer": false,
   "name": "Sample Platformer",
   "settings": {
     "height": 270,
     "textureFiltering": "pixel",
     "width": 480
   },
-  "startSceneId": "4hx2k9q7wm3a",
+  "slug": "sample-platformer",
   "variables": {
     "highScore": 0
-  }
+  },
+  "version": "0.1.0"
 }

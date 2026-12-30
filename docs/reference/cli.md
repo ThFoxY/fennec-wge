@@ -131,5 +131,6 @@ problems are fixed by `fennec format`.
 | `file-name-mismatch`  | error    | yes     | A file's name does not match its entity's name                                                                    |
 | `not-canonical`       | error    | yes     | A valid file is not in canonical form, for example after a hand edit, or an image has no settings file            |
 | `outdated-version`    | warning  | yes     | The project uses an older format version                                                                          |
+| `no-scene`            | warning  | no      | The project has no scene, so the game cannot be played                                                            |
 | `generated-file`      | warning  | yes     | The Fennec block in `.gitignore` or `.gitattributes` is missing or old                                            |
 | `unknown-file`        | warning  | no      | A file is not part of the format, or a name differs only by case                                                  |

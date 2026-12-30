@@ -34,32 +34,56 @@ async function placeHero(page: Page) {
   await expect(page.locator(".scene-info p").first()).toContainText("Hero at");
 }
 
+/**
+ * Makes the picker give the folder `games`, with these folders in it. The picker is the
+ * system's window: the browser's private file system stands for the disk.
+ */
+const useGamesFolder = (page: Page, ...taken: string[]) =>
+  page.evaluate(async (names) => {
+    const root = await navigator.storage.getDirectory();
+    const games = await root.getDirectoryHandle("games", { create: true });
+    for (const name of names) await games.getDirectoryHandle(name, { create: true });
+    window.showDirectoryPicker = async () => games;
+  }, taken);
+
 test("makes a level from nothing, in a new folder or a new zip", async ({ page, browserName }) => {
-  // The picker is the system's window: the browser's private file system stands for the disk.
-  await page.evaluate(() => {
-    if (window.showDirectoryPicker === undefined) return;
-    window.showDirectoryPicker = async () =>
-      (await navigator.storage.getDirectory()).getDirectoryHandle("new-game", { create: true });
-  });
+  const inFolder = browserName === "chromium";
+  if (inFolder) await useGamesFolder(page);
   await page.getByRole("button", { name: "New project" }).click();
   const dialog = page.getByRole("dialog", { name: "New project" });
-  await dialog.getByLabel("Name").fill("Desert Run");
+  await dialog.getByLabel("Name of the game").fill("Desert Run");
+  await expect(dialog.getByLabel("Name of the folder")).toHaveValue("desert-run");
+  await dialog.getByLabel("Resolution").selectOption("Custom");
   await dialog.getByLabel("Width").fill("320");
   await dialog.getByLabel("Height").fill("180");
-  const inFolder = browserName === "chromium";
-  await dialog.getByRole("button", { name: inFolder ? "Pick a folder" : "Create" }).click();
+  await dialog.getByText("Empty", { exact: true }).click();
+  await expect(dialog.getByRole("radio", { name: /Roguelike/ })).toBeDisabled();
+  const create = dialog.getByRole("button", { name: "Create project" });
+  if (inFolder) {
+    await expect(create).toBeDisabled();
+    await dialog.getByRole("button", { name: "Browse" }).click();
+    await expect(dialog.getByText("Creates games/desert-run")).toBeVisible();
+  }
+  await create.click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("heading", { name: "Desert Run" })).toBeVisible();
   await expect(page.getByText("No problems found.")).toBeVisible();
-  await expect(page.getByText("Unsaved changes")).toBeVisible();
+  // In its folder, the project is written at once.
+  await expect(page.getByText("Unsaved changes")).toBeVisible({ visible: !inFolder });
   await expect(page.locator(".scene-view svg")).toHaveAttribute("data-drawn", "true");
 
   await importHero(page);
   await placeHero(page);
   if (inFolder) {
     await page.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByRole("status")).toHaveText("Saved new-game");
+    await expect(page.getByRole("status")).toHaveText("Saved desert-run");
     // Opened again from what is on the disk.
+    await page.evaluate(() => {
+      window.showDirectoryPicker = async () => {
+        const root = await navigator.storage.getDirectory();
+        return (await root.getDirectoryHandle("games")).getDirectoryHandle("desert-run");
+      };
+    });
     await page.getByRole("button", { name: "Open folder" }).click();
     await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
   } else {
@@ -102,27 +126,57 @@ test("adds a scene, opens it, and undoes it", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Cave", exact: true })).toBeHidden();
 });
 
-test("does not create a project over another one", async ({ page, browserName }) => {
-  test.skip(browserName !== "chromium", "Only Chromium picks a folder");
-  await page.evaluate(async () => {
-    const root = await navigator.storage.getDirectory();
-    const folder = await root.getDirectoryHandle("my-game", { create: true });
-    await folder.getFileHandle("fennec.json", { create: true });
-    let picks = 0;
-    // Closed without a folder the first time.
-    window.showDirectoryPicker = async () => {
-      if (picks++ === 0) throw new DOMException("closed", "AbortError");
-      return folder;
-    };
-  });
+test("starts from a kit, which plays at once", async ({ page, browserName }) => {
+  if (browserName === "chromium") await useGamesFolder(page);
   await page.getByRole("button", { name: "New project" }).click();
   const dialog = page.getByRole("dialog", { name: "New project" });
-  const pick = dialog.getByRole("button", { name: "Pick a folder" });
-  await pick.click();
-  await expect(pick).toBeEnabled();
-  await expect(dialog.getByRole("alert")).toBeEmpty();
-  await pick.click();
-  await expect(dialog.getByRole("alert")).toContainText("my-game already holds fennec.json");
+  await expect(dialog.locator(".kit li")).toHaveText([
+    "Characters",
+    "HUD",
+    "Items",
+    "Platforms",
+    "Scenery",
+  ]);
+  await dialog.getByRole("radio", { name: "Platformer" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(dialog.getByRole("heading", { name: "Top-down" })).toBeVisible();
+  if (browserName === "chromium") await dialog.getByRole("button", { name: "Browse" }).click();
+  await dialog.getByRole("button", { name: "Create project" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("No problems found.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Characters" })).toBeVisible();
+  await expect(page.locator(".scene-view svg")).toHaveAttribute("data-drawn", "true");
+  await page.getByRole("button", { name: "Play game" }).click();
+  await expect(page.getByRole("dialog").getByRole("status")).toHaveText("Running", {
+    timeout: 15_000,
+  });
+  await page.getByRole("dialog").getByRole("button", { name: "Stop" }).click();
+  if (browserName !== "chromium") return;
+  // The location stays, and the name just used is taken.
+  await page.getByRole("button", { name: "New project" }).click();
+  await expect(dialog.getByText("games/my-game already exists")).toBeVisible();
+});
+
+test("refuses a name already taken, and gives the next free one", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "Only Chromium picks a folder");
+  await useGamesFolder(page, "My-Game");
+  await page.getByRole("button", { name: "New project" }).click();
+  const dialog = page.getByRole("dialog", { name: "New project" });
+  const create = dialog.getByRole("button", { name: "Create project" });
+  await dialog.getByRole("button", { name: "Browse" }).click();
+  await expect(dialog.getByText("games/my-game already exists")).toBeVisible();
+  await expect(create).toBeDisabled();
+  await dialog.getByRole("button", { name: "Use my-game-2" }).click();
+  await expect(create).toBeEnabled();
+
+  // Another program makes the folder meanwhile.
+  await page.evaluate(async () => {
+    const games = await (await navigator.storage.getDirectory()).getDirectoryHandle("games");
+    await games.getDirectoryHandle("my-game-2", { create: true });
+  });
+  await create.click();
+  await expect(dialog.getByRole("alert")).toContainText("games/my-game-2 already exists");
+  await expect(dialog.getByRole("button", { name: "Use my-game-2-2" })).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("alert")).toBeEmpty();

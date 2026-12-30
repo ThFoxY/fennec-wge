@@ -2,14 +2,25 @@ import { loadProject } from "@fennec-wge/format";
 import { describe, expect, it } from "vitest";
 import { compileScene } from "./project-rules.ts";
 
+const IDENTITY = {
+  id: "p00000000001",
+  slug: "game",
+  author: "",
+  description: "",
+  version: "0.1.0",
+  copyright: "",
+  gameType: "empty",
+  multiplayer: false,
+};
+
 /** A project of one scene, with these events. */
 function project(events?: string) {
   const id = "t8c1n5v0zr6e";
   const size = { width: 320, height: 180 };
   const settings = { ...size, textureFiltering: "pixel" };
-  const manifest = { formatVersion: 1, name: "Game", settings, startSceneId: id, variables: {} };
+  const manifest = { formatVersion: 1, name: "Game", settings, ...IDENTITY, variables: {} };
   const layers = [{ id: "h2j6k8l1z3xc", name: "Main", followsCamera: true }];
-  const scene = { id, name: "Main", folder: "", ...size, layers, variables: {} };
+  const scene = { id, name: "Main", style: "2d", order: 1, ...size, layers, variables: {} };
   const files = new Map([
     ["fennec.json", JSON.stringify(manifest)],
     ["scenes/main/scene.json", JSON.stringify({ ...scene, backgroundColor: "#000000" })],

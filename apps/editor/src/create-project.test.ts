@@ -6,8 +6,10 @@ import {
   addObject,
   addScene,
   createProject,
+  freeSlug,
+  type NewProject,
   suggestObjectName,
-  zipFolder,
+  suggestSlug,
 } from "./create-project.ts";
 import { memoryStorage } from "./memory-storage.fixture.ts";
 import { hasUnsavedChanges, openProject, saveProject, undo } from "./open-project.ts";
@@ -20,10 +22,19 @@ const SCENE = { name: "Cave", width: 640, height: 180, backgroundColor: "#102030
 
 const sample = () => openProject(memoryStorage().storage);
 
+const CHOSEN: NewProject = {
+  name: "My Game",
+  slug: "my-game",
+  author: "Me",
+  description: "A game",
+  gameType: "empty",
+  settings: SETTINGS,
+};
+
 describe("createProject", () => {
-  it("writes nothing before the first save, then a project without problems", async () => {
+  it("writes nothing before it is saved, then a project without problems", async () => {
     const { storage, saves } = memoryStorage(new Map());
-    const open = await createProject(storage, "My Game", SETTINGS);
+    const open = await createProject(storage, CHOSEN);
     expect(open.problems).toEqual([]);
     expect(hasUnsavedChanges(open)).toBe(true);
     expect(saves).toEqual([]);
@@ -38,81 +49,52 @@ describe("createProject", () => {
     ]);
     expect(saved.problems).toEqual([]);
     expect(hasUnsavedChanges(saved)).toBe(false);
-    expect(saved.project?.manifest).toMatchObject({ name: "My Game", settings: SETTINGS });
+    expect(saved.project?.manifest).toMatchObject({ ...CHOSEN, version: "0.1.0" });
     expect(saved.project?.scenes[0]?.definition).toMatchObject({ width: 320, height: 180 });
   });
 
-  it("keeps the images and the lines for Git already in the folder", async () => {
-    const image = sampleFiles().get(SHEET) ?? "";
-    const { storage, blobs } = memoryStorage(
-      new Map([
-        [SHEET, image],
-        [".gitignore", "node_modules/\n"],
-      ]),
-    );
-    const open = await createProject(storage, "My Game", SETTINGS);
-    expect(open.problems).toEqual([]);
-    const saved = await saveProject(open);
-    expect(saved.project?.images.map(({ path }) => path)).toEqual([SHEET]);
-    expect(await blobs.get(".gitignore")?.text()).toMatch(/^node_modules\/\n[\s\S]*\.fennec\//);
-    expect(await blobs.get(SHEET)?.bytes()).toEqual(image);
-  });
-
-  it.each(["fennec.json", "scenes/level-1/scene.json", "objects/notes.txt"])(
-    "refuses a folder that holds %s",
-    async (path) => {
-      const { storage, saves } = memoryStorage(new Map([[path, "{}"]]));
-      await expect(createProject(storage, "My Game", SETTINGS)).rejects.toThrow(
-        `sample already holds ${path}`,
-      );
-      expect(saves).toEqual([]);
-    },
-  );
-
-  it.each(["Fennec.json", "Scenes/level-1/scene.json", "scenes/a/b/scene.json"])(
-    "refuses at once a folder that holds %s, which saving would refuse",
-    async (path) => {
-      const { storage } = memoryStorage(new Map([[path, "{}"]]));
-      await expect(createProject(storage, "My Game", SETTINGS)).rejects.toThrow(
-        path.split("/").slice(0, 2).join("/").replace("Scenes/level-1", "Scenes"),
-      );
-    },
-  );
-
-  it("names the file that prevents it", async () => {
-    const { storage } = memoryStorage(new Map([["assets/broken.png", "not an image"]]));
-    await expect(createProject(storage, "My Game", SETTINGS)).rejects.toThrow("assets/broken.png");
-  });
-
-  it("keeps a project that cannot be saved yet, and says how to save it", async () => {
-    const { storage, blobs } = memoryStorage(new Map());
-    const open = await createProject(storage, "My Game", SETTINGS);
-    blobs.set(".gitignore", new Blob(["node_modules/\n"]));
-    await expect(saveProject(open)).rejects.toThrow(/\.gitignore is now in sample.+save again$/);
-    blobs.delete(".gitignore");
-    blobs.set("Scenes/notes.txt", new Blob());
-    await expect(saveProject(open)).rejects.toThrow(
-      "rename Scenes to scenes first, then save again",
-    );
-    blobs.delete("Scenes/notes.txt");
-    expect((await saveProject(open)).problems).toEqual([]);
+  it("gives each project its own ID", async () => {
+    const make = () => createProject(memoryStorage(new Map()).storage, CHOSEN);
+    const [one, other] = await Promise.all([make(), make()]);
+    expect(one.project?.manifest.id).not.toBe(other.project?.manifest.id);
   });
 
   it("refuses a name the format refuses", async () => {
     const { storage } = memoryStorage(new Map());
-    await expect(createProject(storage, "", SETTINGS)).rejects.toThrow("must not be empty");
+    await expect(createProject(storage, { ...CHOSEN, name: "" })).rejects.toThrow(
+      "must not be empty",
+    );
   });
 
   it("goes in a folder of a new zip, which opens again", async () => {
     const zips: [string, Blob][] = [];
     const storage = newZipStorage("my-game", (...zip) => zips.push(zip));
-    await saveProject(await createProject(storage, "My Game", SETTINGS));
+    await saveProject(await createProject(storage, CHOSEN));
     const [name, zip] = zips[0] ?? ["", new Blob()];
     expect(name).toBe("my-game.zip");
     const bytes = await zip.bytes();
     expect(Object.keys(unzipSync(bytes))).toContain("my-game/fennec.json");
     const again = await openProject(zipStorage(name, bytes, () => undefined));
     expect(again.problems).toEqual([]);
+  });
+});
+
+describe("the slug of a project", () => {
+  it.each([
+    ["Moon Garden", "moon-garden"],
+    ["Épée !", "epee"],
+    ["月の庭", "game"],
+    ["con", "game"],
+    [`${"a".repeat(63)} b`, "a".repeat(63)],
+  ])("is proposed from the name %s", (name, slug) => {
+    expect(suggestSlug(name)).toBe(slug);
+  });
+
+  it("gets the first free number when it is taken", () => {
+    const long = "a".repeat(64);
+    expect(freeSlug("moon", new Set())).toBe("moon");
+    expect(freeSlug("moon", new Set(["moon", "moon-2"]))).toBe("moon-3");
+    expect(freeSlug(long, new Set([long]))).toBe(`${"a".repeat(62)}-2`);
   });
 });
 
@@ -158,14 +140,6 @@ it("asks to fix a project with errors, instead of blaming the new name", async (
   files.set("objects/coin-2.object.json", new TextEncoder().encode(text));
   const open = await openProject(memoryStorage(files).storage);
   expect(() => addScene(open, SCENE)).toThrow("Fix the errors of the project first");
-});
-
-describe("zipFolder", () => {
-  it.each([
-    ["My Game", "my-game"],
-    ["Con", "game"],
-    ["ゲーム", "game"],
-  ])("puts %s in %s", (name, folder) => expect(zipFolder(name)).toBe(folder));
 });
 
 describe("addObject", () => {

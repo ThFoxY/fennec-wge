@@ -60,7 +60,6 @@ const BOX: ObjectType<{ size: number }> = {
 const DATA: GameData = {
   manifest: {
     name: "Test",
-    startSceneId: "scene0000001",
     settings: { width: 320, height: 180, textureFiltering: "pixel" },
     variables: { best: 0 },
   },
@@ -235,6 +234,13 @@ describe("createGame", () => {
   it("refuses a scene that does not exist", () => {
     expect(() => createGame({ data: DATA, objectTypes: [BOX], seed: 1, sceneId: "nope" })).toThrow(
       'The project has no scene with the ID "nope"',
+    );
+  });
+
+  it("refuses a project without a scene", () => {
+    const data = { ...DATA, scenes: [] };
+    expect(() => createGame({ data, objectTypes: [BOX], seed: 1 })).toThrow(
+      "The project has no scene to start with",
     );
   });
 

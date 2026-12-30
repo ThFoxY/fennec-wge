@@ -26,7 +26,6 @@ import { SCENE_EVENTS } from "./scene-events.ts";
 const DATA: GameData = {
   manifest: {
     name: "Test",
-    startSceneId: "scene0000001",
     settings: { width: 100, height: 100, textureFiltering: "pixel" },
   },
   objects: [

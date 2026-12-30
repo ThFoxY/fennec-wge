@@ -226,7 +226,10 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
   [0074](docs/adr/0074-names-events-take-from-objects.md) (variables and animations in events),
   [0075](docs/adr/0075-event-editor-edits-the-syntax-tree.md) (the event editor),
   [0076](docs/adr/0076-play-in-an-isolated-page.md) (Play),
-  [0077](docs/adr/0077-event-editor-grid.md) (the event grid); scene changes; object
+  [0077](docs/adr/0077-event-editor-grid.md) (the event grid),
+  [0083](docs/adr/0083-project-identity.md), [0084](docs/adr/0084-create-projects-in-their-own-folder.md)
+  and [0088](docs/adr/0088-scene-styles.md) (new projects),
+  [0087](docs/adr/0087-scene-order-and-main-scene.md) (order of scenes); scene changes; object
   creation and timers; the mouse.
 - **Acceptance test:** make a small platform game with a score, a "Lost" screen and a "Play
   again" button, without writing code.
@@ -303,3 +306,6 @@ New questions found while building go here, then become ADRs once answered.
 - [ ] **Q19. Community templates and extensions.** Users should find, install and share templates,
       objects and styles from the editor. To decide: where they are listed, who checks them, how
       some are featured, and what code from someone else may do.
+- [ ] **Q20. Styles that object types work in.** [ADR-0088](docs/adr/0088-scene-styles.md) makes each
+      type declare them, and `fennec check` refuse an instance in the wrong scene. With one style,
+      2D, nothing can be wrong: to add with the second style.

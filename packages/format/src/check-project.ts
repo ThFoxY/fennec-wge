@@ -166,14 +166,12 @@ function checkNames(project: LocatedProject, problems: ProblemList): void {
 
 function checkReferences(project: LocatedProject, problems: ProblemList): void {
   const sceneIds = new Set(project.scenes.map((scene) => scene.definition.value.id));
-  const startSceneId = project.manifest.value.startSceneId;
-  if (!sceneIds.has(startSceneId)) {
+  if (project.scenes.length === 0) {
     problems.add(
-      problemAt(
-        "broken-reference",
-        project.manifest,
-        "/startSceneId",
-        `The start scene "${startSceneId}" does not exist`,
+      createProblem(
+        "no-scene",
+        { file: project.manifest.file },
+        "The project has no scene, so the game cannot be played",
       ),
     );
   }

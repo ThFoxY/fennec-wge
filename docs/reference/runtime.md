@@ -202,7 +202,7 @@ const game = createGame({
 
 It checks every object's properties with its type, and each behavior's with its behavior
 type, and throws a `GameDataError` listing
-all the errors at once. Then it creates one entity for the scene (the start scene, or
+all the errors at once. Then it creates one entity for the scene (the first scene, or
 `sceneId`), and one entity per instance, in the scene file's order. Each instance has:
 
 | Component       | Holds                                                     |
