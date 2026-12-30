@@ -73,19 +73,19 @@ export function MenuButton(props: {
         ref={(element) => {
           menu = element;
           element.addEventListener("toggle", (event) => {
-            if ((event as ToggleEvent).newState !== "open") return;
-            place();
-            lines()[0]?.focus();
+            if ((event as ToggleEvent).newState === "open") place();
           });
         }}
         onKeyDown={onKey}
       >
         <For each={props.items}>
-          {(item) => (
+          {(item, index) => (
             <button
               type="button"
               role="menuitem"
               tabindex={-1}
+              // The browser gives it the focus as it opens the menu; "toggle" comes too late.
+              autofocus={index() === 0}
               onClick={() => {
                 menu?.hidePopover();
                 item.onPick();

@@ -45,7 +45,14 @@ test("lists a zip, and asks for its file again", async ({ page }) => {
   await goHome(page);
   // Saving took a picture of the scene.
   await expect(line.locator("img").first()).toBeVisible();
-  await line.getByRole("button", { name: /^More actions/ }).click();
+  // The menu has the focus as soon as it opens, or a key pressed at once would be lost.
+  const focused = await line
+    .getByRole("button", { name: /^More actions/ })
+    .evaluate((button: HTMLElement) => {
+      button.click();
+      return document.activeElement?.textContent.trim();
+    });
+  expect(focused).toBe("Pin to the top");
   await expect(page.getByRole("menuitem")).toHaveText(["Pin to the top", "Remove from the list"]);
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Enter");
