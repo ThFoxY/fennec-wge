@@ -5,6 +5,7 @@ import { toCanonicalJson, toCanonicalJsonLines } from "./canonical-json.ts";
 import { GENERATED_FILES, updateGeneratedBlock } from "./generated-files.ts";
 import { MANIFEST_PATH } from "./migrations.ts";
 import {
+  folderFilePath,
   imageSettingsPath,
   objectPath,
   replayPath,
@@ -13,6 +14,7 @@ import {
 } from "./project-paths.ts";
 import type { ReplayDefinition } from "./replays.ts";
 import type {
+  FolderDefinition,
   ImageSettings,
   Instance,
   ObjectDefinition,
@@ -61,6 +63,8 @@ export interface Project {
   readonly scenes: readonly ProjectScene[];
   /** Text of `functions.events`, the event functions every scene may call (docs/adr/0060). */
   readonly functions?: string;
+  /** Folders of objects with a color, or empty, sorted by path; none when left out. */
+  readonly folders?: readonly FolderDefinition[];
   /** Every image in `assets/`, sorted by path. */
   readonly images: readonly ProjectImage[];
   /** Every replay in `replays/`, sorted by name; none when left out. */
@@ -100,6 +104,10 @@ export function saveProject(
   }
   for (const object of project.objects) {
     add(objectPath(object.name), toCanonicalJson(object), `Object "${object.name}"`);
+  }
+  for (const { path, color } of project.folders ?? []) {
+    const folder = color === undefined ? { path } : { color, path };
+    add(folderFilePath(path), toCanonicalJson(folder), `Folder "${path}"`);
   }
   for (const scene of project.scenes) {
     const paths = scenePaths(scene.definition.name);

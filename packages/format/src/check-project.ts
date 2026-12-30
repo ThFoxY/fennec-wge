@@ -5,10 +5,11 @@
 import type { SourcePositions } from "./json-parser.ts";
 import { toSlug } from "./names.ts";
 import { createProblem, type Problem, type ProblemCode, type ProblemList } from "./problems.ts";
-import { objectPath, scenePaths } from "./project-paths.ts";
+import { folderFilePath, objectPath, scenePaths } from "./project-paths.ts";
 import type { ReplayDefinition } from "./replays.ts";
 import type { ProjectImage } from "./save-project.ts";
 import type {
+  FolderDefinition,
   ImageSettings,
   Instance,
   ObjectDefinition,
@@ -36,6 +37,7 @@ export interface LocatedScene {
 export interface LocatedProject {
   readonly manifest: Located<ProjectManifest>;
   readonly objects: readonly Located<ObjectDefinition>[];
+  readonly folders: readonly Located<FolderDefinition>[];
   readonly scenes: readonly LocatedScene[];
   readonly images: readonly ProjectImage[];
   /** Validated replays, with the name their file gives. */
@@ -146,6 +148,24 @@ function checkNames(project: LocatedProject, problems: ProblemList): void {
     project.scenes.map((scene) => scene.definition),
     "scene",
   );
+  const files = new Map<string, string>();
+  for (const folder of project.folders) {
+    const { path } = folder.value;
+    const file = folderFilePath(path);
+    const first = files.get(file);
+    if (first === undefined) {
+      files.set(file, path);
+      continue;
+    }
+    problems.add(
+      problemAt(
+        "duplicate-name",
+        folder,
+        "/path",
+        `The folders "${first}" and "${path}" would both be saved as ${file}. Rename or delete one of them`,
+      ),
+    );
+  }
   for (const scene of project.scenes) {
     const names = new Set<string>();
     scene.definition.value.layers.forEach((layer, index) => {
@@ -295,6 +315,19 @@ function checkFileNames(project: LocatedProject, problems: ProblemList): void {
           object,
           "/name",
           `The object "${object.value.name}" should be saved as ${expected}. Run fennec format to rename the file`,
+        ),
+      );
+    }
+  }
+  for (const folder of project.folders) {
+    const expected = folderFilePath(folder.value.path);
+    if (folder.file !== expected) {
+      problems.add(
+        problemAt(
+          "file-name-mismatch",
+          folder,
+          "/path",
+          `The folder "${folder.value.path}" should be saved as ${expected}. Run fennec format to rename the file`,
         ),
       );
     }

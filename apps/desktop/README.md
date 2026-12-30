@@ -30,7 +30,7 @@ The first build compiles Tauri and takes several minutes.
 | Path                                | Role                                                              |
 | ----------------------------------- | ----------------------------------------------------------------- |
 | `src-tauri/src/main.rs`             | Opens the window, keeps it on the editor and loads the plugins    |
-| `src-tauri/src/recent.rs`           | Remembers where recent projects are, and gives access to one      |
+| `src-tauri/src/recent.rs`           | Remembers where recent projects are, gives access to one, or moves it to the trash |
 | `src-tauri/src/pages.rs`            | Opens the pages of Fennec, or a folder, outside the window        |
 | `src-tauri/tauri.conf.json`         | Window, build commands, icons                                     |
 | `src-tauri/capabilities/main.json`  | What the page may ask of the system; keep it as short as possible |

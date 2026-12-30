@@ -5,6 +5,7 @@ import { createSignal, flush, Show, untrack } from "solid-js";
 import { AnimationFields } from "./animation-fields.tsx";
 import { BehaviorFields } from "./behavior-fields.tsx";
 import { type DialogProps, LabelFields, type LabelLook, NameField } from "./create-dialogs.tsx";
+import { FolderField } from "./folder-dialog.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 import type { EditedImage } from "./image-dialog.tsx";
 import { type ObjectDraft, toDraft } from "./object-draft.ts";
@@ -16,6 +17,8 @@ export function ObjectSettingsDialog(
     readonly object: ObjectDefinition;
     /** The images of the project; undefined when they are too large to show. */
     readonly images: readonly EditedImage[] | undefined;
+    /** The paths of the folders of the project. */
+    readonly folders: readonly string[];
     readonly onRemove: () => unknown;
   },
 ) {
@@ -53,7 +56,15 @@ export function ObjectSettingsDialog(
       onRemove={props.onRemove}
       onSubmit={() => props.onSubmit(draft())}
     >
-      <NameField value={draft().name} onInput={(name) => change({ name })} />
+      <div class="on-one-line">
+        <NameField value={draft().name} onInput={(name) => change({ name })} />
+        <FolderField
+          label="Folder"
+          folder={draft().folder}
+          folders={props.folders}
+          onPick={(folder) => change({ folder })}
+        />
+      </div>
       <p>
         Events follow new names: those of the object, of its animations and variables. The name of
         an animation that an event computes, or gives to a function, does not follow.

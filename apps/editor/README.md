@@ -85,6 +85,8 @@ To try it, open the folder `apps/demo/project`, or a zip of it.
 | `variable-fields.tsx`, `variable-rows.ts` | Variables of an object, a scene or the game                        |
 | `fields.tsx`, `section.tsx`           | The number and check box fields that dialogs share, and the parts of a panel |
 | `project-panels.tsx`                  | The project tree (scenes, objects, images), and the problems              |
+| `object-tree.tsx`, `folder-dialog.tsx`, `folders.css` | The objects in their folders, and the dialog of a folder  |
+| `folders.ts`, `folder-edits.ts`       | The folders of a project as a tree, and their edits                       |
 | `scene-editor.tsx`, `scene-overlay.tsx` | The scene editor, and the lines and size handles over the scene |
 | `instance-panel.tsx`, `layers-panel.tsx` | The settings of the instance selected, and the layers |
 | `scene-state.ts`, `scene-gestures.ts` | What the scene editor remembers, and what the pointer and keys do         |

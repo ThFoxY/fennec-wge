@@ -99,6 +99,46 @@ pub fn show_project(app: AppHandle, lock: State<'_, RecentFile>, id: String) -> 
     }
 }
 
+/// Moves the folder of a project to the trash, with everything in it, then forgets it. The page
+/// asks the user first. Refuses a folder that now holds another project.
+#[tauri::command(async)]
+pub fn delete_project(
+    app: AppHandle,
+    lock: State<'_, RecentFile>,
+    id: String,
+) -> Result<(), String> {
+    let path =
+        folder_of(&app, &lock, &id)?.ok_or("The folder of this project is not there anymore")?;
+    if project_id(Path::new(&path)).as_deref() != Some(id.as_str()) {
+        return Err(format!(
+            "{path} holds another project: its ID is not the same"
+        ));
+    }
+    move_to_trash(Path::new(&path))?;
+    forget_project(app, lock, id)
+}
+
+/// The ID in the `fennec.json` of a folder.
+fn project_id(folder: &Path) -> Option<String> {
+    let bytes = fs::read(folder.join("fennec.json")).ok()?;
+    let manifest: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    Some(manifest.get("id")?.as_str()?.to_owned())
+}
+
+fn move_to_trash(folder: &Path) -> Result<(), String> {
+    #[allow(unused_mut, reason = "only macOS changes it")]
+    let mut context = trash::TrashContext::default();
+    // Not through the Finder, which asks the user for one more permission.
+    #[cfg(target_os = "macos")]
+    trash::macos::TrashContextExtMacos::set_delete_method(
+        &mut context,
+        trash::macos::DeleteMethod::NsFileManager,
+    );
+    context
+        .delete(folder)
+        .map_err(|error| format!("The system cannot move it to the trash: {error}"))
+}
+
 /// Forgets where a project is. Its files stay.
 #[tauri::command(async)]
 pub fn forget_project(

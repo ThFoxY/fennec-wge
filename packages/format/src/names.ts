@@ -64,6 +64,24 @@ export function slugError(slug: string): string | undefined {
 /** File names Windows cannot create, whatever the extension. */
 const WINDOWS_RESERVED_NAMES = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
 
+/** Most levels of a folder that has its own file. */
+export const MAX_FOLDER_LEVELS = 8;
+
+/**
+ * Explains why the path of a folder that has its own file is invalid, or returns undefined if it
+ * is valid (docs/adr/0089): each part names a folder or the file, so each is a valid name.
+ */
+export function folderPathError(path: string): string | undefined {
+  if (path === "") return "must not be empty";
+  const parts = path.split("/");
+  if (parts.length > MAX_FOLDER_LEVELS) return `must have at most ${MAX_FOLDER_LEVELS} levels`;
+  for (const part of parts) {
+    const error = part === "" ? undefined : nameError(part);
+    if (error !== undefined) return `has a part that ${error}`;
+  }
+  return folderError(path);
+}
+
 /**
  * Explains why a resource-tree folder is invalid, or returns undefined if it is valid:
  * `""` for the root, or labels separated by `/`.

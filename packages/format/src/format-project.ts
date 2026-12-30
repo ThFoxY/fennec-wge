@@ -45,6 +45,7 @@ function isFormatFile(path: string): boolean {
   return (
     kind === "manifest" ||
     kind === "object" ||
+    kind === "folder" ||
     kind === "scene" ||
     kind === "instances" ||
     kind === "events" ||

@@ -18,6 +18,10 @@ my-game/
   objects/
     player.object.json           one file per object
     coin.object.json
+  folders/
+    enemies.folder.json          one file per folder with a color, or empty (optional)
+    enemies/
+      flying.folder.json         the folder Enemies/Flying
   scenes/
     level-1/
       scene.json                 scene settings and layers
@@ -41,7 +45,8 @@ my-game/
   two scenes, whose names give the same slug are an error.
 - **References use IDs**, never names, paths or positions in a list.
 - **No central index.** The folder an entity shows in, in the editor, is the `folder` field
-  of its own file: `"Enemies/Flying"`, or `""` for the root.
+  of its own file: `"Enemies/Flying"`, or `""` for the root. A folder has a file of its own only
+  for a color, or when it is empty.
 
 See [ADR-0036](../adr/0036-project-layout-and-file-naming.md).
 
@@ -134,7 +139,7 @@ every pixel has the same size ([ADR-0051](../adr/0051-game-screen-fit-and-scroll
 | ------------ | ---------------------------------------------------------------------- |
 | `id`         | The object's ID                                                        |
 | `name`       | 1 to 64 characters; gives the file name                                |
-| `folder`     | Folder in the editor's resource tree                                   |
+| `folder`     | [Folder](#folders) in the resource tree                                |
 | `type`       | Plugin that implements the object, such as `fennec.active`             |
 | `properties` | Settings of the plugin, any JSON values; each plugin validates its own |
 | `variables`  | [Variables](#variables) of each instance                               |
@@ -143,6 +148,27 @@ every pixel has the same size ([ADR-0051](../adr/0051-game-screen-fit-and-scroll
 `fennec check` checks the properties of the [built-in types](#object-types) and
 [behaviors](#behaviors), and reports errors at their line. Properties of other types are
 kept as they are.
+
+### `folders/<path>.folder.json` {#folders}
+
+```json
+{
+  "color": "#a7b7e0",
+  "path": "Enemies/Flying"
+}
+```
+
+Folders sort the objects in the editor; the game never sees them
+([ADR-0089](../adr/0089-colored-folders.md)). A folder exists as soon as an object is in it, or in a
+folder inside it. It has a file only when it has a color or is empty.
+
+| Key     | Value                                                                       |
+| ------- | --------------------------------------------------------------------------- |
+| `path`  | The folder, as objects write it: 1 to 8 names joined by `/`; gives the file name |
+| `color` | `#` and six lower-case hex digits; left out for a folder without a color    |
+
+Each name follows the rules of [file names](#layout). `Enemies/Flying` is saved as
+`folders/enemies/flying.folder.json`; two folders with the same file are an error.
 
 ### `scenes/<name>/scene.json`
 

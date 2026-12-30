@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeMoment, type RecentProject, sortRecent } from "./recent-projects.ts";
+import { describeMoment, type RecentProject, showPlace, sortRecent } from "./recent-projects.ts";
 
 const project = (name: string, where: string, openedAt: number): RecentProject => ({
   id: name,
@@ -32,6 +32,12 @@ describe("sortRecent", () => {
     expect(names("name", " games CLIFF ")).toEqual(["Cliff Climber"]);
     expect(names("name", "games")).toEqual(["Cliff Climber", "Desert Gems"]);
     expect(names("name", "robot")).toEqual([]);
+  });
+});
+
+describe("showPlace", () => {
+  it("writes a path as Windows does, without what reorders the text", () => {
+    expect(showPlace({ where: "D:\\Games\\one\u202e" })).toBe("D:\\Games\\one\\u202e");
   });
 });
 

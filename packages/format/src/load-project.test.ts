@@ -1,6 +1,7 @@
 import { readFixtureProject, withoutImages } from "@fennec-wge/test-utils";
 import { describe, expect, it } from "vitest";
 import type { JsonValue } from "./canonical-json.ts";
+import { formatProject } from "./format-project.ts";
 import { firstDifferentLine, loadProject } from "./load-project.ts";
 import { MANIFEST_PATH, type Migration } from "./migrations.ts";
 import { createProblem, formatProblem, type ProblemCode } from "./problems.ts";
@@ -519,6 +520,54 @@ describe("consistency", () => {
         true,
         'The scene "Forest" should be saved in scenes/forest/. Run fennec format to rename the folder',
       ],
+    ]);
+  });
+});
+
+describe("folders", () => {
+  const FLYING = "folders/enemies/flying.folder.json";
+  const folder = (path: string) => `{\n  "color": "#a7b7e0",\n  "path": "${path}"\n}\n`;
+
+  it("loads and saves the folders with a color, or empty", () => {
+    const files = sampleWith({
+      [FLYING]: folder("Enemies/Flying"),
+      "folders/bosses.folder.json": '{\n  "path": "Bosses"\n}\n',
+    });
+    const { project, problems } = loadProject(files);
+    expect(problems).toEqual([]);
+    expect(project?.folders).toEqual([
+      { path: "Bosses" },
+      { path: "Enemies/Flying", color: "#a7b7e0" },
+    ]);
+    if (project !== undefined) expect(saveProject(project, files)).toEqual(withoutImages(files));
+  });
+
+  it("reports two folders with one file, and a file with another name", () => {
+    const files = sampleWith({
+      [FLYING]: folder("Enemies/Flying"),
+      "folders/bats.folder.json": folder("Enemies/flying"),
+    });
+    expect(problemsOf(files)).toEqual([
+      `folders/bats.folder.json:3:11  error  file-name-mismatch  The folder "Enemies/flying" should be saved as ${FLYING}. Run fennec format to rename the file`,
+      `${FLYING}:3:11  error  duplicate-name  The folders "Enemies/flying" and "Enemies/Flying" would both be saved as ${FLYING}. Rename or delete one of them`,
+    ]);
+  });
+
+  it("renames the file of a folder when formatting", () => {
+    const files = sampleWith({ "folders/bats.folder.json": folder("Enemies/Flying") });
+    const { ok, write, remove } = formatProject(files);
+    expect({ ok, write: [...write.keys()], remove }).toEqual({
+      ok: true,
+      write: [FLYING],
+      remove: ["folders/bats.folder.json"],
+    });
+  });
+
+  it("refuses a color or a path the format does not have", () => {
+    const files = sampleWith({ [FLYING]: '{ "color": "red", "path": "" }' });
+    expect(problemsOf(files)).toEqual([
+      expect.stringContaining("color: Expected a color such as"),
+      expect.stringContaining("path: The folder must not be empty"),
     ]);
   });
 });

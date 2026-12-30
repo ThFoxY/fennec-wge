@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { folderError, labelError, MAX_NAME_LENGTH, nameError, slugError, toSlug } from "./names.ts";
+import {
+  folderError,
+  folderPathError,
+  labelError,
+  MAX_NAME_LENGTH,
+  nameError,
+  slugError,
+  toSlug,
+} from "./names.ts";
 
 describe("toSlug", () => {
   it.each([
@@ -90,5 +98,22 @@ describe("folderError", () => {
     ["Enemies/ Flying", /part that must not start or end with a space/],
   ])("rejects %j", (folder, message) => {
     expect(folderError(folder)).toMatch(message);
+  });
+});
+
+describe("folderPathError", () => {
+  it.each(["Enemies", "Enemies/Flying", "a/b/c/d/e/f/g/h"])("accepts %j", (path) => {
+    expect(folderPathError(path)).toBeUndefined();
+  });
+
+  it.each([
+    ["", "must not be empty"],
+    ["a/b/c/d/e/f/g/h/i", "at most 8 levels"],
+    ["Enemies//Flying", '"//"'],
+    ["Enemies/!?", "at least one Latin letter or digit"],
+    ["Enemies/con", "Windows reserves"],
+    ["../objects", "at least one Latin letter or digit"],
+  ])("rejects %j", (path, message) => {
+    expect(folderPathError(path)).toMatch(message);
   });
 });

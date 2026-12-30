@@ -7,8 +7,10 @@ import { compileEventSheet, createEventsCheck, type EventPlugins } from "@fennec
 import {
   ASSETS_FOLDER,
   type EventsCheck,
+  FOLDERS_FOLDER,
   GENERATED_FILES,
   MANIFEST_PATH,
+  MAX_FOLDER_LEVELS,
   MAX_JSON_LENGTH,
   type Project,
   type PropertiesCheck,
@@ -46,6 +48,7 @@ export const MAX_ASSET_LEVELS = 16;
 /** Folders that hold project files, and how many folder levels each may have. */
 export const PROJECT_FOLDERS: ReadonlyMap<string, number> = new Map([
   ["objects", 1],
+  [FOLDERS_FOLDER, MAX_FOLDER_LEVELS],
   ["scenes", 2],
   [REPLAYS_FOLDER, 1],
   [ASSETS_FOLDER, MAX_ASSET_LEVELS],

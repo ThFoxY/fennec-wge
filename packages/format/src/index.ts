@@ -46,7 +46,7 @@ export {
   type ProjectDocuments,
   UnsupportedVersionError,
 } from "./migrations.ts";
-export { slugError, toSlug } from "./names.ts";
+export { folderPathError, MAX_FOLDER_LEVELS, slugError, toSlug } from "./names.ts";
 export {
   createProblem,
   formatProblem,
@@ -65,6 +65,8 @@ export {
 export {
   ASSETS_FOLDER,
   classifyPath,
+  FOLDERS_FOLDER,
+  folderFilePath,
   IMAGE_EXTENSIONS,
   imageSettingsPath,
   objectPath,
@@ -99,6 +101,8 @@ export {
   type BehaviorDefinition,
   CURRENT_FORMAT_VERSION,
   DEFAULT_IMAGE_SETTINGS,
+  type FolderDefinition,
+  FolderDefinitionSchema,
   IMAGE_FILTERING_MODES,
   type ImageFiltering,
   type ImageGrid,

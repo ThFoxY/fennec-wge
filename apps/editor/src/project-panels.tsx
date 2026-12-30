@@ -1,8 +1,8 @@
 /** The panels that show what a project holds, and its problems. */
 import { formatProblem, type Project, type ProjectImage } from "@fennec-wge/format";
-import { createMemo, type Element, For, Show } from "solid-js";
+import { type Element, For, Show } from "solid-js";
 import { Icon, IconButton, type IconName } from "./icon.tsx";
-import { TypeIcon } from "./object-thumbnail.tsx";
+import { ObjectTree, type ObjectTreeActions } from "./object-tree.tsx";
 import { hasUnsavedChanges, isBlocked, type OpenProject } from "./open-project.ts";
 import { SceneList } from "./scene-list.tsx";
 
@@ -92,33 +92,30 @@ function Group(props: {
         {props.children}
       </details>
       {/* Beside the title: a button inside would fold the part too. */}
-      {props.add}
+      <span class="adds">{props.add}</span>
     </section>
   );
 }
 
 /** The project tree: its scenes, its objects and its images. */
-export function Contents(props: {
-  readonly project: Project;
-  /** ID of the scene in the scene editor. */
-  readonly sceneId: string | undefined;
-  readonly busy: boolean;
-  readonly onOpenScene: (sceneId: string) => void;
-  readonly onImport: (file: File) => void;
-  readonly onEditImage: (image: ProjectImage) => void;
-  readonly onGameVariables: () => void;
-  readonly onPicture: () => void;
-  readonly onNewScene: () => void;
-  readonly onEditScene: (sceneId: string) => void;
-  readonly onMoveScene: (sceneId: string, place: number) => void;
-  /** Creates an object with a picture, or a text or a counter. */
-  readonly onNewObject: (image?: ProjectImage) => void;
-  readonly onEditObject: (objectId: string) => void;
-}) {
-  /** Objects in no folder come first. */
-  const folders = createMemo(() =>
-    [...new Set(props.project.objects.map(({ folder }) => folder))].sort(),
-  );
+export function Contents(
+  props: ObjectTreeActions & {
+    readonly project: Project;
+    /** ID of the scene in the scene editor. */
+    readonly sceneId: string | undefined;
+    readonly busy: boolean;
+    readonly onOpenScene: (sceneId: string) => void;
+    readonly onImport: (file: File) => void;
+    readonly onEditImage: (image: ProjectImage) => void;
+    readonly onGameVariables: () => void;
+    readonly onPicture: () => void;
+    readonly onNewScene: () => void;
+    readonly onEditScene: (sceneId: string) => void;
+    readonly onMoveScene: (sceneId: string, place: number) => void;
+    /** Creates an object with a picture, or a text or a counter. */
+    readonly onNewObject: (image?: ProjectImage) => void;
+  },
+) {
   return (
     <aside class="tree" aria-label="Project">
       <header>
@@ -159,12 +156,20 @@ export function Contents(props: {
       <Group
         title={`Objects (${props.project.objects.length})`}
         add={
-          <IconButton
-            icon="plus"
-            label="New text or counter"
-            disabled={props.busy}
-            onClick={() => props.onNewObject()}
-          />
+          <>
+            <IconButton
+              icon="folder-plus"
+              label="New folder"
+              disabled={props.busy}
+              onClick={() => props.onEditFolder({ isNew: true, inside: "" })}
+            />
+            <IconButton
+              icon="plus"
+              label="New text or counter"
+              disabled={props.busy}
+              onClick={() => props.onNewObject()}
+            />
+          </>
         }
       >
         <Show when={props.project.objects.length === 0}>
@@ -172,42 +177,14 @@ export function Contents(props: {
             For an object with a picture, import an image, then choose New object beside it.
           </p>
         </Show>
-        <For each={folders()} keyed={(folder) => folder}>
-          {(folder) => (
-            <>
-              <Show when={folder() !== ""}>
-                <h3 class="folder">
-                  <Icon name="folder" />
-                  {folder()}
-                </h3>
-              </Show>
-              <ul class={folder() === "" ? "" : "in-folder"}>
-                <For
-                  each={props.project.objects
-                    .filter((object) => object.folder === folder())
-                    .sort((a, b) => a.name.localeCompare(b.name))}
-                  keyed={(object) => object.id}
-                >
-                  {(object) => (
-                    <li>
-                      <button
-                        type="button"
-                        class="row"
-                        aria-label={`Settings of the object ${object().name}`}
-                        title={`Settings of the object ${object().name}`}
-                        disabled={props.busy}
-                        onClick={() => props.onEditObject(object().id)}
-                      >
-                        <TypeIcon type={object().type} />
-                        <span>{object().name}</span>
-                      </button>
-                    </li>
-                  )}
-                </For>
-              </ul>
-            </>
-          )}
-        </For>
+        <ObjectTree
+          project={props.project}
+          busy={props.busy}
+          onEditObject={props.onEditObject}
+          onMoveObject={props.onMoveObject}
+          onEditFolder={props.onEditFolder}
+          onRemoveFolder={props.onRemoveFolder}
+        />
       </Group>
       <Group
         title={`Images (${props.project.images.length})`}

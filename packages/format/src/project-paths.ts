@@ -38,6 +38,17 @@ export function replayPath(name: string): string {
   return `${REPLAYS_FOLDER}/${name}${REPLAY_FILE_SUFFIX}`;
 }
 
+/** Folder of the files that give the folders of objects a color (docs/adr/0089). */
+export const FOLDERS_FOLDER = "folders";
+
+/** Suffix of a folder's file. */
+const FOLDER_FILE_SUFFIX = ".folder.json";
+
+/** Path of the file of a folder: `Enemies/Flying` → `folders/enemies/flying.folder.json`. */
+export function folderFilePath(folder: string): string {
+  return `${FOLDERS_FOLDER}/${folder.split("/").map(toSlug).join("/")}${FOLDER_FILE_SUFFIX}`;
+}
+
 /** Folder of assets: images, and later sounds and fonts. */
 export const ASSETS_FOLDER = "assets";
 
@@ -92,6 +103,7 @@ export type ProjectFileKind =
   | { readonly kind: "manifest" }
   | { readonly kind: "generated" }
   | { readonly kind: "object" }
+  | { readonly kind: "folder" }
   | { readonly kind: "scene"; readonly folder: string }
   | { readonly kind: "instances"; readonly folder: string }
   | { readonly kind: "events"; readonly folder: string }
@@ -104,8 +116,8 @@ export type ProjectFileKind =
 
 /**
  * Classifies a file by its path. `image` is an image in `assets/`, at any depth, and
- * `image-settings` its settings file. `unknown` is a file in `objects/`, `scenes/` or
- * `replays/` that the format does not define; `other` is any other file, such as a sound.
+ * `image-settings` its settings file. `unknown` is a file in `objects/`, `folders/`,
+ * `scenes/` or `replays/` that the format does not define; `other` is any other file, such as a sound.
  */
 export function classifyPath(path: string): ProjectFileKind {
   if (path === MANIFEST_PATH) return { kind: "manifest" };
@@ -119,6 +131,11 @@ export function classifyPath(path: string): ProjectFileKind {
       name.endsWith(OBJECT_FILE_SUFFIX) &&
       name.length > OBJECT_FILE_SUFFIX.length;
     return isObject ? { kind: "object" } : { kind: "unknown" };
+  }
+  if (parts[0] === FOLDERS_FOLDER) {
+    const name = parts.at(-1) ?? "";
+    const isFolder = name.endsWith(FOLDER_FILE_SUFFIX) && name.length > FOLDER_FILE_SUFFIX.length;
+    return parts.length > 1 && isFolder ? { kind: "folder" } : { kind: "unknown" };
   }
   if (parts[0] === REPLAYS_FOLDER) {
     const file = parts[1] ?? "";

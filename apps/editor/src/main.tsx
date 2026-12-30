@@ -3,6 +3,7 @@ import { App } from "./app.tsx";
 import "./fonts.css";
 import "./style.css";
 import "./frame.css";
+import "./folders.css";
 import "./events.css";
 import "./event-lines.css";
 import "./new-project.css";

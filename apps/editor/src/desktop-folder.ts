@@ -37,6 +37,9 @@ export const rememberDesktopProject = (id: string, path: string): Promise<void> 
 /** Forgets the path of a project. */
 export const forgetDesktopProject = (id: string): Promise<void> => invoke("forget_project", { id });
 
+/** Moves the folder of a project to the trash of the system, with everything in it. */
+export const deleteDesktopProject = (id: string): Promise<void> => invoke("delete_project", { id });
+
 /** Gives access to the folder of a project the app remembers; undefined when it is gone. */
 export async function findDesktopProject(id: string): Promise<FolderAccess | undefined> {
   const path = await invoke<string | null>("find_project", { id });

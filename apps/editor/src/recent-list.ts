@@ -11,7 +11,13 @@ import {
   rememberProject,
 } from "./project-places.ts";
 import { type ProjectStorage, ProjectStorageError } from "./project-storage.ts";
-import { listRecent, type RecentProject, updateRecent } from "./recent-projects.ts";
+import {
+  listRecent,
+  type RecentProject,
+  removeRecent,
+  showPlace,
+  updateRecent,
+} from "./recent-projects.ts";
 
 /** What the list asks of the app. */
 interface RecentApp {
@@ -88,6 +94,16 @@ export function createRecentList(app: RecentApp) {
     pin: ({ id, isPinned }: RecentProject) =>
       change(() => updateRecent(id, (before) => before && { ...before, isPinned: !isPinned })),
     forget: (project: RecentProject) => change(() => forgetProject(project)),
+    /** Desktop only: browsers cannot reach the trash. */
+    trash: (project: RecentProject) =>
+      change(async () => {
+        const question = `Move ${showPlace(project)} to the trash? The whole folder goes, with every file in it.`;
+        // The desktop app answers later, with a promise, unlike browsers.
+        if (!(await window.confirm(question))) return;
+        const { deleteDesktopProject } = await import("./desktop-folder.ts");
+        await deleteDesktopProject(project.id);
+        await removeRecent(project.id);
+      }),
     showFolder: ({ id }: RecentProject) =>
       app.run(async () => {
         const { showDesktopProject } = await import("./desktop-folder.ts");
