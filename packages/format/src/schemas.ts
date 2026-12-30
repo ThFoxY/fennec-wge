@@ -52,6 +52,10 @@ export interface ProjectManifest {
   readonly gameType: string;
   /** True once a multiplayer module is added. */
   readonly multiplayer: boolean;
+  /** The image that shows the project on the home page. Left out when none was chosen. */
+  readonly picture?: string;
+  /** `false` when the editor must not take a picture itself (docs/adr/0086); else left out. */
+  readonly automaticPicture?: false;
   readonly settings: ProjectSettings;
   /** Game variables: one set for the whole game. */
   readonly variables: Variables;
@@ -336,6 +340,10 @@ export const ProjectManifestSchema: v.GenericSchema<unknown, ProjectManifest> = 
     v.regex(/^[a-z][a-z0-9-]*$/, 'Expected a type of game such as "platformer"'),
   ),
   multiplayer: v.boolean(),
+  picture: v.exactOptional(v.string()),
+  automaticPicture: v.exactOptional(
+    v.literal(false, "Expected false; leave it out for the editor to take the picture"),
+  ),
   settings: jsonObject({
     width: sizeSchema(16_384),
     height: sizeSchema(16_384),

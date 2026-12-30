@@ -434,6 +434,17 @@ describe("consistency", () => {
     ]);
   });
 
+  it("checks that the picture of the project is one of its images", () => {
+    const withPicture = (picture: string) =>
+      problemsOf(
+        sampleWith(edit(MANIFEST_PATH, '  "settings"', `  "picture": "${picture}",\n  "settings"`)),
+      );
+    expect(withPicture("assets/sprites/fennec.png")).toEqual([]);
+    expect(withPicture("../secret.png")).toEqual([
+      'fennec.json:10:14  error  broken-reference  The picture of the project, "../secret.png", is not an image of assets/',
+    ]);
+  });
+
   it("warns about a project without a scene", () => {
     const files = new Map([...SAMPLE].filter(([path]) => !path.startsWith("scenes/")));
     expect(problemsOf(files)).toEqual([

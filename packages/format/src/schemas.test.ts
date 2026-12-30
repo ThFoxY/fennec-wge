@@ -103,6 +103,7 @@ describe("ProjectManifestSchema", () => {
     [{ ...MANIFEST, version: "1.0" }, /version: Expected a version such as "0\.1\.0"/],
     [{ ...MANIFEST, gameType: "Role Playing" }, /gameType: Expected a type of game/],
     [{ ...MANIFEST, multiplayer: 0 }, /multiplayer: /],
+    [{ ...MANIFEST, automaticPicture: true }, /automaticPicture: Expected false/],
     [
       { ...MANIFEST, settings: { ...MANIFEST.settings, width: 0 } },
       /settings\.width: Expected a size of at least 1/,
