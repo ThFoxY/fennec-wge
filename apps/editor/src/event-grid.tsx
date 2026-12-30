@@ -4,6 +4,7 @@
  */
 import { formatEventLine } from "@fennec-wge/compiler";
 import { createMemo, For, Show } from "solid-js";
+import { colorStyle } from "./event-colors.ts";
 import { phraseOf, phraseText } from "./event-phrases.ts";
 import {
   alwaysRuns,
@@ -14,9 +15,11 @@ import {
   type EventRow,
   type LineView,
   pathKey,
+  type SectionRow,
   titleOf,
 } from "./event-rows.ts";
-import { type Path, toVisible } from "./event-tree.ts";
+import { dropEvents, Grip, JoinWord, SectionBar } from "./event-section.tsx";
+import { isCondition, isJoined, type Path, toVisible } from "./event-tree.ts";
 import { CommentLine, type EventView, ObjectPicture, rowEvents, SelectRow } from "./event-view.tsx";
 import { Icon, IconButton, type IconName } from "./icon.tsx";
 import { PhraseRow } from "./phrase-row.tsx";
@@ -26,7 +29,7 @@ const GROUP_ICONS: Readonly<Record<string, IconName>> = {
   Functions: "square-function",
 };
 
-/** The conditions of an event, those joined by `or` together. */
+/** The conditions of an event, those joined by `or` or `xor` together. */
 export function Tests(props: { readonly row: BlockRow; readonly view: EventView }) {
   /** Place of the first group that tests something: a word joins those after it. */
   const first = () =>
@@ -37,17 +40,19 @@ export function Tests(props: { readonly row: BlockRow; readonly view: EventView 
         {(group, groupIndex) => (
           <div class={group().length > 1 ? "any-of" : ""}>
             <For each={group()} keyed={false}>
-              {(line, index) => (
+              {(line) => (
                 <>
                   <CommentLine line={line()} view={props.view} />
                   <Show when={testOf(line())}>
                     {(test) => (
-                      <PhraseRow
-                        line={test()}
-                        path={line().path}
-                        word={index > 0 ? "or" : groupIndex > first() ? "and" : undefined}
-                        view={props.view}
-                      />
+                      <div class="joined">
+                        <JoinWord
+                          path={line().path}
+                          word={wordOf(test()) ?? (groupIndex > first() ? "and" : undefined)}
+                          view={props.view}
+                        />
+                        <PhraseRow line={test()} path={line().path} view={props.view} />
+                      </div>
                     )}
                   </Show>
                 </>
@@ -66,7 +71,8 @@ export function Tests(props: { readonly row: BlockRow; readonly view: EventView 
 }
 
 const testOf = ({ item }: LineView) =>
-  item?.kind === "condition" || item?.kind === "or" || item?.kind === "forEach" ? item : undefined;
+  isCondition(item) || item?.kind === "forEach" ? item : undefined;
+const wordOf = (item: NonNullable<LineView["item"]>) => (isJoined(item) ? item.kind : undefined);
 
 /** The actions of an event in one column. */
 function Cell(props: {
@@ -141,6 +147,7 @@ function Block(props: {
       return lines === undefined ? [] : [{ lines, column: index + 1 }];
     }),
   );
+  const isOver = () => props.view.drag.over() === pathKey(props.row.path);
   /** The column under the pointer. */
   const columnAt = (event: MouseEvent & { readonly currentTarget: HTMLElement }) => {
     const { left, width } = event.currentTarget.getBoundingClientRect();
@@ -148,11 +155,16 @@ function Block(props: {
   };
   return (
     <div
-      class={`event ${props.isSelected ? "selected" : ""} ${props.row.isOff ? "off" : ""}`}
-      style={{ "--depth": String(props.row.depth) }}
+      class={`event ${props.isSelected ? "selected" : ""} ${props.row.isOff ? "off" : ""} ${isOver() ? "drop-before" : ""}`}
+      style={{ "--depth": String(props.row.depth), ...colorStyle(props.row.colors) }}
+      {...dropEvents(() => props.row.path, props.view.drag)}
     >
       <div class="event-left">
-        <SelectRow path={props.row.path} class="event-number" view={props.view}>
+        <SelectRow
+          path={props.row.path}
+          class={`event-number ${props.row.colors ? "colored" : ""}`}
+          view={props.view}
+        >
           <Show
             when={props.row.number}
             fallback={
@@ -178,6 +190,9 @@ function Block(props: {
           </Show>
           <Tests row={props.row} view={props.view} />
         </div>
+        <Show when={props.row.canMove}>
+          <Grip path={props.row.path} view={props.view} />
+        </Show>
         <IconButton
           icon="plus"
           label={`Add condition to ${name()}`}
@@ -280,9 +295,16 @@ export function EventGrid(props: {
           <Show
             when={blockOf(row())}
             fallback={
-              <div class="event-comment" style={{ "--depth": String(row().depth) }}>
-                <CommentLine line={commentOf(row())} view={props.view} />
-              </div>
+              <Show
+                when={sectionOf(row())}
+                fallback={
+                  <div class="event-comment" style={{ "--depth": String(row().depth) }}>
+                    <CommentLine line={commentOf(row())} view={props.view} />
+                  </div>
+                }
+              >
+                {(section) => <SectionBar row={section()} view={props.view} />}
+              </Show>
             }
           >
             {(block) => (
@@ -316,6 +338,8 @@ export function EventGrid(props: {
 }
 
 const blockOf = (row: EventRow): BlockRow | undefined => (row.kind === "block" ? row : undefined);
+const sectionOf = (row: EventRow): SectionRow | undefined =>
+  row.kind === "section" ? row : undefined;
 const commentOf = (row: EventRow): LineView => ({
   item: undefined,
   path: row.path,

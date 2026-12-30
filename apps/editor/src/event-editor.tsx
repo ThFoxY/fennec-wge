@@ -11,31 +11,48 @@ import {
   EventEditorDialog,
 } from "./event-editor-dialog.tsx";
 import {
-  addBlock,
   addSubEvent,
-  duplicateEvent,
+  duplicateBlock,
   type Edited,
   moveItem,
   moveItemBy,
-  NEW_EVENT,
   removeItem,
   replaceItem,
   setComment,
+  setJoin,
 } from "./event-edits.ts";
 import { EventGrid } from "./event-grid.tsx";
 import { firstStatement } from "./event-line.ts";
 import { membersOf, variablesOf } from "./event-members.ts";
 import { EventPanel } from "./event-panel.tsx";
-import { type Column, columnsOf, pathKey, rowsOf, toPath } from "./event-rows.ts";
+import {
+  type Column,
+  columnsOf,
+  foldKey,
+  pathKey,
+  rowsOf,
+  toPath,
+  withoutFolded,
+} from "./event-rows.ts";
+import { createRowDrag } from "./event-section.tsx";
 import { editSheet, readSheet, sheetContext, sheetText } from "./event-sheets.ts";
 import { EventText } from "./event-text.tsx";
 import { type EventLayout, EventTools } from "./event-tools.tsx";
-import { isBlock, itemAt, type Path } from "./event-tree.ts";
+import { isBlock, itemAt, type Path, toVisible } from "./event-tree.ts";
 import type { EventView } from "./event-view.tsx";
+import { createFoldedSections } from "./folded-sections.ts";
 import { Icon } from "./icon.tsx";
 import { createImageUrls } from "./object-thumbnail.tsx";
 import type { OpenProject } from "./open-project.ts";
 import { objectLooks } from "./scene-view.ts";
+import {
+  addEvent,
+  countEvents,
+  moveTo,
+  removeSection,
+  sectionsOf,
+  turnSection,
+} from "./section-edits.ts";
 
 export function EventEditor(props: {
   readonly project: Project;
@@ -59,6 +76,8 @@ export function EventEditor(props: {
   const sheet = () => read().sheet;
   const context = createMemo(() => sheetContext(props.project, props.sceneId, sheet()));
   const rows = createMemo(() => rowsOf(sheet()));
+  const folded = createFoldedSections();
+  const shownRows = createMemo(() => withoutFolded(rows(), folded.isFolded));
   /** The built-ins that do something: they have a column. */
   const builtIns = createMemo(
     () =>
@@ -123,6 +142,14 @@ export function EventEditor(props: {
     ];
     return found.find((row) => lastArea?.contains(row)) ?? found[0];
   };
+  /** Unfolds the sections around an item. */
+  const showInside = (path: Path) => {
+    const around = sectionsOf(sheet()).filter(
+      (one) => one.path.length < path.length && one.path.every((at, index) => at === path[index]),
+    );
+    const keys = around.map(foldKey).filter(folded.isFolded);
+    if (keys.length > 0) folded.fold(keys, false);
+  };
   const focus = (wanted: Path | undefined, area?: string) => {
     let path = wanted;
     // Comments may have moved out of an event: then the event itself.
@@ -130,6 +157,7 @@ export function EventEditor(props: {
       path = path.length > 1 ? path.slice(0, -1) : undefined;
     }
     setSelected(path === undefined ? "" : pathKey(path));
+    if (path !== undefined) showInside(path);
     flush();
     const row = path && rowOf(path, area);
     // First: Safari gives no focus to a row just made, before it has a place in the page.
@@ -165,10 +193,20 @@ export function EventEditor(props: {
     props.onDialog(false);
     if (next !== undefined) focus(next.length === 0 ? undefined : next);
   };
-  const remove = (path: Path) =>
-    change((now) =>
-      itemAt(now, path)?.kind === "comment" ? setComment(now, path, "") : removeItem(now, path),
-    );
+  /** Removes what is at a path. A section goes with its events only after a question. */
+  const remove = (path: Path): boolean | Promise<boolean> => {
+    const item = itemAt(sheet(), path);
+    const go = () =>
+      change((now) =>
+        item?.kind === "comment" ? setComment(now, path, "") : removeItem(now, path),
+      );
+    const count = item?.kind === "section" ? countEvents(item) : 0;
+    if (item?.kind !== "section" || count === 0) return go();
+    const question = `Delete the section "${toVisible(item.name)}" with its ${count} event${count === 1 ? "" : "s"}? Undo brings everything back.`;
+    // The desktop app answers later than the browser.
+    const answer: boolean | Promise<boolean> = window.confirm(question);
+    return Promise.resolve(answer).then((isSure) => isSure && go());
+  };
 
   /** What the dialog starts from, for the column pointed at. */
   const startOf = (column: Column | undefined) => {
@@ -200,6 +238,19 @@ export function EventEditor(props: {
       openDialog({ kind: "line", parent, isAction, start: startOf(column) }),
     showInPanel: (path) => focus(path, ".event-panel"),
     replace: (path, line) => change((now) => replaceItem(now, path, line())),
+    join: (path, join) => change((now) => setJoin(now, path, join)),
+    sections: {
+      isFolded: folded.isFolded,
+      onFold: (key, isFolded) => folded.fold([key], isFolded),
+      onFoldAll: (isFolded) => folded.fold(sectionsOf(sheet()).map(foldKey), isFolded),
+      onNewEvent: (section) => change((now) => addEvent(now, section)),
+      onNewSection: (inside) => openDialog({ kind: "newSection", inside }),
+      onComment: (path) => openDialog({ kind: "comment", path, isNew: true }),
+      onTurn: (section, disabled) => change((now) => turnSection(now, section, disabled)),
+      onRemoveKeeping: (section) => change((now) => removeSection(now, section)),
+      onRemove: remove,
+    },
+    drag: createRowDrag((from, to) => change((now) => moveTo(now, from, to))),
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -249,12 +300,13 @@ export function EventEditor(props: {
           selected={current()}
           block={block()}
           onNewFunction={() => openDialog({ kind: "function" })}
-          onNewEvent={(after) => change((now) => addBlock(now, NEW_EVENT, after?.slice(0, 1)))}
+          onNewEvent={(selected) => change((now) => addEvent(now, selected))}
+          onNewSection={(after) => openDialog({ kind: "newSection", after })}
           onSubEvent={(parent) => change((now) => addSubEvent(now, parent))}
           onOpen={view.open}
           onComment={(path) => openDialog({ kind: "comment", path })}
           onMove={(path, step) => change((now) => moveItem(now, path, step))}
-          onDuplicate={(path) => change((now) => duplicateEvent(now, path))}
+          onDuplicate={(path) => change((now) => duplicateBlock(now, path))}
           onRemove={remove}
         />
         {/* The text has every line, those with a mistake too. */}
@@ -278,7 +330,7 @@ export function EventEditor(props: {
             </Show>
             <Show when={!isEmpty() || (props.sceneId !== undefined && !read().isTooLong)}>
               <EventGrid
-                rows={rows()}
+                rows={shownRows()}
                 columns={columns()}
                 isGrid={props.layout === "grid"}
                 builtIns={builtIns()}

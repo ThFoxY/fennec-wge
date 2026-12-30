@@ -8,8 +8,19 @@ import type {
   EventSheet,
   FunctionDeclarationNode,
   ReturnNode,
+  SectionColors,
+  SectionNode,
 } from "@fennec-wge/compiler";
-import { type Item, isBlock, itemIndex, type Path, toUnits, type Unit } from "./event-tree.ts";
+import {
+  type Item,
+  isBlock,
+  isJoined,
+  itemIndex,
+  type Path,
+  toUnits,
+  type Unit,
+} from "./event-tree.ts";
+import { countEvents } from "./section-edits.ts";
 
 /** The key of a path, in the page. */
 export const pathKey = (path: Path): string => path.join(".");
@@ -32,14 +43,20 @@ type Act = ActionNode | ReturnNode;
 export interface BlockRow {
   readonly kind: "block";
   readonly path: Path;
-  /** How many events it is in. */
+  /** How many sections and events it is in. */
   readonly depth: number;
+  /** The section it is in, straight or in another event. */
+  readonly section: SectionNode | undefined;
+  /** The colors of that section, or of one around it: the number of the event takes them. */
+  readonly colors: SectionColors | undefined;
   /** The place of an event in the sheet, from 1; undefined for a function. */
   readonly number: number | undefined;
   readonly block: EventNode | FunctionDeclarationNode;
+  /** True for an event that can go in a section: not for one inside another event. */
+  readonly canMove: boolean;
   /** True when it does not run: it is disabled, or in an event that is. */
   readonly isOff: boolean;
-  /** The conditions, each with those joined to it by `or`; the loop is alone in the first. */
+  /** The conditions, each with those joined to it by `or` or `xor`; the loop is alone in the first. */
   readonly tests: readonly (readonly LineView[])[];
   /** The actions, from first to last. */
   readonly acts: readonly LineView<Act>[];
@@ -53,7 +70,18 @@ export interface CommentRow {
   readonly comment: string;
 }
 
-export type EventRow = BlockRow | CommentRow;
+/** The bar of a section, above what it holds. */
+export interface SectionRow {
+  readonly kind: "section";
+  readonly path: Path;
+  readonly depth: number;
+  readonly section: SectionNode;
+  readonly isOff: boolean;
+  /** How many events it holds. */
+  readonly count: number;
+}
+
+export type EventRow = BlockRow | CommentRow | SectionRow;
 
 type Region = "tests" | "acts" | "blocks";
 const regionOf = (item: Item): Region =>
@@ -83,17 +111,20 @@ function groupTests(lines: readonly LineView[]): LineView[][] {
   const groups: LineView[][] = [];
   for (const line of lines) {
     const last = groups.at(-1);
-    if (line.item?.kind === "or" && last !== undefined) last.push(line);
+    if (isJoined(line.item) && last !== undefined) last.push(line);
     else groups.push([line]);
   }
   return groups;
 }
 
+/** What an event has from what is around it. */
+type Around = Pick<BlockRow, "section" | "colors" | "isOff" | "canMove">;
+
 /** The rows of a sheet, from top to bottom: an event comes before those inside it. */
 export function rowsOf(sheet: EventSheet): EventRow[] {
   const rows: EventRow[] = [];
   let events = 0;
-  const visit = (units: readonly Unit[], container: Path, isOff: boolean): void => {
+  const visit = (units: readonly Unit[], container: Path, around: Around): void => {
     const depth = container.length;
     for (const unit of units) {
       if (unit.comments.length > 0) {
@@ -103,25 +134,53 @@ export function rowsOf(sheet: EventSheet): EventRow[] {
       const { item } = unit;
       if (!isBlock(item)) continue;
       const path = [...container, itemIndex(unit)];
+      if (item.kind === "section") {
+        const isOff = around.isOff || item.disabled;
+        rows.push({ kind: "section", path, depth, section: item, isOff, count: countEvents(item) });
+        const colors = item.colors ?? around.colors;
+        visit(toUnits(item.body), path, { ...around, section: item, colors, isOff });
+        continue;
+      }
       const { tests, acts, blocks } = unitsByRegion(item.body);
       const isEvent = item.kind === "event";
       if (isEvent) events += 1;
-      const off = isOff || (isEvent && item.disabled);
+      const isOff = around.isOff || (isEvent && item.disabled);
       rows.push({
         kind: "block",
         path,
         depth,
+        ...around,
         number: isEvent ? events : undefined,
         block: item,
-        isOff: off,
+        canMove: around.canMove && isEvent,
+        isOff,
         tests: groupTests(tests.map((test) => toLine(test, path))),
         acts: acts.map((act) => toLine(act, path) as LineView<Act>),
       });
-      visit(blocks, path, off);
+      visit(blocks, path, { ...around, isOff, canMove: false });
     }
   };
-  visit(toUnits(sheet.items), [], false);
+  const top: Around = { section: undefined, colors: undefined, isOff: false, canMove: true };
+  visit(toUnits(sheet.items), [], top);
   return rows;
+}
+
+/** The key of a section while it is folded: its ID, or its place without one. */
+export const foldKey = ({ section, path }: Pick<SectionRow, "section" | "path">): string =>
+  section.id ?? pathKey(path);
+
+/** The rows to show, without those inside the sections folded. */
+export function withoutFolded(
+  rows: readonly EventRow[],
+  isFolded: (key: string) => boolean,
+): EventRow[] {
+  let hidden: string | undefined;
+  return rows.filter((row) => {
+    const key = pathKey(row.path);
+    if (hidden !== undefined && key.startsWith(hidden)) return false;
+    hidden = row.kind === "section" && isFolded(foldKey(row)) ? `${key}.` : undefined;
+    return true;
+  });
 }
 
 /** A column of the grid: an object, or what is not one, such as the variables. */

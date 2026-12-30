@@ -13,7 +13,7 @@ import {
 } from "@fennec-wge/compiler";
 import { type LineDraft, parametersOf, toDraft, type ValueField } from "./event-line.ts";
 import { type SheetContext, variablesOf } from "./event-members.ts";
-import { toVisible } from "./event-tree.ts";
+import { isCondition, toVisible } from "./event-tree.ts";
 import type { IconName } from "./icon.tsx";
 
 /** A piece of a sentence. */
@@ -199,7 +199,7 @@ export function phraseOf(line: EventLine | ForEachNode, context: SheetContext): 
     parts: [
       {
         kind: "code",
-        text: toVisible(formatEventLine(line).replace(/^(when|or|do) (not )?/, "")),
+        text: toVisible(formatEventLine(line).replace(/^(when|or|xor|do) (not )?/, "")),
       },
     ],
   };
@@ -209,7 +209,7 @@ export function phraseOf(line: EventLine | ForEachNode, context: SheetContext): 
     case "member":
       return memberPhrase({ ...draft, statement }, context);
     case "comparison": {
-      if (line.kind !== "condition" && line.kind !== "or") return asCode;
+      if (!isCondition(line)) return asCode;
       const left = line.test.kind === "comparison" ? line.test.left : line.test;
       const operator = COMPARISONS[statement.operator as keyof typeof COMPARISONS];
       const right = statement.operator === "" ? [] : [value(statement.right, "right")];

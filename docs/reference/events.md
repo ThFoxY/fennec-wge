@@ -15,7 +15,8 @@ Decisions: [ADR-0052](../adr/0052-event-text-syntax.md) (syntax),
 [ADR-0059](../adr/0059-or-lines-and-for-each-loops.md) (`or` lines and `for each`),
 [ADR-0060](../adr/0060-event-functions.md) (functions),
 [ADR-0078](../adr/0078-event-sections.md) (sections),
-[ADR-0079](../adr/0079-xor-lines.md) (`xor` lines).
+[ADR-0079](../adr/0079-xor-lines.md) (`xor` lines),
+[ADR-0080](../adr/0080-event-titles-and-comments.md) (names and comments).
 
 ## An example
 
@@ -62,11 +63,21 @@ frame: drag one to change the order. `Gem.isNear(Fennec, 12)` reads "is within 1
 the pictures of the two objects; point at a picture to see its name. The numbers of the events
 follow their order, and are not in the file.
 
+[Sections](#sections) group events under a bar that folds. **New section** asks for a name, an
+icon and two colors, which the numbers of its events take. The "…" of a section, or a right click
+on it, adds an event, a section or a comment inside, turns the section off, or removes it with or
+without its events. To put an event in a section, drag it by its handle, or choose the section in
+the settings of the event. What is folded stays on your device: it is not in the project.
+
 - **Add** a condition or an action with menus: choose an object or a built-in, then what it
   does, then the values. **Compare values**, **Change a variable** and **Call a function** are
   in the same menu.
 - **Values** are written as in the file, such as `Fennec.x() + 8`; a menu inserts variables and
   values. A text needs no quotes, unless you choose to calculate it.
+- **and, or, xor:** the word before a condition says how it joins those above. Click it to
+  change it. A bracket shows the conditions of one group.
+- **Comments** between events can have colors. The editor warns when the text would be hard to
+  read.
 - **Double-click** a value to change it in its place, or the rest of a line to change all of it.
 - **Edit as text** opens any line as the file writes it.
 - **Keys:** the arrows go from line to line, Enter changes a line, F2 its first value in

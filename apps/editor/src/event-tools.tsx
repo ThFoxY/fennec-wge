@@ -23,6 +23,7 @@ export function EventTools(props: {
   /** The event or function selected, or that holds the line selected. */
   readonly block: Path | undefined;
   readonly onNewEvent: (after: Path | undefined) => void;
+  readonly onNewSection: (after: Path | undefined) => void;
   readonly onNewFunction: () => void;
   readonly onSubEvent: (parent: Path) => void;
   readonly onOpen: (path: Path) => void;
@@ -60,6 +61,13 @@ export function EventTools(props: {
           disabled={props.isDisabled}
           onClick={() => props.onNewEvent(path())}
         />
+        <IconButton
+          icon="folder-plus"
+          label="New section"
+          showLabel
+          disabled={props.isDisabled}
+          onClick={() => props.onNewSection(path())}
+        />
       </Show>
       <IconButton
         icon="square-function"
@@ -91,7 +99,11 @@ export function EventTools(props: {
       <Tool
         icon="copy"
         label="Duplicate"
-        path={props.selected?.item.kind === "event" ? path() : undefined}
+        path={
+          props.selected?.item.kind === "event" || props.selected?.item.kind === "section"
+            ? path()
+            : undefined
+        }
         onClick={props.onDuplicate}
       />
       <Tool icon="trash-2" label="Remove" path={path()} onClick={props.onRemove} />

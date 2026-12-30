@@ -1,0 +1,210 @@
+/* The sections of events, colored comments, and the choice of their icons and colors. */
+.event-section {
+  position: relative;
+  margin-inline-start: calc(var(--depth) * 1.5rem);
+  border-block-end: 1px solid var(--line);
+  background: var(--raised);
+}
+
+.event-section > div {
+  display: flex;
+  position: sticky;
+  left: 0;
+  gap: 0.25rem;
+  align-items: center;
+  width: fit-content;
+  padding-inline: 0.375rem;
+}
+
+/* The colors of the file, not those of the theme. */
+.colored {
+  --muted: var(--front);
+  color: var(--front);
+  background: var(--back);
+}
+
+.event-section :where(button, .section-name) {
+  color: inherit;
+  background: none;
+}
+
+.event-section :where(button:hover:not(:disabled)) {
+  background: color-mix(in oklab, currentcolor 15%, transparent);
+}
+
+/* It is over the page, not on the bar. */
+.event-section .menu {
+  color: var(--text);
+}
+
+.event-section .menu :where(button:is(:hover, :focus)) {
+  background: var(--selected);
+}
+
+.event-section .fold :where(.icon) {
+  transition: rotate 0.1s;
+}
+
+.event-section .fold[aria-expanded="true"] :where(.icon) {
+  rotate: 90deg;
+}
+
+.event-row.section-name {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 2.25rem;
+}
+
+.event-section .section-name[aria-current="true"] {
+  outline: 2px solid currentcolor;
+  outline-offset: -4px;
+  background: none;
+}
+
+.event-section .count {
+  margin-inline-end: 0.25rem;
+  font-size: 0.75rem;
+}
+
+.event-section.off :is(.section-name, .count) {
+  opacity: 0.7;
+}
+
+.event-number.colored[aria-current="true"] {
+  background: color-mix(in oklab, var(--back), var(--front) 20%);
+}
+
+.grip {
+  display: inline-flex;
+  position: relative;
+  z-index: 1;
+  padding: 0.25rem 0.125rem;
+  opacity: 0;
+  cursor: grab;
+}
+
+:is(.event-left, .event-section):is(:hover, :focus-within) .grip {
+  opacity: 0.7;
+}
+
+.event-section.drop-inside,
+.event.drop-before {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.event.drop-before {
+  outline: none;
+  box-shadow: inset 0 2px var(--accent);
+}
+
+.event-comment:has(> .colored) {
+  margin-inline-start: calc(var(--depth) * 1.5rem);
+}
+
+.event-comment > .colored > .comment {
+  padding-inline-start: 1.125rem;
+}
+
+.event-comment .comment[aria-current="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.event-comment > .colored > .comment[aria-current="true"] {
+  background: none;
+}
+
+/* The word that joins a condition to those above, on its line. */
+.joined {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.joined > .line {
+  flex: 0 1 auto;
+}
+
+.event-panel .joined > .line {
+  flex: 1;
+}
+
+select.word {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: auto;
+  min-height: 1.5rem;
+  padding-block: 0;
+  text-align: center;
+  appearance: none;
+  cursor: pointer;
+}
+
+/* The choices of icons and colors in dialogs. */
+dialog.wide {
+  width: 45rem;
+}
+
+.swatches.icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(2.25rem, 1fr));
+  gap: 0.125rem;
+}
+
+.swatches.icons label {
+  display: grid;
+  place-items: center;
+  padding: 0.375rem;
+  background: none;
+}
+
+.swatches.colors {
+  gap: 0;
+  align-items: center;
+}
+
+.swatches.colors label {
+  padding: 0.1875rem;
+  background: none;
+}
+
+.swatches.colors:disabled {
+  opacity: 0.5;
+}
+
+.swatches.colors > input {
+  width: 2rem;
+  min-height: 1.75rem;
+  margin-inline-start: 0.25rem;
+}
+
+.swatches.colors > input.picked {
+  outline: 2px solid var(--accent);
+}
+
+.swatch {
+  width: 1.375rem;
+  height: 1.375rem;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  background: var(
+    --back,
+    linear-gradient(to top left, transparent 48%, var(--danger) 48% 52%, transparent 52%)
+  );
+}
+
+.section-preview {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  overflow: hidden;
+  min-height: 2.25rem;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

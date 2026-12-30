@@ -27,6 +27,7 @@ import fileArchive from "./icons/file-archive.svg?raw";
 import fileText from "./icons/file-text.svg?raw";
 import film from "./icons/film.svg?raw";
 import flipVertical2 from "./icons/flip-vertical-2.svg?raw";
+import foldVertical from "./icons/fold-vertical.svg?raw";
 import folder from "./icons/folder.svg?raw";
 import folderOpen from "./icons/folder-open.svg?raw";
 import folderPlus from "./icons/folder-plus.svg?raw";
@@ -63,6 +64,7 @@ import pin from "./icons/pin.svg?raw";
 import pinOff from "./icons/pin-off.svg?raw";
 import play from "./icons/play.svg?raw";
 import plus from "./icons/plus.svg?raw";
+import power from "./icons/power.svg?raw";
 import puzzle from "./icons/puzzle.svg?raw";
 import redo2 from "./icons/redo-2.svg?raw";
 import repeat from "./icons/repeat.svg?raw";
@@ -83,6 +85,8 @@ import towerControl from "./icons/tower-control.svg?raw";
 import trash2 from "./icons/trash-2.svg?raw";
 import type from "./icons/type.svg?raw";
 import undo2 from "./icons/undo-2.svg?raw";
+import unfoldVertical from "./icons/unfold-vertical.svg?raw";
+import ungroup from "./icons/ungroup.svg?raw";
 import upload from "./icons/upload.svg?raw";
 import variable from "./icons/variable.svg?raw";
 import waypoints from "./icons/waypoints.svg?raw";
@@ -119,6 +123,7 @@ const ICONS = {
   "file-text": fileText,
   film,
   "flip-vertical-2": flipVertical2,
+  "fold-vertical": foldVertical,
   folder,
   "folder-open": folderOpen,
   "folder-plus": folderPlus,
@@ -155,6 +160,7 @@ const ICONS = {
   "pin-off": pinOff,
   play,
   plus,
+  power,
   puzzle,
   "redo-2": redo2,
   repeat,
@@ -175,6 +181,8 @@ const ICONS = {
   "trash-2": trash2,
   type,
   "undo-2": undo2,
+  "unfold-vertical": unfoldVertical,
+  ungroup,
   upload,
   variable,
   waypoints,

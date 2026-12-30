@@ -229,7 +229,7 @@
   background: var(--bar);
 }
 
-.event-comment > .comment {
+.event-comment .comment {
   display: flex;
   position: sticky;
   left: 0;

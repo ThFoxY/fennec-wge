@@ -10,11 +10,14 @@ import {
   type EventSheet,
   type FunctionDeclarationNode,
   parseEventSheet,
+  type SectionNode,
 } from "@fennec-wge/compiler";
 import {
   changeNodes,
   type Item,
   isBlock,
+  isCondition,
+  isJoined,
   itemAt,
   nodesIn,
   nodesOf,
@@ -46,10 +49,10 @@ export const NEW_EVENT: EventNode = {
   blankLineBefore: true,
 };
 
-/** Adds an event or a function at the end of the sheet, or after what is at a path. */
+/** Adds an event, a section or a function at the end of the sheet, or after what is at a path. */
 export function addBlock(
   sheet: EventSheet,
-  block: EventNode | FunctionDeclarationNode,
+  block: EventNode | FunctionDeclarationNode | SectionNode,
   after?: Path,
 ): Edited {
   // A function is at the top level, and so is what comes after one of its lines.
@@ -63,15 +66,14 @@ export function addBlock(
   return { sheet: next, path: [...container, index] };
 }
 
-/** Adds an event at the end of the body of another. */
+/** Adds an event at the end of the body of another, or of a section. */
 export function addSubEvent(sheet: EventSheet, parent: Path): Edited {
   const index = nodesOf(sheet, parent).length;
   const next = changeNodes(sheet, parent, (nodes) => [...nodes, NEW_EVENT]);
   return { sheet: next, path: [...parent, index] };
 }
 
-const isTest = (item: Item): boolean =>
-  item.kind === "forEach" || item.kind === "condition" || item.kind === "or";
+const isTest = (item: Item): boolean => item.kind === "forEach" || isCondition(item);
 const isAct = (item: Item): boolean => item.kind === "action" || item.kind === "return";
 
 /** Adds a line to an event, after its other conditions or actions. */
@@ -109,7 +111,7 @@ export function removeItem(sheet: EventSheet, path: Path): Edited {
     const after = left.slice(start).findIndex((node) => node.kind !== "comment");
     const following = after < 0 ? undefined : left[start + after];
     // The next test of the group starts it now: joined to another group, it would mean more.
-    if (unit.item?.kind === "condition" && following?.kind === "or") {
+    if (unit.item?.kind === "condition" && isJoined(following)) {
       left[start + after] = { ...following, kind: "condition" };
     }
     return left;
@@ -139,7 +141,7 @@ function rowsAround(units: readonly Unit[], unit: Unit): (readonly Unit[])[] {
     }
     // Comments apart inside a group belong to it.
     if (other.item.kind === "condition") groups.push([other]);
-    else if (other.item.kind === "or") groups.at(-1)?.push(...apart, other);
+    else if (isJoined(other.item)) groups.at(-1)?.push(...apart, other);
     apart = [];
   }
   if (item.kind === "condition") return groups;
@@ -149,7 +151,7 @@ function rowsAround(units: readonly Unit[], unit: Unit): (readonly Unit[])[] {
 
 /**
  * Moves an item one place up (-1) or down (1), with its comments. A `when` moves with its `or`
- * lines, and an `or` stays in its group, so that the event tests the same.
+ * or `xor` lines, and these stay in their group, so that the event tests the same.
  */
 export function moveItem(sheet: EventSheet, path: Path, step: -1 | 1): Edited {
   const [container, index] = splitPath(path);
@@ -174,7 +176,7 @@ export function moveItem(sheet: EventSheet, path: Path, step: -1 | 1): Edited {
   if (aHead === undefined || bHead === undefined) return { sheet, path };
   a[0] = withBlank(aHead, bHead.blankLineBefore);
   b[0] = withBlank(bHead, aHead.blankLineBefore);
-  if (unit.item?.kind === "or" || second[0]?.item?.kind === "or") {
+  if (isJoined(unit.item) || isJoined(second[0]?.item)) {
     const kinds = [first[0]?.item?.kind, second[0]?.item?.kind];
     setKind(a, kinds[1]);
     setKind(b, kinds[0]);
@@ -198,17 +200,53 @@ export function moveItemBy(sheet: EventSheet, path: Path, places: number): Edite
 
 function setKind(nodes: Item[], kind: Item["kind"] | undefined): void {
   const last = nodes.at(-1);
-  if (last?.kind !== "condition" && last?.kind !== "or") return;
-  if (kind === "condition" || kind === "or") nodes[nodes.length - 1] = { ...last, kind };
+  if (!isCondition(last)) return;
+  if (kind === "condition" || kind === "or" || kind === "xor") {
+    nodes[nodes.length - 1] = { ...last, kind } as Item;
+  }
 }
 
-/** Copies an event, its comments and all it holds, just after it. The copies get new IDs. */
-export function duplicateEvent(sheet: EventSheet, path: Path): Edited {
+/** How a condition joins those above it: `condition` starts a group, which reads "and". */
+export type Join = "condition" | "or" | "xor";
+
+/**
+ * Changes how a condition joins those above it. A group has one word: the others of the group
+ * take it too.
+ */
+export function setJoin(sheet: EventSheet, path: Path, join: Join): Edited {
+  const [container, index] = splitPath(path);
+  const next = changeNodes(sheet, container, (nodes) => {
+    const changed = [...nodes];
+    const node = nodes[index];
+    if (!isCondition(node)) return nodes;
+    changed[index] = { ...node, kind: join } as Item;
+    if (join === "condition") return changed;
+    for (const step of [-1, 1]) {
+      for (let at = index + step; at in changed; at += step) {
+        const node = changed[at];
+        if (node?.kind === "comment") continue;
+        if (!isJoined(node)) break;
+        changed[at] = { ...node, kind: join };
+      }
+    }
+    return changed;
+  });
+  return { sheet: next, path };
+}
+
+/** After a condition is added or changed: the others of its group take its word. */
+export function matchGroup({ sheet, path }: Edited): Edited {
+  const item = path && itemAt(sheet, path);
+  return path !== undefined && isJoined(item) ? setJoin(sheet, path, item.kind) : { sheet, path };
+}
+
+/** Copies an event or a section, its comments and all it holds, just after it, with new IDs. */
+export function duplicateBlock(sheet: EventSheet, path: Path): Edited {
   const [container, index] = splitPath(path);
   const unit = unitAt(nodesOf(sheet, container), index);
-  if (unit?.item?.kind !== "event") return { sheet, path };
+  if (unit?.item?.kind !== "event" && unit?.item?.kind !== "section") return { sheet, path };
   const withoutIds = <Node extends Item>(node: Node): Node =>
-    node.kind === "event"
+    node.kind === "event" || node.kind === "section"
       ? { ...node, id: undefined, idAt: undefined, body: node.body.map(withoutIds) }
       : node;
   const copies = nodesIn(unit).map(withoutIds);

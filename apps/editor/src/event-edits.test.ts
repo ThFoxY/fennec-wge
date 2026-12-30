@@ -12,7 +12,7 @@ import {
   addSubEvent,
   changeEvent,
   commentAt,
-  duplicateEvent,
+  duplicateBlock,
   type Edited,
   eventSettings,
   moveItem,
@@ -133,15 +133,16 @@ ${lines(SHEET, 5, 13).join("\n")}
   });
 });
 
-/** Every body of up to five lines of these kinds that the parser accepts. */
+/** Every body of up to five lines of these kinds that the parser accepts, four with `xor`. */
 function* smallSheets(): Generator<string> {
-  const kinds = ["  when A.a", "  or not A.b", "  # c", "  # apart\n", "  do A.d"];
-  const bodies = function* (length: number): Generator<string[]> {
+  const kinds = ["  when A.a", "  or not A.b", "  xor A.x", "  # c", "  # apart\n", "  do A.d"];
+  const bodies = function* (length: number, of: readonly string[]): Generator<string[]> {
     if (length === 0) yield [];
-    else for (const body of bodies(length - 1)) for (const kind of kinds) yield [...body, kind];
+    else for (const body of bodies(length - 1, of)) for (const kind of of) yield [...body, kind];
   };
   for (let length = 1; length <= 5; length++) {
-    for (const body of bodies(length)) {
+    const of = length < 5 ? kinds : kinds.filter((kind) => !kind.includes("xor"));
+    for (const body of bodies(length, of)) {
       const written = body.map((row, index) => {
         const isCall = /A\.[a-z]$/.test(row);
         return isCall ? `${row}${index}()` : row.replace(/c$|apart/, (word) => word + index);
@@ -155,7 +156,7 @@ const wordsOf = (all: string) =>
   all
     .split("\n")
     .filter(Boolean)
-    .map((row) => row.trim().replace(/^(when|or) /, ""))
+    .map((row) => row.trim().replace(/^(when|or|xor) /, ""))
     .sort();
 /** The groups of tests of the first event, whatever their order. */
 const groupsOf = (all: string) => {
@@ -163,8 +164,8 @@ const groupsOf = (all: string) => {
   const groups: string[][] = [];
   for (const item of event?.kind === "event" ? event.body : []) {
     if (item.kind === "condition") groups.push([]);
-    if (item.kind === "condition" || item.kind === "or") {
-      groups.at(-1)?.push(formatEventLine(item).replace(/^(when|or) /, ""));
+    if (item.kind === "condition" || item.kind === "or" || item.kind === "xor") {
+      groups.at(-1)?.push(formatEventLine(item).replace(/^(when|or|xor) /, ""));
     }
   }
   return groups.map((group) => group.sort().join()).sort();
@@ -173,19 +174,21 @@ const groupsOf = (all: string) => {
 it("moves and removes any line of small events, and loses nothing else", () => {
   let count = 0;
   for (const sheet of smallSheets()) {
-    const [event] = read(sheet).items;
+    const parsed = read(sheet);
+    const [event] = parsed.items;
     if (event?.kind !== "event") continue;
+    const [words, groups] = [wordsOf(sheet), groupsOf(sheet).join(";")];
     event.body.forEach((item, index) => {
       for (const step of [-1, 1] as const) {
-        const moved = text(moveItem(read(sheet), [0, index], step));
-        if (wordsOf(moved).join() !== wordsOf(sheet).join()) expect(moved).toBe(sheet);
-        if (groupsOf(moved).join(";") !== groupsOf(sheet).join(";")) expect(moved).toBe(sheet);
+        const moved = text(moveItem(parsed, [0, index], step));
+        if (wordsOf(moved).join() !== words.join()) expect(moved).toBe(sheet);
+        if (groupsOf(moved).join(";") !== groups) expect(moved).toBe(sheet);
         count++;
       }
       if (item.kind === "comment") return;
-      const left = wordsOf(text(removeItem(read(sheet), [0, index])));
-      const line = formatEventLine(item).replace(/^(when|or) /, "");
-      const gone = wordsOf(sheet).filter((word) => !left.includes(word));
+      const left = wordsOf(text(removeItem(parsed, [0, index])));
+      const line = formatEventLine(item).replace(/^(when|or|xor) /, "");
+      const gone = words.filter((word) => !left.includes(word));
       if (!gone.includes(line) || gone.some((word) => word !== line && !word.startsWith("# c"))) {
         expect(gone).toEqual([line]);
       }
@@ -244,7 +247,7 @@ describe("adding", () => {
   });
 
   it("copies an event with its comments and sub-events, without their IDs", () => {
-    const edited = duplicateEvent(read(SHEET), WALK);
+    const edited = duplicateBlock(read(SHEET), WALK);
     const copy = lines(SHEET, 3, 13)
       .join("\n")
       .replace(/ (k3x9w2a7p1qd|q8m2c5v0b7ne)/g, "");

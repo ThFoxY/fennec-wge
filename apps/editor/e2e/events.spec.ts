@@ -25,6 +25,11 @@ const rows = async (page: Page) =>
   (await page.locator(".event-list [data-path]").allTextContents()).map((text) =>
     text.trim().replace(/\s+/g, " "),
   );
+/** The words that join the conditions of the sheet. */
+const words = (page: Page) =>
+  page
+    .locator(".event-list select.word")
+    .evaluateAll((all) => all.map((word) => (word as HTMLSelectElement).value));
 const panel = (page: Page) => page.getByRole("complementary", { name: "Selected event" });
 /** The actions of the event selected, from first to last. */
 const order = (page: Page) => panel(page).getByRole("listitem");
@@ -40,7 +45,7 @@ async function openEvents(page: Page, changes: Record<string, string>, layout = 
 async function saved(page: Page, path = LEVEL) {
   await expect(page.getByText("No problems found.")).toBeVisible();
   const text = (await download(page)).get(path)?.toString();
-  return text?.replace(/event [0-9a-z]{12}/g, "event ID");
+  return text?.replace(/(event|section) [0-9a-z]{12}/g, "$1 ID");
 }
 
 test("makes an event with menus only", async ({ page }) => {
@@ -150,20 +155,19 @@ test("works with the keyboard, and undoes", async ({ page }) => {
   expect((await rows(page)).slice(2, 6)).toEqual([
     "1Event 1: Collect",
     "not Player variable hasKey is true",
-    "and Player touches Coin",
-    "or Player variable lives is more than 10",
+    "Player touches Coin",
+    "Player variable lives is more than 10",
   ]);
+  expect(await words(page)).toEqual(["and", "or"]);
   await page.keyboard.press("Delete");
   await expect(row(page, "Player touches Coin")).toHaveCount(0);
-  await expect(row(page, "lives is more than 10")).toHaveText(
-    "and Player variable lives is more than 10",
-  );
+  expect(await words(page)).toEqual(["and"]);
   await page.keyboard.press("Control+z");
   await page.keyboard.press("Control+z");
   expect((await rows(page)).slice(2, 5)).toEqual([
     "1Event 1: Collect",
     "Player touches Coin",
-    "or Player variable lives is more than 10",
+    "Player variable lives is more than 10",
   ]);
   await expect(page.getByText("Unsaved changes")).toBeHidden();
   // Undo with its button leaves nothing selected: another item may have the same place.
@@ -183,7 +187,7 @@ test("comments, copies, disables and loops events", async ({ page }) => {
   await row(page, "Start").click();
   await button(page, "Comment").click();
   const comment = page.getByRole("dialog", { name: "Comment" });
-  await comment.getByRole("textbox").fill("Once.\nAt the start.");
+  await comment.getByLabel("Text, empty to remove the comment").fill("Once.\nAt the start.");
   await comment.getByRole("button", { name: "Apply" }).click();
   await expect(page.locator(".event-number", { hasText: "Start" })).toBeFocused();
   await button(page, "Duplicate").click();
@@ -349,10 +353,122 @@ test("starts an event with its first condition, and keeps the view for each scen
   await condition
     .getByRole("combobox", { name: "Condition", exact: true })
     .selectOption("justStarted");
+  await condition.getByLabel("Name of the event, if you want one").fill("Begin");
   await condition.getByRole("button", { name: "Add" }).click();
-  await expect(row(page, "Event 1")).toBeFocused();
+  await expect(row(page, "Event 1: Begin")).toBeFocused();
   await button(page, "Functions").click();
   await expect(button(page, "List")).toHaveAttribute("aria-pressed", "true");
   await expect(button(page, "New condition")).toBeHidden();
-  expect(await saved(page)).toBe("event ID\n  when Scene.justStarted()\n");
+  expect(await saved(page)).toBe('event ID "Begin"\n  when Scene.justStarted()\n');
+});
+
+/** What the first test of sections makes, and the second one starts from. */
+const SECTIONS = `section ID "Coins" icon gem colors #6b5430 #f4f2ea
+  # [#3f5a3f #f4f2ea] Worth 10.
+
+  # Takes the coins.
+  event ID "Collect"
+    when Player.collidesWith(Coin)
+    or Player.lives > 10
+    when not Player.hasKey
+    do Coin.destroy()
+    # Counts.
+    do Player.lives += 1
+
+  event ID "Start"
+    when Scene.justStarted()
+    do Player.playAnimation("run")
+`;
+
+test("groups events in sections, and colors them", async ({ page }) => {
+  await openEvents(page, { [LEVEL]: EVENTS }, "Grid");
+  const bar = page.locator(".event-section");
+  await button(page, "New section").click();
+  const dialog = page.getByRole("dialog", { name: "New section" });
+  await dialog.getByLabel("Name").fill("Coins");
+  await dialog.getByTitle("gem", { exact: true }).click();
+  await expect(dialog.getByRole("radio", { name: "Sand" })).toBeDisabled();
+  await dialog.getByTitle("Brown", { exact: true }).click();
+  await dialog.getByTitle("Sand", { exact: true }).click();
+  await expect(dialog.getByRole("status")).toBeHidden();
+  await dialog.getByLabel("Text color: another color").fill("#6b5431");
+  await expect(dialog.getByRole("status")).toContainText("too close");
+  await dialog.getByTitle("Ivory", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Create" }).click();
+  await expect(row(page, "Section Coins")).toBeFocused();
+  await expect(bar).toContainText("0 events");
+
+  // By dragging, by the dialog of the event, and from the menu, which a right click opens too.
+  await page.locator(".event", { hasText: "Collect" }).hover();
+  await page.locator(".event", { hasText: "Collect" }).locator(".grip").dragTo(bar);
+  await expect(bar).toContainText("1 event");
+  await page.locator(".event-number", { hasText: "Start" }).dblclick();
+  await page.getByRole("combobox", { name: "Section", exact: true }).selectOption("Coins");
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(bar).toContainText("2 events");
+  await bar.click({ button: "right", position: { x: 500, y: 10 } });
+  await page.getByRole("menuitem", { name: "Comment in this section" }).click();
+  const comment = page.getByRole("dialog", { name: "New comment" });
+  await comment.getByLabel("Text", { exact: true }).fill("Worth 10.");
+  await comment.getByTitle("Green", { exact: true }).click();
+  await comment.getByRole("button", { name: "Add" }).click();
+  await expect(row(page, "Worth 10.")).toBeFocused();
+  expect(await saved(page)).toBe(`# About the level.
+
+${SECTIONS}`);
+});
+
+test("folds a section, turns it off, and removes it", async ({ page }) => {
+  const sheet = SECTIONS.replace(/\bID\b/g, (_, at) => String(at).padStart(12, "0"));
+  await openEvents(page, { [LEVEL]: sheet }, "Grid");
+  const bar = page.locator(".event-section");
+  const pick = async (item: string) => {
+    await button(page, "More actions for Coins").click();
+    await page.getByRole("menuitem", { name: item }).click();
+  };
+  await button(page, "Show the events of Coins").click();
+  await expect(page.locator(".event")).toHaveCount(0);
+  await pick("New event in this section");
+  await expect(page.locator(".event")).toHaveCount(3);
+  await expect(row(page, "Event 3")).toBeFocused();
+  await page.keyboard.press("Delete");
+  await pick("Turn off the section");
+  await expect(bar).toContainText("2 events, off");
+  expect(await saved(page)).toBe(`disabled ${SECTIONS}`);
+
+  page.once("dialog", (question) => question.dismiss());
+  await pick("Delete with its events");
+  await expect(bar).toBeVisible();
+  page.once("dialog", (question) => question.accept());
+  await row(page, "Section Coins").focus();
+  await page.keyboard.press("Delete");
+  await expect(bar).toHaveCount(0);
+  await expect(page.locator(".event")).toHaveCount(0);
+  await button(page, "Undo").click();
+  await pick("Remove the section, keep its events");
+  await expect(page.locator(".event.off")).toHaveCount(2);
+});
+
+test("joins conditions with xor, and refuses what xor cannot join", async ({ page }) => {
+  await openEvents(page, { [LEVEL]: EVENTS });
+  const word = page.locator(".event-list select.word");
+  await word.first().selectOption("xor");
+  await expect(word.first()).toHaveValue("xor");
+  await expect(page.locator(".event-list .any-of")).toHaveCount(1);
+  await word.nth(1).selectOption("or");
+  // One group now, with one word.
+  await expect(word.first()).toHaveValue("or");
+  await word.nth(1).selectOption("and");
+  expect(await words(page)).toEqual(["or", "and"]);
+  await button(page, "Add condition to Event 1: Collect").click();
+  const condition = page.getByRole("dialog", { name: "New condition" });
+  await condition.getByLabel("Joined to the condition above with").selectOption("xor");
+  await condition.getByLabel("What to test").selectOption("Scene");
+  await condition
+    .getByRole("combobox", { name: "Condition", exact: true })
+    .selectOption("justStarted");
+  await condition.getByRole("button", { name: "Add" }).click();
+  await expect(condition.getByRole("alert")).toContainText("not about Player and the game");
+  await condition.getByRole("button", { name: "Cancel" }).click();
+  expect(await words(page)).toEqual(["or", "and"]);
 });

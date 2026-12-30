@@ -14,6 +14,7 @@ import {
 } from "@fennec-wge/compiler";
 import type { ParameterInfo, ParameterType } from "@fennec-wge/runtime";
 import { choicesOf, membersOf, type SheetContext, variablesOf } from "./event-members.ts";
+import { isCondition, isJoined } from "./event-tree.ts";
 import { ProjectStorageError } from "./project-storage.ts";
 
 /** A value in a field. */
@@ -51,7 +52,7 @@ export type Statement =
 
 export interface LineDraft {
   /** The first word of the line. */
-  readonly keyword: "when" | "or" | "do";
+  readonly keyword: "when" | "or" | "xor" | "do";
   readonly isNegated: boolean;
   readonly statement: Statement;
 }
@@ -254,7 +255,7 @@ function toStatement(line: EventLine, context: SheetContext): Statement {
   if (line.kind === "return") {
     return { kind: "return", value: line.value === undefined ? "" : formatExpression(line.value) };
   }
-  if (line.kind === "condition" || line.kind === "or") {
+  if (isCondition(line)) {
     const { test } = line;
     if (test.kind === "comparison") {
       return {
@@ -304,7 +305,7 @@ function hasMember(
 
 /** The draft of a line; undefined when menus cannot show all of it, as in a disabled event. */
 export function toDraft(line: EventLine, context: SheetContext): LineDraft | undefined {
-  const keyword = line.kind === "or" ? "or" : line.kind === "condition" ? "when" : "do";
+  const keyword = isJoined(line) ? line.kind : line.kind === "condition" ? "when" : "do";
   const statement = toStatement(line, context);
   const draft: LineDraft = {
     keyword,
