@@ -12,6 +12,7 @@ import {
   describeMoment,
   type RecentOrder,
   type RecentProject,
+  showPlace,
   sortRecent,
 } from "./recent-projects.ts";
 import { MARK, type OpenActions, OpenButtons } from "./window-frame.tsx";
@@ -26,6 +27,8 @@ export interface RecentActions {
   readonly onPin: (project: RecentProject) => void;
   /** Takes it out of the list only. */
   readonly onForget: (project: RecentProject) => void;
+  /** Moves its folder to the trash, after a question. */
+  readonly onDelete: (project: RecentProject) => void;
   readonly onShowFolder: (project: RecentProject) => void;
   readonly onChangePicture: (project: RecentProject) => void;
   readonly onRemovePicture: (project: RecentProject) => void;
@@ -255,6 +258,15 @@ function ProjectItem(props: Actions & { readonly project: RecentProject }) {
         label: "Remove from the list",
         onPick: () => props.onForget(props.project),
       },
+      ...(isTauri() && place.kind === "desktop"
+        ? [
+            {
+              icon: "trash-2",
+              label: "Delete project…",
+              onPick: () => props.onDelete(props.project),
+            } as const,
+          ]
+        : []),
     ];
   };
   return (
@@ -268,7 +280,7 @@ function ProjectItem(props: Actions & { readonly project: RecentProject }) {
         <ProjectPicture picture={picture()} icon={styleOf(props.project)?.icon ?? "image"} />
         <span class="names">
           <strong>{name()}</strong>
-          <span class="detail">{toPrintable(props.project.where)}</span>
+          <span class="detail">{showPlace(props.project)}</span>
         </span>
       </button>
       <span class="kind">{kind()}</span>

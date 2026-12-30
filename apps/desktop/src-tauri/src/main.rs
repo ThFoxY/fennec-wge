@@ -67,6 +67,7 @@ fn main() {
         .manage(recent::RecentFile::default())
         .invoke_handler(tauri::generate_handler![
             pages::open_page,
+            recent::delete_project,
             recent::find_project,
             recent::forget_project,
             recent::remember_project,

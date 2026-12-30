@@ -16,6 +16,8 @@ serde_json = "=1.0.157"
 tauri = { version = "=2.13.1", features = [] }
 tauri-plugin-dialog = "=2.9.0"
 tauri-plugin-fs = "=2.8.0"
+# Moves a project to the trash of each system.
+trash = "=5.4.2"
 
 [profile.release]
 codegen-units = 1

@@ -79,7 +79,7 @@ import {
 } from "./project-storage.ts";
 import { readImageHeader } from "./read-project.ts";
 import { createRecentList } from "./recent-list.ts";
-import type { RecentProject } from "./recent-projects.ts";
+import { type RecentProject, showPlace } from "./recent-projects.ts";
 import { SceneEditor } from "./scene-editor.tsx";
 import { checkImagePixels } from "./scene-view.ts";
 import { GameVariablesDialog } from "./variable-fields.tsx";
@@ -250,8 +250,8 @@ export function App() {
     return opened;
   };
 
-  const copyQuestion = ({ name, where }: RecentProject) =>
-    `${toPrintable(name)} is already in ${toPrintable(where)}, with the same ID. Is the folder you open a copy of it? Fennec then gives the copy an ID of its own. Cancel if both are the same project.`;
+  const copyQuestion = (project: RecentProject) =>
+    `${toPrintable(project.name)} is already in ${showPlace(project)}, with the same ID. Is the folder you open a copy of it? Fennec then gives the copy an ID of its own. Cancel if both are the same project.`;
 
   const recentList = createRecentList({ run, openFrom });
   onSettled(() => void recentList.reload());
@@ -295,6 +295,7 @@ export function App() {
     onLocate: recentList.locate,
     onPin: recentList.pin,
     onForget: recentList.forget,
+    onDelete: recentList.trash,
     onShowFolder: recentList.showFolder,
     onChangePicture: (project: RecentProject) =>
       run(async () => {

@@ -2,7 +2,7 @@
  * The projects opened on this device (docs/adr/0085), for the home page. Kept in the
  * browser's database, which the desktop app has too: never in a project.
  */
-import type { SceneStyle } from "@fennec-wge/format";
+import { type SceneStyle, toPrintable } from "@fennec-wge/format";
 
 /** Where a project is. A zip has no address: the user picks it again. */
 export type ProjectPlace =
@@ -111,6 +111,10 @@ export function sortRecent(
     })
     .sort((a, b) => (order === "name" ? a.name.localeCompare(b.name) : b.openedAt - a.openedAt));
 }
+
+/** Where a project is, to show: `toPrintable` doubles the `\` of Windows, which hides nothing. */
+export const showPlace = ({ where }: Pick<RecentProject, "where">): string =>
+  toPrintable(where).replaceAll("\\\\", "\\");
 
 /** Writes a moment as people say it: `Today, 10:42`, `Yesterday, 18:05`, `22 December`. */
 export function describeMoment(moment: number, now: number): string {
