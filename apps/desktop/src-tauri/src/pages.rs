@@ -33,7 +33,7 @@ pub fn open_folder(folder: &Path) -> Result<(), String> {
 pub fn open_page(page: &str) -> Result<(), String> {
     let address = match page {
         "documentation" => "https://thfoxy.github.io/fennec-wge/",
-        "help" => "https://github.com/ThFoxY/fennec-wge/issues",
+        "help" => "https://github.com/ThFoxY/fennec-wge/discussions",
         "source" => "https://github.com/ThFoxY/fennec-wge",
         _ => return Err("Fennec does not know this page".into()),
     };

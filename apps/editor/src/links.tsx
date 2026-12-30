@@ -13,9 +13,9 @@ const PAGES = [
   },
   {
     page: "help",
-    label: "Help and bug reports",
+    label: "Help and discussions",
     icon: "circle-help",
-    address: "https://github.com/ThFoxY/fennec-wge/issues",
+    address: "https://github.com/ThFoxY/fennec-wge/discussions",
   },
   {
     page: "source",
