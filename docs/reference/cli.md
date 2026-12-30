@@ -124,7 +124,7 @@ problems are fixed by `fennec format`.
 | `unsupported-version` | error    | no      | The format version is invalid or newer than this Fennec                                                           |
 | `invalid-value`       | error    | no      | A value does not match the format: wrong type, missing or unknown key; or an event argument has the wrong type    |
 | `duplicate-id`        | error    | no      | Two entities, or two events of one sheet, share the same ID                                                       |
-| `duplicate-name`      | error    | no      | Two objects, scenes, layers or event sheets of one scene have names that clash                                    |
+| `duplicate-name`      | error    | no      | Two objects, folders, scenes, layers or event sheets of one scene have names that clash                           |
 | `broken-reference`    | error    | no      | An ID refers to an object, scene or layer that does not exist, or an object uses an image that does not exist     |
 | `event-syntax`        | error    | no      | A line of an event sheet does not follow the [event syntax](events.md)                                            |
 | `event-reference`     | error    | no      | An event sheet uses an object, condition or action that does not exist, or a built-in name an object also has     |

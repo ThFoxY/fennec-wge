@@ -49,6 +49,8 @@ import {
 import {
   CURRENT_FORMAT_VERSION,
   DEFAULT_IMAGE_SETTINGS,
+  type FolderDefinition,
+  FolderDefinitionSchema,
   ImageSettingsSchema,
   type Instance,
   InstanceSchema,
@@ -363,6 +365,7 @@ function validateDocuments(
 
   const manifest = validate(ProjectManifestSchema, MANIFEST_PATH);
   const objects = [];
+  const objectFolders: Located<FolderDefinition>[] = [];
   const replays: (Located<ReplayDefinition> & { readonly name: string })[] = [];
   const folders = new Set<string>();
   const eventSheets = new Map<string, string>();
@@ -371,6 +374,9 @@ function validateDocuments(
     if (kind.kind === "object") {
       const object = validate(ObjectDefinitionSchema, path);
       if (object !== undefined) objects.push(object);
+    } else if (kind.kind === "folder") {
+      const folder = validate(FolderDefinitionSchema, path);
+      if (folder !== undefined) objectFolders.push(folder);
     } else if (kind.kind === "replay") {
       const replay = validate(ReplayDefinitionSchema, path);
       if (replay !== undefined) replays.push({ ...replay, name: kind.name });
@@ -419,7 +425,7 @@ function validateDocuments(
   const images = validateImages(documents, parsed, validate, problems, unsettledImages);
   return manifest === undefined
     ? undefined
-    : { manifest, objects, scenes, images, replays, unsettledImages };
+    : { manifest, objects, folders: objectFolders, scenes, images, replays, unsettledImages };
 }
 
 /**
@@ -522,6 +528,9 @@ function toProject(located: LocatedProject, documents: ReadonlyMap<string, JsonV
     }),
     ...(typeof functions === "string" ? { functions } : {}),
     images: located.images,
+    folders: located.folders
+      .map(({ value }) => value)
+      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
     replays: located.replays.map((replay) => ({ name: replay.name, ...replay.value })),
   };
 }

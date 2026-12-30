@@ -47,7 +47,7 @@ export const PROBLEM_CODES = {
     severity: "error",
     fixable: false,
     summary:
-      "Two objects, scenes, layers of one scene or event sheets of one scene have names that clash.",
+      "Two objects, folders, scenes, layers of one scene or event sheets of one scene have names that clash.",
   },
   "broken-reference": {
     severity: "error",
@@ -96,7 +96,7 @@ export const PROBLEM_CODES = {
     severity: "warning",
     fixable: false,
     summary:
-      "A file in objects/ or scenes/ is not part of the format, or a name differs only by case.",
+      "A file in objects/, folders/, scenes/ or replays/ is not part of the format, or a name differs only by case.",
   },
 } as const satisfies Record<
   string,

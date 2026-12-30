@@ -5,7 +5,14 @@
 import * as v from "valibot";
 import type { JsonValue } from "./canonical-json.ts";
 import { ID_PATTERN } from "./id.ts";
-import { folderError, labelError, MAX_NAME_LENGTH, nameError, slugError } from "./names.ts";
+import {
+  folderError,
+  folderPathError,
+  labelError,
+  MAX_NAME_LENGTH,
+  nameError,
+  slugError,
+} from "./names.ts";
 
 /** Format version written by this version of Fennec. */
 export const CURRENT_FORMAT_VERSION = 1;
@@ -75,6 +82,16 @@ export interface ObjectDefinition {
   readonly variables: Variables;
   /** Behaviors, in the order the user chose (docs/adr/0062). */
   readonly behaviors: readonly BehaviorDefinition[];
+}
+
+/**
+ * A folder of the resource tree that has a color or is empty (docs/adr/0089). Folders only sort
+ * objects: the game never sees them.
+ */
+export interface FolderDefinition {
+  /** As objects write it, such as `Enemies/Flying`. */
+  readonly path: string;
+  readonly color?: string;
 }
 
 /** A behavior of an object, such as `fennec.platform` (docs/adr/0062). */
@@ -215,6 +232,14 @@ const NameSchema = v.pipe(
     const error = nameError(dataset.value);
     if (error !== undefined) addIssue({ message: `The name ${error}` });
   }),
+);
+
+const ColorSchema = v.pipe(
+  v.string(),
+  v.regex(
+    /^#[0-9a-f]{6}$/,
+    'Expected a color such as "#1a2b3c": "#" and six lower-case hex digits',
+  ),
 );
 
 const FolderSchema = v.pipe(
@@ -419,6 +444,19 @@ export const ObjectDefinitionSchema: v.GenericSchema<unknown, ObjectDefinition> 
   behaviors: BehaviorsSchema,
 });
 
+/** Schema of a `.folder.json` file. */
+export const FolderDefinitionSchema: v.GenericSchema<unknown, FolderDefinition> = jsonObject({
+  path: v.pipe(
+    v.string(),
+    v.rawCheck(({ dataset, addIssue }) => {
+      if (!dataset.typed) return;
+      const error = folderPathError(dataset.value);
+      if (error !== undefined) addIssue({ message: `The folder ${error}` });
+    }),
+  ),
+  color: v.exactOptional(ColorSchema),
+});
+
 /** Schema of `scene.json`. */
 export const SceneDefinitionSchema: v.GenericSchema<unknown, SceneDefinition> = jsonObject({
   id: IdSchema,
@@ -427,13 +465,7 @@ export const SceneDefinitionSchema: v.GenericSchema<unknown, SceneDefinition> = 
   order: v.pipe(v.number(), v.finite()),
   width: sizeSchema(MAX_SIZE),
   height: sizeSchema(MAX_SIZE),
-  backgroundColor: v.pipe(
-    v.string(),
-    v.regex(
-      /^#[0-9a-f]{6}$/,
-      'Expected a color such as "#1a2b3c": "#" and six lower-case hex digits',
-    ),
-  ),
+  backgroundColor: ColorSchema,
   layers: v.pipe(
     v.array(jsonObject({ id: IdSchema, name: LabelSchema, followsCamera: v.boolean() })),
     v.minLength(1, "A scene needs at least one layer"),
