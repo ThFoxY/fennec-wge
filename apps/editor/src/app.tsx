@@ -8,14 +8,19 @@ import {
   type ObjectDefinition,
   type ProjectImage,
   type ProjectScene,
-  type ProjectSettings,
   readImageSize,
   toPrintable,
   type Variables,
 } from "@fennec-wge/format";
 import { createMemo, createSignal, flush, onSettled, Show } from "solid-js";
-import { canPickFolder, download, guardClosing, pickFolder } from "./browser-files.ts";
-import { LabelDialog, ObjectDialog, ProjectDialog, SceneDialog } from "./create-dialogs.tsx";
+import {
+  canPickFolder,
+  download,
+  guardClosing,
+  pickFolder,
+  pickLocation,
+} from "./browser-files.ts";
+import { LabelDialog, ObjectDialog, SceneDialog } from "./create-dialogs.tsx";
 import {
   addLabel,
   addObject,
@@ -23,14 +28,15 @@ import {
   createProject,
   type NewLabel,
   type NewObject,
+  type NewProject,
   type NewScene,
-  zipFolder,
 } from "./create-project.ts";
 import { EventEditor } from "./event-editor.tsx";
 import type { EventLayout } from "./event-tools.tsx";
 import { Icon, IconButton } from "./icon.tsx";
 import { type EditedImage, ImageDialog } from "./image-dialog.tsx";
 import { suggestImagePath } from "./image-import.ts";
+import { readKit } from "./kits.ts";
 import {
   changeGameVariables,
   changeObject,
@@ -39,6 +45,7 @@ import {
   removeObject,
   removeScene,
 } from "./manage-project.ts";
+import { NewProjectDialog, type PickedLocation } from "./new-project.tsx";
 import { ObjectSettingsDialog } from "./object-dialog.tsx";
 import { isTooLarge, toChange } from "./object-draft.ts";
 import {
@@ -57,7 +64,11 @@ import { PlayDialog } from "./play-dialog.tsx";
 import { gameToPlay } from "./play-game.ts";
 import type { PlayGame } from "./play-message.ts";
 import { Contents, Problems } from "./project-panels.tsx";
-import { type ProjectStorage, ProjectStorageError } from "./project-storage.ts";
+import {
+  type ProjectLocation,
+  type ProjectStorage,
+  ProjectStorageError,
+} from "./project-storage.ts";
 import { readImageHeader } from "./read-project.ts";
 import { SceneEditor } from "./scene-editor.tsx";
 import { checkImagePixels } from "./scene-view.ts";
@@ -90,6 +101,8 @@ export function App() {
   const [view, setView] = createSignal<View>("scene");
   const [eventLayout, setEventLayout] = createSignal<EventLayout>("grid");
   const [inEvents, setInEvents] = createSignal(false);
+  /** Where new projects go, until the window closes. */
+  const [place, setPlace] = createSignal<PickedLocation | undefined>(undefined);
   const [playing, setPlaying] = createSignal<PlayGame | undefined>(undefined);
   /** A dialog shows its own errors, over the window. */
   const inDialog = () =>
@@ -200,8 +213,7 @@ export function App() {
   /** Opens what the user picks. Gives true once it is open. */
   const openFrom = async (
     pick: () => Promise<ProjectStorage | undefined>,
-    /** Reads the project; undefined when the user cancelled in the meantime. */
-    read: (storage: ProjectStorage) => Promise<OpenProject | undefined> = openProject,
+    read: (storage: ProjectStorage) => Promise<OpenProject> = openProject,
   ) => {
     let opened = false;
     await run(async () => {
@@ -211,9 +223,7 @@ export function App() {
       // The desktop app answers later, with a promise, unlike browsers.
       const question = "Open another project and lose the unsaved changes?";
       if (unsaved() && !(await window.confirm(question))) return;
-      const next = await read(storage);
-      if (next === undefined) return;
-      setOpen(next);
+      setOpen(await read(storage));
       opened = true;
     });
     return opened;
@@ -222,17 +232,42 @@ export function App() {
   const openZip = (file: File) =>
     openFrom(async () => zipStorage(file.name, new Uint8Array(await file.arrayBuffer()), download));
 
-  const newProject = (name: string, settings: ProjectSettings) =>
-    openFrom(
-      async () =>
-        canPickFolder()
-          ? pickFolder("Pick an empty folder for the project")
-          : newZipStorage(zipFolder(name), download),
-      async (storage) => {
-        const created = await createProject(storage, name, settings);
-        return creating() === "project" ? created : undefined;
+  const setLocation = async (location: ProjectLocation) =>
+    setPlace({ location, taken: await location.list() });
+
+  /** Reads the names there again: other programs also make and remove folders. */
+  const refreshLocation = async () => {
+    const location = place()?.location;
+    // It may be gone: the user picks another.
+    if (location !== undefined) await setLocation(location).catch(() => setPlace(undefined));
+  };
+
+  const chooseLocation = () =>
+    run(async () => {
+      const location = await pickLocation();
+      if (location !== undefined) await setLocation(location);
+    });
+
+  /** Creates a project: at once in its own folder, or in a zip that saving downloads. */
+  const newProject = async (project: NewProject) => {
+    const location = place()?.location;
+    const created = await openFrom(
+      async () => newZipStorage(project.slug, download),
+      async (zip) => {
+        const files = await createProject(zip, project, await readKit(project.gameType));
+        if (location === undefined) return files;
+        // Last: a project that cannot be made leaves no folder behind.
+        return saveProject({ ...files, storage: await location.create(project.slug) });
       },
     );
+    if (!created) {
+      await refreshLocation();
+      return false;
+    }
+    setPickedScene(undefined);
+    setStatus(`Created ${location?.pathOf(project.slug) ?? project.name}`);
+    return true;
+  };
 
   const newScene = (scene: NewScene) => {
     const id = createId();
@@ -433,8 +468,11 @@ export function App() {
     get busy() {
       return busy();
     },
-    onNew: () => startCreating("project"),
-    onOpenFolder: () => openFrom(() => pickFolder("Open a Fennec project")),
+    onNew: () => {
+      startCreating("project");
+      void refreshLocation();
+    },
+    onOpenFolder: () => openFrom(pickFolder),
     onOpenZip: openZip,
   };
 
@@ -594,8 +632,11 @@ export function App() {
         )}
       </Show>
       <Show when={creating() === "project"}>
-        <ProjectDialog
+        <NewProjectDialog
+          busy={busy()}
           inFolder={canPickFolder()}
+          place={place()}
+          onPickLocation={chooseLocation}
           error={error()}
           onClose={() => stopCreating("project")}
           onSubmit={newProject}

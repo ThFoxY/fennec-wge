@@ -4,6 +4,7 @@ import { IconButton } from "./icon.tsx";
 
 export function FormDialog(props: {
   readonly title: string;
+  readonly class?: string;
   readonly submitLabel: string;
   readonly submitDisabled?: boolean;
   /** Adds a button that removes what the dialog changes, and closes as `onSubmit` does. */
@@ -20,6 +21,7 @@ export function FormDialog(props: {
 
   return (
     <dialog
+      class={props.class ?? ""}
       aria-labelledby="dialog-title"
       ref={(element) => {
         dialog = element;

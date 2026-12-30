@@ -41,6 +41,7 @@ export default defineConfig({
           text: "Reference",
           items: [
             { text: "Project format", link: "/reference/project-format" },
+            { text: "Styles and types of games", link: "/reference/game-types" },
             { text: "Command line", link: "/reference/cli" },
             { text: "Events", link: "/reference/events" },
             { text: "Runtime", link: "/reference/runtime" },

@@ -4,8 +4,10 @@ import { join, relative, sep } from "node:path";
 import { fixtureProjectPath } from "@fennec-wge/test-utils";
 
 /** Every file of the sample project, by project path, images included. */
-export function sampleFiles(): Map<string, Uint8Array<ArrayBuffer>> {
-  const folder = fixtureProjectPath("sample");
+export const sampleFiles = () => filesOf(fixtureProjectPath("sample"));
+
+/** Every file of a project on the disk, by project path. */
+export function filesOf(folder: string): Map<string, Uint8Array<ArrayBuffer>> {
   return new Map(
     readdirSync(folder, { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile())

@@ -1,0 +1,31 @@
+{
+  "behaviors": [],
+  "folder": "Items",
+  "id": "6prietodtik4",
+  "name": "Gem",
+  "properties": {
+    "animations": {
+      "spin": {
+        "fps": 8,
+        "frames": [
+          {
+            "image": "assets/sprites/gem-0.png"
+          },
+          {
+            "image": "assets/sprites/gem-1.png"
+          },
+          {
+            "image": "assets/sprites/gem-2.png"
+          },
+          {
+            "image": "assets/sprites/gem-3.png"
+          }
+        ],
+        "loop": true
+      }
+    },
+    "startAnimation": "spin"
+  },
+  "type": "fennec.active",
+  "variables": {}
+}

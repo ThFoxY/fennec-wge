@@ -68,7 +68,10 @@ export function SceneList(props: {
               }}
             >
               <Icon name="image" />
-              <span class="place">{index() + 1}</span>
+              {/* Screen readers already say the place in the list. */}
+              <span class="place" aria-hidden="true">
+                {index() + 1}
+              </span>
               <span>{scene().definition.name}</span>
             </button>
             <Show when={index() === 0}>

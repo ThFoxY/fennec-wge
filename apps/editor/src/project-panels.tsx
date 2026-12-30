@@ -1,6 +1,6 @@
 /** The panels that show what a project holds, and its problems. */
 import { formatProblem, type Project, type ProjectImage } from "@fennec-wge/format";
-import { type Element, For, Show } from "solid-js";
+import { createMemo, type Element, For, Show } from "solid-js";
 import { Icon, IconButton, type IconName } from "./icon.tsx";
 import { TypeIcon } from "./object-thumbnail.tsx";
 import { hasUnsavedChanges, isBlocked, type OpenProject } from "./open-project.ts";
@@ -114,6 +114,10 @@ export function Contents(props: {
   readonly onNewObject: (image?: ProjectImage) => void;
   readonly onEditObject: (objectId: string) => void;
 }) {
+  /** Objects in no folder come first. */
+  const folders = createMemo(() =>
+    [...new Set(props.project.objects.map(({ folder }) => folder))].sort(),
+  );
   return (
     <aside class="tree" aria-label="Project">
       <header>
@@ -161,28 +165,42 @@ export function Contents(props: {
             For an object with a picture, import an image, then choose New object beside it.
           </p>
         </Show>
-        <ul>
-          <For
-            each={props.project.objects.toSorted((a, b) => a.name.localeCompare(b.name))}
-            keyed={(object) => object.id}
-          >
-            {(object) => (
-              <li>
-                <button
-                  type="button"
-                  class="row"
-                  aria-label={`Settings of the object ${object().name}`}
-                  title={`Settings of the object ${object().name}`}
-                  disabled={props.busy}
-                  onClick={() => props.onEditObject(object().id)}
+        <For each={folders()} keyed={(folder) => folder}>
+          {(folder) => (
+            <>
+              <Show when={folder() !== ""}>
+                <h3 class="folder">
+                  <Icon name="folder" />
+                  {folder()}
+                </h3>
+              </Show>
+              <ul class={folder() === "" ? "" : "in-folder"}>
+                <For
+                  each={props.project.objects
+                    .filter((object) => object.folder === folder())
+                    .sort((a, b) => a.name.localeCompare(b.name))}
+                  keyed={(object) => object.id}
                 >
-                  <TypeIcon type={object().type} />
-                  <span>{object().name}</span>
-                </button>
-              </li>
-            )}
-          </For>
-        </ul>
+                  {(object) => (
+                    <li>
+                      <button
+                        type="button"
+                        class="row"
+                        aria-label={`Settings of the object ${object().name}`}
+                        title={`Settings of the object ${object().name}`}
+                        disabled={props.busy}
+                        onClick={() => props.onEditObject(object().id)}
+                      >
+                        <TypeIcon type={object().type} />
+                        <span>{object().name}</span>
+                      </button>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </>
+          )}
+        </For>
       </Group>
       <Group
         title={`Images (${props.project.images.length})`}

@@ -1,0 +1,22 @@
+{
+  "backgroundColor": "#7a9c5e",
+  "height": 540,
+  "id": "66edt7aicut2",
+  "layers": [
+    {
+      "followsCamera": true,
+      "id": "4oj0f0ni0ekf",
+      "name": "Main"
+    },
+    {
+      "followsCamera": false,
+      "id": "hk540pniivb6",
+      "name": "HUD"
+    }
+  ],
+  "name": "Level 1",
+  "order": 1,
+  "style": "2d",
+  "variables": {},
+  "width": 960
+}

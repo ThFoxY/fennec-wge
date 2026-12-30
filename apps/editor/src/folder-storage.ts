@@ -7,7 +7,11 @@ import {
   MAX_ASSET_LEVELS,
 } from "@fennec-wge/cli/project-rules";
 import { classifyPath } from "@fennec-wge/format";
-import { type ProjectStorage, ProjectStorageError } from "./project-storage.ts";
+import {
+  type ProjectLocation,
+  type ProjectStorage,
+  ProjectStorageError,
+} from "./project-storage.ts";
 
 /** Something a folder holds. */
 export interface FolderEntry {
@@ -39,10 +43,9 @@ function foldersOf(path: string): string[] {
   return parts.map((_, index) => parts.slice(0, index + 1).join("/"));
 }
 
-/** Gives the project in a folder. */
-export function folderStorage(access: FolderAccess): ProjectStorage {
-  /** Runs a call to the disk; its error becomes a message for the user. */
-  const disk = async <T>(action: string, call: () => Promise<T>): Promise<T> => {
+/** Runs calls to the disk; their errors become messages for the user. */
+function diskOf(access: FolderAccess) {
+  return async <T>(action: string, call: () => Promise<T>): Promise<T> => {
     try {
       return await call();
     } catch (error) {
@@ -51,6 +54,38 @@ export function folderStorage(access: FolderAccess): ProjectStorage {
       throw new ProjectStorageError(`Cannot ${action}: ${reason}`, { cause: error });
     }
   };
+}
+
+/** Gives a folder that holds projects, whose names only are read. */
+export function folderLocation(
+  access: FolderAccess,
+  path: string,
+  createFolder: (name: string) => Promise<FolderAccess>,
+): ProjectLocation {
+  const disk = diskOf(access);
+  const list = async () => {
+    const entries = await disk(`read the folder ${path}`, () => access.readFolder(""));
+    return new Set(entries.map(({ name }) => name.toLowerCase()));
+  };
+  const separator = path.includes("\\") ? "\\" : "/";
+  const pathOf = (slug: string) => `${path.replace(/[\\/]$/, "")}${separator}${slug}`;
+  return {
+    path,
+    pathOf,
+    list,
+    async create(slug) {
+      // Another program may have made it since the names were read.
+      if ((await list()).has(slug)) {
+        throw new ProjectStorageError(`${pathOf(slug)} already exists`);
+      }
+      return folderStorage(await disk(`create ${pathOf(slug)}`, () => createFolder(slug)));
+    },
+  };
+}
+
+/** Gives the project in a folder. */
+export function folderStorage(access: FolderAccess): ProjectStorage {
+  const disk = diskOf(access);
   /**
    * Refuses to write in a folder whose name differs only by case, such as `Scenes`: Windows and
    * macOS would use it, and Fennec would not find the files. `list` leaves out empty folders.

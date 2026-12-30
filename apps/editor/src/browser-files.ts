@@ -4,8 +4,8 @@
  */
 import { isTauri } from "@tauri-apps/api/core";
 import { browserFolder } from "./browser-folder.ts";
-import { folderStorage } from "./folder-storage.ts";
-import type { ProjectStorage } from "./project-storage.ts";
+import { folderLocation, folderStorage } from "./folder-storage.ts";
+import type { ProjectLocation, ProjectStorage } from "./project-storage.ts";
 
 declare global {
   interface Window {
@@ -22,19 +22,38 @@ export function canPickFolder(): boolean {
   return isTauri() || window.showDirectoryPicker !== undefined;
 }
 
-/**
- * Lets the user pick a folder; undefined when they close the picker. Only the desktop app can
- * show a title.
- */
-export async function pickFolder(title: string): Promise<ProjectStorage | undefined> {
+/** Lets the user pick a project's folder; undefined when they close the picker. */
+export async function pickFolder(): Promise<ProjectStorage | undefined> {
   if (isTauri()) {
-    const { pickDesktopFolder } = await import("./desktop-folder.ts");
-    const folder = await pickDesktopFolder(title);
-    return folder === undefined ? undefined : folderStorage(folder);
+    const { desktopFolder, pickDesktopFolder } = await import("./desktop-folder.ts");
+    const path = await pickDesktopFolder("Open a Fennec project");
+    return path === undefined ? undefined : folderStorage(desktopFolder(path));
   }
+  const folder = await pickBrowserFolder("fennec-project");
+  return folder === undefined ? undefined : folderStorage(browserFolder(folder));
+}
+
+/** Lets the user pick where to create projects; undefined when they close the picker. */
+export async function pickLocation(): Promise<ProjectLocation | undefined> {
+  if (isTauri()) {
+    const { createDesktopFolder, desktopFolder, pickDesktopFolder } = await import(
+      "./desktop-folder.ts"
+    );
+    const path = await pickDesktopFolder("Pick the folder that holds your games");
+    if (path === undefined) return undefined;
+    return folderLocation(desktopFolder(path), path, (name) => createDesktopFolder(path, name));
+  }
+  const folder = await pickBrowserFolder("fennec-location");
+  if (folder === undefined) return undefined;
+  return folderLocation(browserFolder(folder), folder.name, async (name) =>
+    browserFolder(await folder.getDirectoryHandle(name, { create: true })),
+  );
+}
+
+/** The browser remembers the last folder picked for each `id`. */
+async function pickBrowserFolder(id: string): Promise<FileSystemDirectoryHandle | undefined> {
   try {
-    const folder = await window.showDirectoryPicker?.({ id: "fennec-project", mode: "readwrite" });
-    return folder === undefined ? undefined : folderStorage(browserFolder(folder));
+    return await window.showDirectoryPicker?.({ id, mode: "readwrite" });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") return undefined;
     throw error;

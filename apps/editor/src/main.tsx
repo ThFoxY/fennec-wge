@@ -5,6 +5,7 @@ import "./style.css";
 import "./frame.css";
 import "./events.css";
 import "./event-lines.css";
+import "./new-project.css";
 
 const root = document.querySelector("#app");
 if (root === null) throw new Error("index.html has no #app element");

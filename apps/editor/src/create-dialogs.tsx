@@ -1,11 +1,5 @@
-/** The dialogs that create a project, and create or change a scene or an object. */
-import {
-  MAX_SIZE,
-  type ProjectSettings,
-  type SceneDefinition,
-  TEXTURE_FILTERING_MODES,
-  type TextureFiltering,
-} from "@fennec-wge/format";
+/** The dialogs that create or change a scene or an object. */
+import { MAX_SIZE, type SceneDefinition } from "@fennec-wge/format";
 import { MAX_FONT_SIZE, MAX_TEXT_LENGTH } from "@fennec-wge/plugins-core";
 import { createSignal, For, Show, untrack } from "solid-js";
 import {
@@ -29,17 +23,6 @@ export interface DialogProps<T extends unknown[]> {
   readonly onSubmit: (...values: T) => unknown;
   readonly onClose: () => void;
 }
-
-/** Largest side of the game's screen, in pixels. */
-const MAX_RESOLUTION = 16_384;
-
-/** Fits 1280 × 720 and 1920 × 1080 screens exactly, without blur. */
-const DEFAULT_RESOLUTION = { width: 640, height: 360 };
-
-const TEXTURE_LABELS: Readonly<Record<TextureFiltering, string>> = {
-  pixel: "Pixel art: sharp pixels",
-  smooth: "Smooth: drawings and photos",
-};
 
 const KIND_LABELS: Readonly<Record<PictureKind, string>> = {
   active: "Active: an enemy, an item, anything that moves or changes",
@@ -72,7 +55,7 @@ export function NameField(props: {
   );
 }
 
-function SizeFields(props: {
+export function SizeFields(props: {
   readonly legend: string;
   readonly max: number;
   readonly size: { readonly width: number; readonly height: number };
@@ -99,51 +82,6 @@ function SizeFields(props: {
         )}
       </For>
     </fieldset>
-  );
-}
-
-export function ProjectDialog(
-  props: DialogProps<[name: string, settings: ProjectSettings]> & {
-    /** Tells whether a folder is picked next; otherwise saving downloads a zip. */
-    readonly inFolder: boolean;
-  },
-) {
-  const [name, setName] = createSignal("My Game");
-  const [size, setSize] = createSignal(DEFAULT_RESOLUTION);
-  const [filtering, setFiltering] = createSignal<TextureFiltering>("pixel");
-  return (
-    <FormDialog
-      title="New project"
-      submitLabel={props.inFolder ? "Pick a folder" : "Create"}
-      error={props.error}
-      onClose={props.onClose}
-      onSubmit={() => props.onSubmit(name().trim(), { ...size(), textureFiltering: filtering() })}
-    >
-      <NameField value={name()} onInput={setName} />
-      <SizeFields
-        legend="Size of the game's screen, in pixels"
-        max={MAX_RESOLUTION}
-        size={size()}
-        onInput={setSize}
-      />
-      <label>
-        Images
-        <select onChange={(event) => setFiltering(event.currentTarget.value as TextureFiltering)}>
-          <For each={TEXTURE_FILTERING_MODES}>
-            {(mode) => (
-              <option value={mode} selected={mode === "pixel"}>
-                {TEXTURE_LABELS[mode]}
-              </option>
-            )}
-          </For>
-        </select>
-      </label>
-      <p>
-        {props.inFolder
-          ? "Next, pick or create an empty folder for the project. Nothing is written in it before you save."
-          : "Saving downloads the project as a zip."}
-      </p>
-    </FormDialog>
   );
 }
 

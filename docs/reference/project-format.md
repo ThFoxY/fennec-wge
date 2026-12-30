@@ -85,7 +85,7 @@ as `k3f9x0q2m7ab`. IDs never change and carry no meaning
 | `author`, `copyright`       | A line of at most 160 characters, or `""`             |
 | `description`               | What the game is about, as above                      |
 | `version`                   | Version of the game, such as `0.1.0`                  |
-| `gameType`                  | The kit the project started from, such as `platformer`, or `empty`. It limits nothing |
+| `gameType`                  | The kit the project started from, such as `platformer`, or `empty`. It limits nothing: see [Styles and types of games](game-types.md) |
 | `multiplayer`               | `true` once a multiplayer module is added; none exists yet |
 | `settings.width`, `height`  | Game resolution in pixels, 1 to 16384                 |
 | `settings.textureFiltering` | `"smooth"` or `"pixel"` (nearest-neighbor, pixel art) |

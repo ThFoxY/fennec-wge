@@ -1,0 +1,12 @@
+{
+  "behaviors": [],
+  "folder": "Scenery",
+  "id": "fpbris8b4r0j",
+  "name": "Underground",
+  "properties": {
+    "cell": 1,
+    "image": "assets/tiles/desert.png"
+  },
+  "type": "fennec.backdrop",
+  "variables": {}
+}
