@@ -175,6 +175,17 @@ function checkReferences(project: LocatedProject, problems: ProblemList): void {
       ),
     );
   }
+  const { picture } = project.manifest.value;
+  if (picture !== undefined && !project.images.some(({ path }) => path === picture)) {
+    problems.add(
+      problemAt(
+        "broken-reference",
+        project.manifest,
+        "/picture",
+        `The picture of the project, "${picture}", is not an image of assets/`,
+      ),
+    );
+  }
   for (const replay of project.replays) {
     if (!sceneIds.has(replay.value.sceneId)) {
       problems.add(

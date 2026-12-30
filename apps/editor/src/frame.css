@@ -154,9 +154,9 @@ button.play-game:hover:not(:disabled) {
 }
 
 .home nav {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 0.5rem;
-  align-content: start;
   padding: 1.25rem 1rem;
   border-inline-end: 1px solid var(--line);
   background: var(--surface);

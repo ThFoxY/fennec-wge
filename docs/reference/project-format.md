@@ -87,6 +87,8 @@ as `k3f9x0q2m7ab`. IDs never change and carry no meaning
 | `version`                   | Version of the game, such as `0.1.0`                  |
 | `gameType`                  | The kit the project started from, such as `platformer`, or `empty`. It limits nothing: see [Styles and types of games](game-types.md) |
 | `multiplayer`               | `true` once a multiplayer module is added; none exists yet |
+| `picture`                   | Path of the image in `assets/` that shows the project on the home page. Left out when none was chosen |
+| `automaticPicture`          | `false` when the editor must not take a picture of the scene at each save. Left out otherwise |
 | `settings.width`, `height`  | Game resolution in pixels, 1 to 16384                 |
 | `settings.textureFiltering` | `"smooth"` or `"pixel"` (nearest-neighbor, pixel art) |
 | `variables`                 | The game's [variables](#variables)                    |

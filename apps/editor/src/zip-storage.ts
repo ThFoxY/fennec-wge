@@ -43,6 +43,7 @@ function storageOf(
   let entries = files;
   return {
     name,
+    place: { kind: "zip" },
     saveLabel: "Download zip",
     async list() {
       return new Map(

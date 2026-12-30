@@ -5,6 +5,7 @@ import {
   createId,
   DEFAULT_IMAGE_SETTINGS,
   type ImageSettings,
+  MANIFEST_PATH,
   type ObjectDefinition,
   type ProjectImage,
   type ProjectScene,
@@ -19,6 +20,7 @@ import {
   guardClosing,
   pickFolder,
   pickLocation,
+  pickZip,
 } from "./browser-files.ts";
 import { LabelDialog, ObjectDialog, SceneDialog } from "./create-dialogs.tsx";
 import {
@@ -33,17 +35,21 @@ import {
 } from "./create-project.ts";
 import { EventEditor } from "./event-editor.tsx";
 import type { EventLayout } from "./event-tools.tsx";
+import { Home } from "./home.tsx";
 import { Icon, IconButton } from "./icon.tsx";
 import { type EditedImage, ImageDialog } from "./image-dialog.tsx";
 import { suggestImagePath } from "./image-import.ts";
-import { readKit } from "./kits.ts";
+import { readKit, STYLES } from "./kits.ts";
 import {
   changeGameVariables,
   changeObject,
+  changePicture,
   changeScene,
   moveScene,
+  type PictureChange,
   removeObject,
   removeScene,
+  renewId,
 } from "./manage-project.ts";
 import { NewProjectDialog, type PickedLocation } from "./new-project.tsx";
 import { ObjectSettingsDialog } from "./object-dialog.tsx";
@@ -60,21 +66,25 @@ import {
   setImage,
   undo,
 } from "./open-project.ts";
+import { PictureDialog } from "./picture-dialog.tsx";
 import { PlayDialog } from "./play-dialog.tsx";
 import { gameToPlay } from "./play-game.ts";
 import type { PlayGame } from "./play-message.ts";
 import { Contents, Problems } from "./project-panels.tsx";
+import { findOriginal, keepPicture } from "./project-places.ts";
 import {
   type ProjectLocation,
   type ProjectStorage,
   ProjectStorageError,
 } from "./project-storage.ts";
 import { readImageHeader } from "./read-project.ts";
+import { createRecentList } from "./recent-list.ts";
+import type { RecentProject } from "./recent-projects.ts";
 import { SceneEditor } from "./scene-editor.tsx";
 import { checkImagePixels } from "./scene-view.ts";
 import { GameVariablesDialog } from "./variable-fields.tsx";
 import { MAX_ROWS } from "./variable-rows.ts";
-import { Home, Toolbar, type View } from "./window-frame.tsx";
+import { Toolbar, type View } from "./window-frame.tsx";
 import { newZipStorage, zipStorage } from "./zip-storage.ts";
 
 /** What a dialog creates, an object with a picture being given by its image, or changes. */
@@ -104,10 +114,12 @@ export function App() {
   /** Where new projects go, until the window closes. */
   const [place, setPlace] = createSignal<PickedLocation | undefined>(undefined);
   const [playing, setPlaying] = createSignal<PlayGame | undefined>(undefined);
+  /** The project whose picture is being changed: the one open, or one of the home page. */
+  const [pictured, setPictured] = createSignal<OpenProject | undefined>(undefined);
   /** A dialog shows its own errors, over the window. */
   const inDialog = () =>
     inEvents() ||
-    [edited(), creating(), sceneSettings(), objectSettings(), playing()].some(
+    [edited(), creating(), sceneSettings(), objectSettings(), playing(), pictured()].some(
       (what) => what !== undefined,
     );
 
@@ -223,10 +235,81 @@ export function App() {
       // The desktop app answers later, with a promise, unlike browsers.
       const question = "Open another project and lose the unsaved changes?";
       if (unsaved() && !(await window.confirm(question))) return;
-      setOpen(await read(storage));
+      const project = await read(storage);
+      const original = await findOriginal(project);
+      if (original !== undefined && (await window.confirm(copyQuestion(original)))) {
+        setOpen(renewId(project));
+        setStatus("This copy has a new ID: save it to keep it");
+      } else {
+        setOpen(project);
+        // A new zip is nowhere yet: saving it downloads it.
+        if (project.saved.files.has(MANIFEST_PATH)) void recentList.remember(project);
+      }
       opened = true;
     });
     return opened;
+  };
+
+  const copyQuestion = ({ name, where }: RecentProject) =>
+    `${toPrintable(name)} is already in ${toPrintable(where)}, with the same ID. Is the folder you open a copy of it? Fennec then gives the copy an ID of its own. Cancel if both are the same project.`;
+
+  const recentList = createRecentList({ run, openFrom });
+  onSettled(() => void recentList.reload());
+
+  const goHome = async () => {
+    const question = "Close the project and lose the unsaved changes?";
+    if (busy() || (unsaved() && !(await window.confirm(question)))) return;
+    setOpen(undefined);
+    setPickedScene(undefined);
+    setError("");
+    setStatus("");
+    setNotice("");
+    await recentList.reload();
+  };
+
+  /** Changes the picture of the project open, or of one of the home page, saved at once. */
+  const submitPicture = async (target: OpenProject, change: PictureChange) => {
+    let isDone = false;
+    await run(async () => {
+      const changed = await changePicture(target, change);
+      if (target === open()) setOpen(changed);
+      else {
+        const saved = await saveProject(changed);
+        await keepPicture(saved, saved.project?.scenes[0]);
+        await recentList.reload();
+        setStatus(`Changed the picture of ${saved.storage.name}`);
+      }
+      isDone = true;
+    });
+    return isDone;
+  };
+
+  const recentActions = {
+    get recent() {
+      return recentList.recent();
+    },
+    onOpen: (project: RecentProject) => {
+      if (project.place.kind === "zip") pickZip(openZip);
+      else void recentList.open(project);
+    },
+    onLocate: recentList.locate,
+    onPin: recentList.pin,
+    onForget: recentList.forget,
+    onShowFolder: recentList.showFolder,
+    onChangePicture: (project: RecentProject) =>
+      run(async () => {
+        setPictured(await recentList.read(project));
+      }),
+    onRemovePicture: (project: RecentProject) =>
+      run(async () => {
+        const target = await recentList.read(project);
+        const isAutomatic = target.project?.manifest.automaticPicture !== false;
+        const saved = await saveProject(
+          await changePicture(target, { picture: "none", isAutomatic }),
+        );
+        await keepPicture(saved, saved.project?.scenes[0]);
+        await recentList.reload();
+      }),
   };
 
   const openZip = (file: File) =>
@@ -265,6 +348,10 @@ export function App() {
       return false;
     }
     setPickedScene(undefined);
+    const current = open();
+    if (location !== undefined && current !== undefined) {
+      void recentList.remember(current, current.project?.scenes[0]);
+    }
     setStatus(`Created ${location?.pathOf(project.slug) ?? project.name}`);
     return true;
   };
@@ -394,8 +481,12 @@ export function App() {
     run(async () => {
       const current = open();
       if (current === undefined) return;
-      setOpen(await saveProject(current));
+      const shown = scene();
+      const saved = await saveProject(current);
+      setOpen(saved);
       setStatus(`Saved ${current.storage.name}`);
+      // After the save, which it can neither delay nor fail.
+      void recentList.remember(saved, shown);
     });
 
   /** Plays from the beginning of a scene. */
@@ -478,7 +569,7 @@ export function App() {
 
   return (
     <>
-      <Show when={open()} fallback={<Home {...openActions} />}>
+      <Show when={open()} fallback={<Home {...openActions} {...recentActions} />}>
         {(current) => (
           <>
             <Toolbar
@@ -486,6 +577,7 @@ export function App() {
               open={current()}
               view={view()}
               onView={setView}
+              onHome={goHome}
               onUndo={() => edit(undo)}
               onRedo={() => edit(redo)}
               onSave={save}
@@ -503,6 +595,10 @@ export function App() {
                     onImport={importImage}
                     onEditImage={editImage}
                     onGameVariables={() => startCreating("variables")}
+                    onPicture={() => {
+                      setError("");
+                      setPictured(current());
+                    }}
                     onNewScene={() => startCreating("scene")}
                     onEditScene={(id) =>
                       showSettings(project().scenes.find(({ definition }) => definition.id === id))
@@ -641,6 +737,22 @@ export function App() {
           onClose={() => stopCreating("project")}
           onSubmit={newProject}
         />
+      </Show>
+      <Show when={pictured()} keyed>
+        {(target) => {
+          const { picture, automaticPicture } = target.project?.manifest ?? {};
+          const style = target.project?.scenes[0]?.definition.style;
+          return (
+            <PictureDialog
+              picture={picture === undefined ? undefined : target.current.images.get(picture)}
+              isAutomatic={automaticPicture !== false}
+              icon={STYLES.find(({ id }) => id === style)?.icon ?? "image"}
+              error={error()}
+              onClose={() => setPictured((now) => (now === target ? undefined : now))}
+              onSubmit={(change) => submitPicture(target, change)}
+            />
+          );
+        }}
       </Show>
       <Show when={creating() === "scene" ? open()?.project : undefined}>
         {(project) => (

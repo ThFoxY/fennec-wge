@@ -65,7 +65,11 @@ To try it, open the folder `apps/demo/project`, or a zip of it.
 | File                                  | Role                                                                      |
 | ------------------------------------- | ------------------------------------------------------------------------- |
 | `app.tsx`, `image-dialog.tsx`         | The window, and the dialog that imports an image or changes its settings  |
-| `window-frame.tsx`                    | The home page, and the bar at the top                                     |
+| `window-frame.tsx`                    | The bar at the top, and the buttons that open a project                   |
+| `home.tsx`, `home.css`, `links.tsx`   | The home page: the projects opened on this device, and links              |
+| `recent-list.ts`, `recent-projects.ts`, `project-places.ts` | What the home page does with projects, the list the browser keeps, and where they are |
+| `picture-dialog.tsx`, `project-picture.ts` | The dialog that changes the picture of a project, and the pictures taken of scenes |
+| `menu.tsx`                            | The menu behind three dots                                                |
 | `icon.tsx`, `icons/`                  | Icons from Lucide, and buttons with an icon                               |
 | `object-thumbnail.tsx`                | The picture of an object in lists, and the icon of its type               |
 | `style.css`, `frame.css`, `events.css`, `event-lines.css`, `fonts.css` | Colors and controls, the window and the scene, the events, and the fonts |

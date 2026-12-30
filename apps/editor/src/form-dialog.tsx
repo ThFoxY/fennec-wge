@@ -9,6 +9,8 @@ export function FormDialog(props: {
   readonly submitDisabled?: boolean;
   /** Adds a button that removes what the dialog changes, and closes as `onSubmit` does. */
   readonly onRemove?: (() => unknown) | undefined;
+  /** What that button says, when `Remove` is not clear. */
+  readonly removeLabel?: string;
   /** Why the last submit failed, or `""`. */
   readonly error: string;
   /** Closes the dialog when it gives `true`: the browser then gives the focus back. */
@@ -50,7 +52,7 @@ export function FormDialog(props: {
                     if ((await remove()()) === true) dialog?.close();
                   }}
                 >
-                  Remove
+                  {props.removeLabel ?? "Remove"}
                 </button>
               )}
             </Show>

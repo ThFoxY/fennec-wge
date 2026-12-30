@@ -24,7 +24,7 @@ export const NOTHING_MOVED: ReadonlyMap<string, Partial<Rectangle>> = new Map();
 export const NOTHING_SELECTED: ReadonlySet<string> = new Set();
 
 /** Measures a text as the renderer draws it. */
-function measureText(text: string, fontSize: number): Size {
+export function measureText(text: string, fontSize: number): Size {
   const context = document.createElement("canvas").getContext("2d");
   const lines = text.split("\n");
   if (context !== null) context.font = `${fontSize}px sans-serif`;

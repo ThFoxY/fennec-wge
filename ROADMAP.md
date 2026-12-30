@@ -229,7 +229,8 @@ particles, transitions, 3D, mobile export, third-party plugins, AI assistant.
   [0077](docs/adr/0077-event-editor-grid.md) (the event grid),
   [0083](docs/adr/0083-project-identity.md), [0084](docs/adr/0084-create-projects-in-their-own-folder.md)
   and [0088](docs/adr/0088-scene-styles.md) (new projects),
-  [0087](docs/adr/0087-scene-order-and-main-scene.md) (order of scenes); scene changes; object
+  [0087](docs/adr/0087-scene-order-and-main-scene.md) (order of scenes),
+  [0085](docs/adr/0085-recent-projects.md) and [0086](docs/adr/0086-project-picture.md) (home page); scene changes; object
   creation and timers; the mouse.
 - **Acceptance test:** make a small platform game with a score, a "Lost" screen and a "Play
   again" button, without writing code.

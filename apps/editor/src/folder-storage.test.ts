@@ -6,6 +6,7 @@ function memoryFolder(paths: readonly string[], links: readonly string[] = []) {
   const read: string[] = [];
   const access: FolderAccess = {
     name: "game",
+    place: { kind: "zip" },
     maxSize: 1000,
     async readFolder(folder) {
       const prefix = folder === "" ? "" : `${folder}/`;

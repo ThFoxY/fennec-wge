@@ -4,11 +4,13 @@ import { addScene } from "./create-project.ts";
 import {
   changeGameVariables,
   changeObject,
+  changePicture,
   changeScene,
   moveScene,
   type ObjectChange,
   removeObject,
   removeScene,
+  renewId,
 } from "./manage-project.ts";
 import { memoryStorage } from "./memory-storage.fixture.ts";
 import { type OpenProject, openProject, saveProject, undo } from "./open-project.ts";
@@ -424,5 +426,49 @@ describe("removeScene", () => {
     const text = toCanonicalJson({ ...replay, ticks: 10 });
     const { open } = await sample({ "replays/lost.replay.json": text });
     expect(() => removeScene(open, id)).toThrow("Remove them first: replays/lost.replay.json");
+  });
+});
+
+describe("changePicture", () => {
+  const manifestOf = ({ project }: OpenProject) => project?.manifest;
+  const picture = {
+    name: "Fennec.PNG",
+    content: new Blob([sampleFiles().get("assets/sprites/fennec.png") ?? ""]),
+  };
+
+  it("adds the image and names it, as one step to undo", async () => {
+    const { open } = await sample();
+    const once = await changePicture(open, { picture, isAutomatic: true });
+    expect(manifestOf(once)?.picture).toBe("assets/fennec.png");
+    expect(once.problems).toEqual([]);
+    expect(manifestOf(undo(once))).toEqual(manifestOf(open));
+    expect(undo(once).current.images.has("assets/fennec.png")).toBe(false);
+    // Another picture never replaces an image of the project.
+    const twice = await changePicture(once, { picture, isAutomatic: true });
+    expect(manifestOf(twice)?.picture).toBe("assets/fennec-2.png");
+    const saved = await saveProject(twice);
+    expect(manifestOf(saved)?.picture).toBe("assets/fennec-2.png");
+  });
+
+  it("goes back to the automatic one, or to none", async () => {
+    const { open } = await sample();
+    const chosen = await changePicture(open, { picture, isAutomatic: true });
+    const removed = await changePicture(chosen, { picture: "none", isAutomatic: true });
+    expect(manifestOf(removed)).toEqual(manifestOf(open));
+    const off = await changePicture(chosen, { picture: "kept", isAutomatic: false });
+    expect(manifestOf(off)).toMatchObject({
+      picture: "assets/fennec.png",
+      automaticPicture: false,
+    });
+  });
+});
+
+describe("renewId", () => {
+  it("changes the ID and nothing else", async () => {
+    const { open } = await sample();
+    const copy = renewId(open);
+    const before = open.project?.manifest;
+    expect(copy.project?.manifest.id).not.toBe(before?.id);
+    expect({ ...copy.project?.manifest, id: before?.id }).toEqual(before);
   });
 });

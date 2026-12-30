@@ -3,7 +3,9 @@
 The Fennec desktop app: a Tauri 2 shell around the [web editor](../editor/README.md), which
 opens and saves project folders on Windows, macOS and Linux
 ([ADR-0012](../../docs/adr/0012-tauri-for-desktop.md)). It has no logic of its own: the
-editor does the work, with Tauri's plugins for the folder picker and the files.
+editor does the work, with Tauri's plugins for the folder picker and the files. The shell
+keeps the paths of recent projects itself: the page asks for a project by its ID, never by a path
+([ADR-0085](../../docs/adr/0085-recent-projects.md)).
 
 |           |                                                                                    |
 | --------- | ---------------------------------------------------------------------------------- |
@@ -28,6 +30,8 @@ The first build compiles Tauri and takes several minutes.
 | Path                                | Role                                                              |
 | ----------------------------------- | ----------------------------------------------------------------- |
 | `src-tauri/src/main.rs`             | Opens the window, keeps it on the editor and loads the plugins    |
+| `src-tauri/src/recent.rs`           | Remembers where recent projects are, and gives access to one      |
+| `src-tauri/src/pages.rs`            | Opens the pages of Fennec, or a folder, outside the window        |
 | `src-tauri/tauri.conf.json`         | Window, build commands, icons                                     |
 | `src-tauri/capabilities/main.json`  | What the page may ask of the system; keep it as short as possible |
 | `src-tauri/icons/`                  | `icon.svg` and the files `tauri icon` makes from it  |

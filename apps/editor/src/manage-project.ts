@@ -10,6 +10,8 @@ import {
   type SheetRenames,
 } from "@fennec-wge/compiler";
 import {
+  createId,
+  DEFAULT_IMAGE_SETTINGS,
   type Instance,
   type ObjectDefinition,
   type Project,
@@ -19,7 +21,8 @@ import {
   scenePaths,
 } from "@fennec-wge/format";
 import { editNamed, editNamedObject, type NewScene } from "./create-project.ts";
-import { editProject, type OpenProject } from "./open-project.ts";
+import { freeImagePath } from "./image-import.ts";
+import { editProject, type OpenProject, setImage } from "./open-project.ts";
 import { ProjectStorageError } from "./project-storage.ts";
 import { renamedRows, toVariables, type VariableRow } from "./variable-rows.ts";
 
@@ -109,6 +112,47 @@ export function changeGameVariables(open: OpenProject, rows: readonly VariableRo
     manifest: { ...project.manifest, variables },
   }));
 }
+
+/** What the user may change about the picture of a project (docs/adr/0086). */
+export interface PictureChange {
+  /** The image chosen, by the name of its file; `"none"` removes the one chosen before. */
+  readonly picture: { readonly name: string; readonly content: Blob } | "kept" | "none";
+  /** Whether saving takes a picture of the scene, while none is chosen. */
+  readonly isAutomatic: boolean;
+}
+
+/** Changes the picture of a project. The image it had stays: an object may show it. */
+export async function changePicture(
+  open: OpenProject,
+  { picture: chosen, isAutomatic }: PictureChange,
+): Promise<OpenProject> {
+  let withImage = open;
+  let path = chosen === "none" ? undefined : open.project?.manifest.picture;
+  if (typeof chosen === "object") {
+    path = freeImagePath(chosen.name, open.current.files.keys());
+    withImage = await setImage(open, path, chosen.content, DEFAULT_IMAGE_SETTINGS);
+  }
+  const changed = editProject(withImage, (project) => {
+    const { picture: _picture, automaticPicture: _automatic, ...manifest } = project.manifest;
+    return {
+      ...project,
+      manifest: {
+        ...manifest,
+        ...(path === undefined ? {} : { picture: path }),
+        ...(isAutomatic ? {} : { automaticPicture: false as const }),
+      },
+    };
+  });
+  // One step to undo, for the image and what names it.
+  return withImage === open ? changed : { ...changed, past: withImage.past };
+}
+
+/** Gives a project an ID of its own, for a copy of another one. */
+export const renewId = (open: OpenProject): OpenProject =>
+  editProject(open, (project) => ({
+    ...project,
+    manifest: { ...project.manifest, id: createId() },
+  }));
 
 /** Most files, and lines of each, that a refusal lists. */
 const MAX_LISTED = 10;

@@ -1,4 +1,4 @@
-/** What is around the project: the home page, and the bar at the top (docs/adr/0093). */
+/** The bar at the top (docs/adr/0093), and the buttons it shares with the home page. */
 import { isTauri } from "@tauri-apps/api/core";
 import { For, Show } from "solid-js";
 import { canPickFolder } from "./browser-files.ts";
@@ -14,17 +14,19 @@ const VIEWS = [
 ] as const;
 export type View = (typeof VIEWS)[number]["view"];
 
-interface OpenActions {
+/** The ways to start or open a project. */
+export interface OpenActions {
   readonly busy: boolean;
   readonly onNew: () => void;
   readonly onOpenFolder: () => void;
   readonly onOpenZip: (file: File) => void;
 }
 
-const MARK = `${import.meta.env.BASE_URL}icon.svg`;
+/** The address of the icon of Fennec. */
+export const MARK = `${import.meta.env.BASE_URL}icon.svg`;
 
 /** The buttons that open a project, on the home page or in the bar. */
-function OpenButtons(props: OpenActions & { readonly showLabel: boolean }) {
+export function OpenButtons(props: OpenActions & { readonly showLabel: boolean }) {
   return (
     <>
       <IconButton
@@ -58,36 +60,14 @@ function OpenButtons(props: OpenActions & { readonly showLabel: boolean }) {
   );
 }
 
-/** The window before a project is open. */
-export function Home(props: OpenActions) {
-  return (
-    <main class="home">
-      <nav aria-label="Projects">
-        <h1>
-          <img src={MARK} alt="" />
-          Fennec
-        </h1>
-        <OpenButtons {...props} showLabel />
-      </nav>
-      <section class="welcome">
-        <Icon name="folder-open" />
-        <h2>Create or open a project to start</h2>
-        <p>
-          {canPickFolder()
-            ? "A Fennec project is a folder: pick the one that holds fennec.json."
-            : "A Fennec project is a folder. This browser does not let Fennec save into one, so open a zip of it instead; saving downloads a new zip. To work directly in the folder, use Chrome or Edge."}
-        </p>
-      </section>
-    </main>
-  );
-}
-
 /** The bar at the top: projects at the left, what is edited at the center, playing at the right. */
 export function Toolbar(
   props: OpenActions & {
     readonly open: OpenProject;
     readonly view: View;
     readonly onView: (view: View) => void;
+    /** Closes the project and goes back to the list of projects. */
+    readonly onHome: () => void;
     readonly onUndo: () => void;
     readonly onRedo: () => void;
     readonly onSave: () => void;
@@ -104,6 +84,12 @@ export function Toolbar(
         <h1>
           <img src={MARK} alt="Fennec" />
         </h1>
+        <IconButton
+          icon="house"
+          label="All projects"
+          disabled={props.busy}
+          onClick={props.onHome}
+        />
         <OpenButtons {...props} showLabel={false} />
         <p class="detail">{props.open.storage.name}</p>
       </div>
