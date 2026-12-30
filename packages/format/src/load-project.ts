@@ -503,8 +503,10 @@ function validateInstances(
 }
 
 function toProject(located: LocatedProject, documents: ReadonlyMap<string, JsonValue>): Project {
-  const scenes = [...located.scenes].sort((a, b) =>
-    a.definition.value.id < b.definition.value.id ? -1 : 1,
+  // Two scenes have the same place after some Git merges: the ID decides, for everyone alike.
+  const scenes = [...located.scenes].sort(
+    ({ definition: { value: a } }, { definition: { value: b } }) =>
+      a.order - b.order || (a.id < b.id ? -1 : 1),
   );
   const functions = documents.get(SHARED_FUNCTIONS_PATH);
   return {

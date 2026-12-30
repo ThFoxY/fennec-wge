@@ -74,9 +74,10 @@ export type NewLabel = { readonly name: string; readonly size: number; readonly 
   | { readonly type: "fennec.counter"; readonly value: number }
 );
 
-function toScene(scene: NewScene, id: string): ProjectScene {
+function toScene(scene: NewScene, id: string, order: number): ProjectScene {
   const layers = [{ id: createId(), name: "Main", followsCamera: true }];
-  return { definition: { ...scene, id, folder: "", layers, variables: {} }, instances: [] };
+  const definition = { ...scene, id, style: "2d" as const, order, layers, variables: {} };
+  return { definition, instances: [] };
 }
 
 /** Why a project cannot be created. No project opens to show the file, so the message names it. */
@@ -111,18 +112,24 @@ export async function createProject(
   // when the project made here is only in memory.
   if (found.problems[0] !== undefined) throw refusal(found.problems[0]);
   const { width, height } = settings;
-  const startSceneId = createId();
   const scene = { name: "Level 1", width, height, backgroundColor: DEFAULT_BACKGROUND };
   const project: Project = {
     manifest: {
       formatVersion: CURRENT_FORMAT_VERSION,
+      id: createId(),
+      slug: zipFolder(name),
       name,
-      startSceneId,
+      author: "",
+      description: "",
+      version: "0.1.0",
+      copyright: "",
+      gameType: "empty",
+      multiplayer: false,
       settings,
       variables: {},
     },
     objects: [],
-    scenes: [toScene(scene, startSceneId)],
+    scenes: [toScene(scene, createId(), 1)],
     images: [...found.images.keys()]
       .filter((path) => !found.files.has(imageSettingsPath(path)))
       .map((path) => ({ path, settings: DEFAULT_IMAGE_SETTINGS })),
@@ -171,11 +178,14 @@ export function editNamedObject(
   return editNamed(open, name, change);
 }
 
-/** Adds an empty scene, with one layer. */
+/** Adds an empty scene, with one layer, after the others. */
 export function addScene(open: OpenProject, scene: NewScene, id = createId()): OpenProject {
   return editNamed(open, scene.name, (project) => ({
     ...project,
-    scenes: [...project.scenes, toScene(scene, id)],
+    scenes: [
+      ...project.scenes,
+      toScene(scene, id, (project.scenes.at(-1)?.definition.order ?? 0) + 1),
+    ],
   }));
 }
 

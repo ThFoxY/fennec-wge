@@ -1,6 +1,5 @@
 {
   "backgroundColor": "#8fd3f4",
-  "folder": "",
   "height": 270,
   "id": "fy8nu40ugzec",
   "layers": [
@@ -26,6 +25,8 @@
     }
   ],
   "name": "Desert",
+  "order": 1,
+  "style": "2d",
   "variables": {
     "gems": 0
   },

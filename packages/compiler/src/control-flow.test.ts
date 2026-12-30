@@ -90,7 +90,6 @@ const PATH = "scenes/main/main.events";
 const DATA: GameData = {
   manifest: {
     name: "Test",
-    startSceneId: "scene0000001",
     settings: { width: 100, height: 100, textureFiltering: "pixel" },
     variables: GAME_VARIABLES,
   },

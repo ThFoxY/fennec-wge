@@ -5,7 +5,7 @@
 import * as v from "valibot";
 import type { JsonValue } from "./canonical-json.ts";
 import { ID_PATTERN } from "./id.ts";
-import { folderError, labelError, MAX_NAME_LENGTH, nameError } from "./names.ts";
+import { folderError, labelError, MAX_NAME_LENGTH, nameError, slugError } from "./names.ts";
 
 /** Format version written by this version of Fennec. */
 export const CURRENT_FORMAT_VERSION = 1;
@@ -36,9 +36,22 @@ export interface ProjectSettings {
 /** The project manifest, `fennec.json`. */
 export interface ProjectManifest {
   readonly formatVersion: number;
+  /** Given when the project is created, and never changed (docs/adr/0083). */
+  readonly id: string;
+  /** Name of the project's folder and repository, never changed. */
+  readonly slug: string;
+  /** Name shown in the editor and in the window of the game. */
   readonly name: string;
-  /** ID of the scene the game starts with. */
-  readonly startSceneId: string;
+  readonly author: string;
+  /** What the game is about, on one line of at most 160 characters. */
+  readonly description: string;
+  /** Version of the game, such as `0.1.0`. */
+  readonly version: string;
+  readonly copyright: string;
+  /** The kit the project started from, such as `platformer`. It limits nothing (docs/adr/0088). */
+  readonly gameType: string;
+  /** True once a multiplayer module is added. */
+  readonly multiplayer: boolean;
   readonly settings: ProjectSettings;
   /** Game variables: one set for the whole game. */
   readonly variables: Variables;
@@ -81,11 +94,20 @@ export interface Layer {
   readonly followsCamera: boolean;
 }
 
+/** What scenes can look like (docs/adr/0088): each style has its own objects. */
+export const SCENE_STYLES = ["2d"] as const;
+
+/** The style of a scene. */
+export type SceneStyle = (typeof SCENE_STYLES)[number];
+
 /** A scene's settings, `scenes/<slug>/scene.json`. */
 export interface SceneDefinition {
   readonly id: string;
   readonly name: string;
-  readonly folder: string;
+  /** Chosen when the scene is created, and never changed. */
+  readonly style: SceneStyle;
+  /** Place among the scenes: the game starts with the one of the lowest (docs/adr/0087). */
+  readonly order: number;
   /** Scene size, in pixels. */
   readonly width: number;
   readonly height: number;
@@ -275,12 +297,45 @@ const VariablesSchema = v.pipe(
   }),
 );
 
+/** Longest description, author or copyright. */
+export const MAX_LINE_LENGTH = 160;
+
+/** A text on one line, which may be empty. */
+const LineSchema = v.pipe(
+  v.string(),
+  v.maxLength(MAX_LINE_LENGTH, `Expected at most ${MAX_LINE_LENGTH} characters`),
+  v.regex(/^\P{Cc}*$/u, "Expected one line, without control characters"),
+);
+
+const SlugSchema = v.pipe(
+  v.string(),
+  v.rawCheck(({ dataset, addIssue }) => {
+    if (!dataset.typed) return;
+    const error = slugError(dataset.value);
+    if (error !== undefined) addIssue({ message: `The slug ${error}` });
+  }),
+);
+
 /** Schema of `fennec.json`. */
 export const ProjectManifestSchema: v.GenericSchema<unknown, ProjectManifest> = jsonObject({
   // Loading checks the version and migrates first (docs/adr/0039); here it only has to be valid.
   formatVersion: v.pipe(v.number(), v.integer(), v.minValue(1)),
+  id: IdSchema,
+  slug: SlugSchema,
   name: LabelSchema,
-  startSceneId: IdSchema,
+  author: LineSchema,
+  description: LineSchema,
+  version: v.pipe(
+    v.string(),
+    v.regex(/^\d{1,5}\.\d{1,5}\.\d{1,5}$/, 'Expected a version such as "0.1.0"'),
+  ),
+  copyright: LineSchema,
+  gameType: v.pipe(
+    v.string(),
+    v.maxLength(MAX_NAME_LENGTH, `Expected at most ${MAX_NAME_LENGTH} characters`),
+    v.regex(/^[a-z][a-z0-9-]*$/, 'Expected a type of game such as "platformer"'),
+  ),
+  multiplayer: v.boolean(),
   settings: jsonObject({
     width: sizeSchema(16_384),
     height: sizeSchema(16_384),
@@ -360,7 +415,8 @@ export const ObjectDefinitionSchema: v.GenericSchema<unknown, ObjectDefinition> 
 export const SceneDefinitionSchema: v.GenericSchema<unknown, SceneDefinition> = jsonObject({
   id: IdSchema,
   name: NameSchema,
-  folder: FolderSchema,
+  style: v.picklist(SCENE_STYLES, `Expected one of: ${SCENE_STYLES.join(", ")}`),
+  order: v.pipe(v.number(), v.finite()),
   width: sizeSchema(MAX_SIZE),
   height: sizeSchema(MAX_SIZE),
   backgroundColor: v.pipe(

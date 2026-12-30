@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { folderError, labelError, MAX_NAME_LENGTH, nameError, toSlug } from "./names.ts";
+import { folderError, labelError, MAX_NAME_LENGTH, nameError, slugError, toSlug } from "./names.ts";
 
 describe("toSlug", () => {
   it.each([
@@ -56,6 +56,25 @@ describe("nameError", () => {
 
   it("rejects a name that gives an empty slug", () => {
     expect(nameError("プレイヤー")).toMatch(/Latin letter or digit/);
+  });
+});
+
+describe("slugError", () => {
+  it.each(["a", "moon-garden-2", "2048", "a".repeat(64)])("accepts %j", (slug) => {
+    expect(slugError(slug)).toBeUndefined();
+  });
+
+  it.each([
+    ["", /empty/],
+    ["Moon", /only a to z/],
+    ["moon--garden", /single hyphens/],
+    ["-moon", /only a to z/],
+    ["moon/garden", /only a to z/],
+    ["..", /only a to z/],
+    ["a".repeat(65), /at most 64/],
+    ["con", /Windows reserves/],
+  ])("rejects %j", (slug, message) => {
+    expect(slugError(slug)).toMatch(message);
   });
 });
 

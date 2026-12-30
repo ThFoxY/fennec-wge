@@ -47,6 +47,20 @@ export function nameError(name: string): string | undefined {
   return undefined;
 }
 
+/**
+ * Explains why a slug, the name of a project's folder and repository, is invalid, or returns
+ * undefined if it is valid (docs/adr/0083).
+ */
+export function slugError(slug: string): string | undefined {
+  if (slug === "") return "must not be empty";
+  if (slug.length > MAX_NAME_LENGTH) return `must be at most ${MAX_NAME_LENGTH} characters long`;
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    return "takes only a to z, 0 to 9, and single hyphens between them";
+  }
+  if (WINDOWS_RESERVED_NAMES.test(slug)) return "is a name that Windows reserves";
+  return undefined;
+}
+
 /** File names Windows cannot create, whatever the extension. */
 const WINDOWS_RESERVED_NAMES = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
 

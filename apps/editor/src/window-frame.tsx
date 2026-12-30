@@ -96,6 +96,8 @@ export function Toolbar(
     readonly onPlayGame: () => void;
   },
 ) {
+  /** A project with errors has none to show, but its button says what to fix. */
+  const hasNoScene = () => props.open.project?.scenes.length === 0;
   return (
     <header class="toolbar">
       <div class="tools">
@@ -146,7 +148,7 @@ export function Toolbar(
           label="Play scene"
           showLabel
           class="round"
-          disabled={props.busy}
+          disabled={props.busy || hasNoScene()}
           onClick={props.onPlayScene}
         />
         <IconButton
@@ -154,7 +156,7 @@ export function Toolbar(
           label="Play game"
           showLabel
           class="round play-game"
-          disabled={props.busy}
+          disabled={props.busy || hasNoScene()}
           onClick={props.onPlayGame}
         />
       </div>

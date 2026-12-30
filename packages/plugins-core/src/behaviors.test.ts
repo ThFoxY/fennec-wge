@@ -57,7 +57,6 @@ function level(
   return {
     manifest: {
       name: "Test",
-      startSceneId: "scene0000001",
       settings: { width: 320, height: 180, textureFiltering: "pixel" },
     },
     objects: [

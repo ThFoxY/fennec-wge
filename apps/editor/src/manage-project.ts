@@ -158,6 +158,46 @@ export function removeObject(open: OpenProject, objectId: string): OpenProject {
   });
 }
 
+/**
+ * Puts a scene at a place among the others, from 0 (docs/adr/0087): the game starts with the
+ * first one. Only its own number changes, so that two people can each move a scene.
+ */
+function placeScene(
+  scenes: readonly ProjectScene[],
+  sceneId: string,
+  place: number,
+): readonly ProjectScene[] {
+  const from = scenes.findIndex(({ definition }) => definition.id === sceneId);
+  const scene = scenes[from];
+  if (scene === undefined || from === place) return scenes;
+  const others = scenes.toSpliced(from, 1);
+  const before = others[place - 1]?.definition.order;
+  const after = others[place]?.definition.order;
+  const order =
+    before === undefined
+      ? (after ?? 2) - 1
+      : after === undefined
+        ? before + 1
+        : before + (after - before) / 2;
+  const withOrder = ({ definition, ...rest }: ProjectScene, newOrder: number) => ({
+    ...rest,
+    definition: { ...definition, order: newOrder },
+  });
+  const moved = others.toSpliced(place, 0, withOrder(scene, order));
+  const isBetween = (before ?? -Infinity) < order && order < (after ?? Infinity);
+  // No number is left between the two, or a Git merge gave both the same.
+  return isBetween ? moved : moved.map((other, index) => withOrder(other, index + 1));
+}
+
+/** Moves a scene to a place among the others, from 0; the nearest one when there is none. */
+export function moveScene(open: OpenProject, sceneId: string, place: number): OpenProject {
+  return editProject(open, (project) => {
+    const last = project.scenes.length - 1;
+    const scenes = placeScene(project.scenes, sceneId, Math.max(0, Math.min(place, last)));
+    return { ...project, scenes };
+  });
+}
+
 /** Changes the settings and variables of a scene, and may make the game start with it. */
 export function changeScene(
   open: OpenProject,
@@ -169,26 +209,20 @@ export function changeScene(
   const { definition } = sceneOf(open.project, sceneId);
   const variables = toVariables(rows);
   const sceneVariables = renamedRows(rows, Object.keys(definition.variables));
-  return editNamed(open, change.name, (project) => ({
-    ...project,
-    manifest: isStart ? { ...project.manifest, startSceneId: sceneId } : project.manifest,
-    scenes: renameInEvents(project, { sceneVariables }, sceneId).scenes.map((scene) =>
+  return editNamed(open, change.name, (project) => {
+    const scenes = renameInEvents(project, { sceneVariables }, sceneId).scenes.map((scene) =>
       scene.definition.id === sceneId
         ? { ...scene, definition: { ...scene.definition, ...change, variables } }
         : scene,
-    ),
-  }));
+    );
+    return { ...project, scenes: isStart ? placeScene(scenes, sceneId, 0) : scenes };
+  });
 }
 
-/** Removes a scene, its instances and its events. Refuses one the game or a replay starts with. */
+/** Removes a scene, its instances and its events. Refuses one that a replay starts in. */
 export function removeScene(open: OpenProject, sceneId: string): OpenProject {
   const { name } = sceneOf(open.project, sceneId).definition;
   return editProject(open, (project) => {
-    if (project.manifest.startSceneId === sceneId) {
-      throw new ProjectStorageError(
-        `The game starts with ${name}, so it cannot be removed. Make it start with another scene first`,
-      );
-    }
     const replays = (project.replays ?? []).filter((replay) => replay.sceneId === sceneId);
     if (replays.length > 0) {
       throw new ProjectStorageError(

@@ -82,6 +82,11 @@ export const PROBLEM_CODES = {
     fixable: true,
     summary: "The project uses an older format version.",
   },
+  "no-scene": {
+    severity: "warning",
+    fixable: false,
+    summary: "The project has no scene, so the game cannot be played.",
+  },
   "generated-file": {
     severity: "warning",
     fixable: true,

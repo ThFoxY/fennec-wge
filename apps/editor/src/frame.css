@@ -139,6 +139,15 @@ button.play-game:hover:not(:disabled) {
   visibility: hidden;
 }
 
+/* Says what an edit changed, at the bottom where nothing is edited. */
+.toast.notice {
+  top: auto;
+  bottom: 2.5rem;
+  border-color: var(--line);
+  color: var(--text);
+  background: var(--raised);
+}
+
 .home {
   display: grid;
   grid-template-columns: 16.25rem minmax(0, 1fr);
@@ -297,6 +306,35 @@ button.play-game:hover:not(:disabled) {
 .group .row > .icon,
 .start-scene {
   color: var(--muted);
+}
+
+.scene-list .place {
+  min-width: 1ch;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+/* Where the scene dragged would go. */
+.scene-list .drop-before {
+  box-shadow: 0 -2px 0 var(--accent);
+}
+
+.scene-list .drop-after {
+  box-shadow: 0 2px 0 var(--accent);
+}
+
+.no-scene {
+  display: grid;
+  gap: 0.75rem;
+  grid-column: 2 / -1;
+  place-content: center;
+  justify-items: center;
+  color: var(--muted);
+}
+
+.no-scene h2 {
+  font-size: 1.125rem;
+  color: var(--text);
 }
 
 .problems-panel {

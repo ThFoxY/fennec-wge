@@ -173,7 +173,7 @@ describe("fennec check", () => {
     const folder = sampleCopy();
     editFile(folder, "fennec.json", '"width": 480', '"width": 480.0');
     expect((await run(["check", folder])).stdout).toEqual([
-      "fennec.json:7  error  not-canonical  This file is not in canonical form; first difference at line 7. Run fennec format to fix it",
+      "fennec.json:13  error  not-canonical  This file is not in canonical form; first difference at line 13. Run fennec format to fix it",
       "1 error, 0 warnings. Run fennec format to fix the fixable ones.",
     ]);
   });
@@ -407,13 +407,18 @@ describe("fennec format", () => {
 
   it("changes nothing when an error cannot be fixed", async () => {
     const folder = sampleCopy();
-    editFile(folder, "fennec.json", '"4hx2k9q7wm3a"', '"000000000000"');
+    editFile(
+      folder,
+      "scenes/level-1/instances.jsonl",
+      '"objectId":"g7r0u6n1d4wv"',
+      '"objectId":"000000000000"',
+    );
     editFile(folder, "objects/ground.object.json", '"cell": 0', '"cell": 0.0');
     const before = readFolderFiles(folder);
     expect(await run(["format", folder])).toEqual({
       code: EXIT_CODES.problems,
       stdout: [
-        'fennec.json:9:19  error  broken-reference  The start scene "000000000000" does not exist',
+        'scenes/level-1/instances.jsonl:1:58  error  broken-reference  The instance "1q2w3e4r5t6y" uses the object "000000000000", which does not exist',
         "Nothing was changed: fix the errors above first, then run fennec format again.",
       ],
       stderr: [],

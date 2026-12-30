@@ -27,6 +27,7 @@ import house from "./icons/house.svg?raw";
 import image from "./icons/image.svg?raw";
 import imageUp from "./icons/image-up.svg?raw";
 import infinityIcon from "./icons/infinity.svg?raw";
+import info from "./icons/info.svg?raw";
 import keyboard from "./icons/keyboard.svg?raw";
 import layers from "./icons/layers.svg?raw";
 import list from "./icons/list.svg?raw";
@@ -87,6 +88,7 @@ const ICONS = {
   image,
   "image-up": imageUp,
   infinity: infinityIcon,
+  info,
   keyboard,
   layers,
   list,

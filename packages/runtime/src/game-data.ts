@@ -122,7 +122,6 @@ export interface GameScene {
 export interface GameData {
   readonly manifest: {
     readonly name: string;
-    readonly startSceneId: string;
     readonly settings: {
       /** Game resolution, in pixels: the size of the screen in game pixels. */
       readonly width: number;
@@ -133,6 +132,7 @@ export interface GameData {
     readonly variables?: GameVariables;
   };
   readonly objects: readonly GameObject[];
+  /** In their order: a game starts with the first one, unless told otherwise. */
   readonly scenes: readonly GameScene[];
   readonly images: readonly GameImage[];
 }

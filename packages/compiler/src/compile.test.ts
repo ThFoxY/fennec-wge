@@ -236,7 +236,6 @@ describe("name and argument checks", () => {
 const DATA: GameData = {
   manifest: {
     name: "Test",
-    startSceneId: "scene0000001",
     settings: { width: 100, height: 100, textureFiltering: "pixel" },
   },
   objects: CONTEXT.objects.slice(0, 3).map((object) => ({ ...object, properties: {} })),

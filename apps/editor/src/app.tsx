@@ -35,6 +35,7 @@ import {
   changeGameVariables,
   changeObject,
   changeScene,
+  moveScene,
   removeObject,
   removeScene,
 } from "./manage-project.ts";
@@ -79,6 +80,8 @@ export function App() {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
   const [status, setStatus] = createSignal("");
+  /** What the last edit changed that the user may not expect: "Undo" stands beside it. */
+  const [notice, setNotice] = createSignal("");
   const [edited, setEdited] = createSignal<EditedImage | undefined>(undefined);
   const [creating, setCreating] = createSignal<Creating>(undefined);
   /** The scene or object whose settings are open, as it was when they opened. */
@@ -96,12 +99,12 @@ export function App() {
     );
 
   const [pickedScene, setPickedScene] = createSignal<string | undefined>(undefined);
-  /** The scene in the scene editor: the one picked, or the one the game starts with. */
+  /** The scene in the scene editor: the one picked, or the first one. */
   const scene = createMemo(() => {
     const project = open()?.project;
     const find = (id: string | undefined) =>
       project?.scenes.find(({ definition }) => definition.id === id);
-    return find(pickedScene()) ?? find(project?.manifest.startSceneId);
+    return find(pickedScene()) ?? project?.scenes[0];
   });
 
   let statusLine: HTMLElement | undefined;
@@ -142,6 +145,7 @@ export function App() {
     setBusy(true);
     setError("");
     setStatus("");
+    setNotice("");
     try {
       await action();
     } catch (caught) {
@@ -161,6 +165,7 @@ export function App() {
     if (busy() || current === undefined) return false;
     const focused = document.activeElement;
     setStatus("");
+    setNotice("");
     try {
       setOpen(change(current));
       setError("");
@@ -320,12 +325,35 @@ export function App() {
     );
   };
 
-  const removeSceneAfter = ({ definition: { id, name } }: ProjectScene) =>
-    removeAfter(
-      `Remove the scene "${toPrintable(name)}", with its instances and its events? Undo brings it back.`,
+  const removeSceneAfter = ({ definition: { id, name } }: ProjectScene) => {
+    const scenes = open()?.project?.scenes ?? [];
+    const next = scenes[1]?.definition.name;
+    const effect =
+      scenes[0]?.definition.id !== id
+        ? ""
+        : next === undefined
+          ? " Without a scene, the game cannot be played."
+          : ` The game will start with "${toPrintable(next)}".`;
+    return removeAfter(
+      `Remove the scene "${toPrintable(name)}", with its instances and its events?${effect} Undo brings it back.`,
       (current) => removeScene(current, id),
       name,
     );
+  };
+
+  const reorderScene = (id: string, place: number) => {
+    const before = open();
+    if (!edit((current) => moveScene(current, id, place)) || open() === before) return;
+    const scenes = open()?.project?.scenes ?? [];
+    const index = scenes.findIndex(({ definition }) => definition.id === id);
+    const name = scenes[index]?.definition.name ?? "";
+    setStatus(`Moved ${name} to ${index + 1}`);
+    setNotice(
+      index === 0
+        ? `${name} moved to 1: the game now starts with it.`
+        : `${name} moved to ${index + 1}. The order decides which scene comes next in the game.`,
+    );
+  };
 
   const save = () =>
     run(async () => {
@@ -336,9 +364,9 @@ export function App() {
     });
 
   /** Plays from the beginning of a scene. */
-  const play = (sceneId = "") => {
+  const play = (sceneId: string | undefined) => {
     const current = open();
-    if (current === undefined) return;
+    if (current === undefined || sceneId === undefined) return;
     try {
       setPlaying(gameToPlay(current, sceneId));
       setError("");
@@ -424,7 +452,7 @@ export function App() {
               onRedo={() => edit(redo)}
               onSave={save}
               onPlayScene={() => play(scene()?.definition.id)}
-              onPlayGame={() => play(current().project?.manifest.startSceneId)}
+              onPlayGame={() => play(current().project?.scenes[0]?.definition.id)}
             />
             <main class={`workspace ${current().project === undefined ? "broken" : view()}`}>
               <Show when={current().project}>
@@ -441,6 +469,7 @@ export function App() {
                     onEditScene={(id) =>
                       showSettings(project().scenes.find(({ definition }) => definition.id === id))
                     }
+                    onMoveScene={reorderScene}
                     onNewObject={(image) =>
                       startCreating(image === undefined ? "label" : toEdited(image))
                     }
@@ -498,6 +527,21 @@ export function App() {
                   </Show>
                 )}
               </Show>
+              <Show when={view() !== "functions" && current().project?.scenes.length === 0}>
+                <section class="no-scene">
+                  <Icon name="clapperboard" />
+                  <h2>This project has no scene</h2>
+                  <p>A game needs at least one: it starts with the first.</p>
+                  <IconButton
+                    icon="plus"
+                    label="Create a scene"
+                    showLabel
+                    class="primary"
+                    disabled={busy()}
+                    onClick={() => startCreating("scene")}
+                  />
+                </section>
+              </Show>
               <Problems open={current()} />
             </main>
           </>
@@ -510,6 +554,15 @@ export function App() {
         </p>
         <IconButton icon="x" label="Close the message" onClick={() => setError("")} />
       </div>
+      {/* The status line says it to screen readers. */}
+      <Show when={notice()}>
+        <div class="toast notice">
+          <Icon name="info" />
+          <p>{notice()}</p>
+          <IconButton icon="undo-2" label="Undo" showLabel onClick={() => edit(undo)} />
+          <IconButton icon="x" label="Close the message" onClick={() => setNotice("")} />
+        </div>
+      </Show>
       <footer class="status-bar">
         <p
           role="status"
@@ -576,7 +629,7 @@ export function App() {
           <SceneDialog
             scene={shown.definition}
             size={shown.definition}
-            isStart={open()?.project?.manifest.startSceneId === shown.definition.id}
+            isStart={open()?.project?.scenes[0]?.definition.id === shown.definition.id}
             error={error()}
             onClose={() => {
               if (sceneSettings() === shown) showSettings();

@@ -1,13 +1,20 @@
 {
+  "author": "",
+  "copyright": "",
+  "description": "",
   "formatVersion": 1,
+  "gameType": "platformer",
+  "id": "d7w2f5k9n3xe",
+  "multiplayer": false,
   "name": "Render Demo",
   "settings": {
     "height": 180,
     "textureFiltering": "pixel",
     "width": 320
   },
-  "startSceneId": "fy8nu40ugzec",
+  "slug": "render-demo",
   "variables": {
     "score": 0
-  }
+  },
+  "version": "0.1.0"
 }

@@ -335,7 +335,7 @@ describe("format versions", () => {
     );
     expect(result.project).toBeUndefined();
     expect(result.problems.map(formatProblem)).toEqual([
-      "fennec.json:2:20  error  unsupported-version  This project uses format version 2, but this Fennec reads versions up to 1. Update Fennec to open it",
+      "fennec.json:5:20  error  unsupported-version  This project uses format version 2, but this Fennec reads versions up to 1. Update Fennec to open it",
     ]);
   });
 
@@ -408,7 +408,7 @@ describe("consistency", () => {
   it("reports IDs shared by layers and instances too", () => {
     const files = sampleWith(edit(LEVEL_INSTANCES, '"id":"1q2w3e4r5t6y"', '"id":"0b7mz3k1q9xd"'));
     expect(problemsOf(files)).toContain(
-      'scenes/level-1/instances.jsonl:1:7  error  duplicate-id  The ID "0b7mz3k1q9xd" is already used by the layer at scenes/level-1/scene.json:9. Give this instance a new ID',
+      'scenes/level-1/instances.jsonl:1:7  error  duplicate-id  The ID "0b7mz3k1q9xd" is already used by the layer at scenes/level-1/scene.json:8. Give this instance a new ID',
     );
   });
 
@@ -430,14 +430,29 @@ describe("consistency", () => {
 
   it("reports two layers of one scene with the same name", () => {
     expect(problemsOf(sampleWith(edit(LEVEL, '"HUD"', '"Main"')))).toEqual([
-      'scenes/level-1/scene.json:20:15  error  duplicate-name  This scene already has a layer named "Main". Rename one of them',
+      'scenes/level-1/scene.json:19:15  error  duplicate-name  This scene already has a layer named "Main". Rename one of them',
     ]);
   });
 
-  it("reports a start scene that does not exist", () => {
-    expect(problemsOf(sampleWith(edit(MANIFEST_PATH, '"4hx2k9q7wm3a"', '"000000000000"')))).toEqual(
-      ['fennec.json:9:19  error  broken-reference  The start scene "000000000000" does not exist'],
-    );
+  it("warns about a project without a scene", () => {
+    const files = new Map([...SAMPLE].filter(([path]) => !path.startsWith("scenes/")));
+    expect(problemsOf(files)).toEqual([
+      "fennec.json  warning  no-scene  The project has no scene, so the game cannot be played",
+    ]);
+  });
+
+  it("sorts scenes by their order, then by their ID", () => {
+    const names = (order: string) =>
+      loadProject(
+        sampleWith({
+          "scenes/game-over/scene.json": (SAMPLE.get("scenes/game-over/scene.json") ?? "").replace(
+            '"order": 2',
+            `"order": ${order}`,
+          ),
+        }),
+      ).project?.scenes.map(({ definition }) => definition.name);
+    expect(names("0.5")).toEqual(["Game Over", "Level 1"]);
+    expect(names("1")).toEqual(["Level 1", "Game Over"]);
   });
 
   it("reports instances that use a missing object or a layer of another scene", () => {
@@ -599,10 +614,12 @@ describe("the checkEvents option", () => {
 
 describe("canonical form", () => {
   it("reports a valid file that is not in canonical form, at the first different line", () => {
-    const reordered =
-      '{\n  "formatVersion": 1,\n  "startSceneId": "4hx2k9q7wm3a",\n  "name": "Sample Platformer",\n  "settings": {"width": 480, "height": 270, "textureFiltering": "pixel"},\n  "variables": {"highScore": 0}\n}\n';
+    const reordered = (SAMPLE.get(MANIFEST_PATH) ?? "").replace(
+      /( {2}"author": "",\n)( {2}"copyright": "",\n)/,
+      "$2$1",
+    );
     expect(problemsOf(sampleWith({ [MANIFEST_PATH]: reordered }))).toEqual([
-      "fennec.json:3  error  not-canonical  This file is not in canonical form; first difference at line 3. Run fennec format to fix it",
+      "fennec.json:2  error  not-canonical  This file is not in canonical form; first difference at line 2. Run fennec format to fix it",
     ]);
   });
 
@@ -652,7 +669,7 @@ describe("canonical form", () => {
 
   it("is not checked while the project has an error format cannot fix", () => {
     const files = sampleWith({
-      ...edit(MANIFEST_PATH, '"4hx2k9q7wm3a"', '"000000000000"'),
+      ...edit(LEVEL_INSTANCES, '"objectId":"g7r0u6n1d4wv"', '"objectId":"000000000000"'),
       [PLAYER]: (SAMPLE.get(PLAYER) ?? "").trimEnd(),
     });
     expect(codesOf(files)).toEqual(["broken-reference"]);

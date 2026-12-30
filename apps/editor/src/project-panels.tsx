@@ -4,6 +4,7 @@ import { type Element, For, Show } from "solid-js";
 import { Icon, IconButton, type IconName } from "./icon.tsx";
 import { TypeIcon } from "./object-thumbnail.tsx";
 import { hasUnsavedChanges, isBlocked, type OpenProject } from "./open-project.ts";
+import { SceneList } from "./scene-list.tsx";
 
 /** A button that opens the browser's file picker. */
 export function FileButton(props: {
@@ -108,6 +109,7 @@ export function Contents(props: {
   readonly onGameVariables: () => void;
   readonly onNewScene: () => void;
   readonly onEditScene: (sceneId: string) => void;
+  readonly onMoveScene: (sceneId: string, place: number) => void;
   /** Creates an object with a picture, or a text or a counter. */
   readonly onNewObject: (image?: ProjectImage) => void;
   readonly onEditObject: (objectId: string) => void;
@@ -134,36 +136,14 @@ export function Contents(props: {
           />
         }
       >
-        <ul>
-          {/* Rows stay from one edit to the next, with the focus. */}
-          <For each={props.project.scenes} keyed={(scene) => scene.definition.id}>
-            {(scene) => (
-              <li>
-                <button
-                  type="button"
-                  class="row"
-                  aria-current={scene().definition.id === props.sceneId ? "true" : undefined}
-                  onClick={() => props.onOpenScene(scene().definition.id)}
-                >
-                  <Icon name="image" />
-                  <span>{scene().definition.name}</span>
-                </button>
-                <Show when={scene().definition.id === props.project.manifest.startSceneId}>
-                  <span class="start-scene" title="The game starts with this scene">
-                    <Icon name="house" />
-                    <span class="unseen">, the game starts with it</span>
-                  </span>
-                </Show>
-                <IconButton
-                  icon="sliders-horizontal"
-                  label={`Settings of the scene ${scene().definition.name}`}
-                  disabled={props.busy}
-                  onClick={() => props.onEditScene(scene().definition.id)}
-                />
-              </li>
-            )}
-          </For>
-        </ul>
+        <SceneList
+          scenes={props.project.scenes}
+          sceneId={props.sceneId}
+          busy={props.busy}
+          onOpen={props.onOpenScene}
+          onEdit={props.onEditScene}
+          onMove={props.onMoveScene}
+        />
       </Group>
       <Group
         title={`Objects (${props.project.objects.length})`}

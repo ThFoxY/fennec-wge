@@ -8,7 +8,6 @@ function data(type: string, properties: GameData["objects"][number]["properties"
   return {
     manifest: {
       name: "Test",
-      startSceneId: "scene0000001",
       settings: { width: 100, height: 100, textureFiltering: "pixel" },
     },
     objects: [{ id: "label0000001", name: "Score", type, properties }],

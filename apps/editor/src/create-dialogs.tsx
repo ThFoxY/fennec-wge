@@ -201,7 +201,7 @@ export function SceneDialog(
           <input
             type="checkbox"
             checked={isStart()}
-            // Another scene takes its place: a game always starts with one.
+            // Another scene takes its place: the game always starts with the first.
             disabled={wasStart}
             onInput={(event) => setIsStart(event.currentTarget.checked)}
           />
