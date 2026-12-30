@@ -3,6 +3,8 @@
  * desktop app, or a zip file. The rest of the editor only knows this interface.
  */
 
+import type { ProjectPlace } from "./recent-projects.ts";
+
 /** Most bytes read whole in memory: a small zip, or files full of zeros, can hold terabytes. */
 export const MAX_SIZE_IN_MEMORY = 1024 * 1024 * 1024;
 
@@ -16,6 +18,8 @@ export interface StorageChanges {
 export interface ProjectStorage {
   /** What people call it: the name of the folder or of the zip file. */
   readonly name: string;
+  /** Where it is, to open it again from the home page. */
+  readonly place: ProjectPlace;
   /** What saving does, for the button that saves. */
   readonly saveLabel: string;
   /**

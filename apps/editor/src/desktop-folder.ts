@@ -4,6 +4,7 @@
  */
 
 import { createId } from "@fennec-wge/format";
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { lstat, mkdir, readDir, readFile, remove, rename, writeFile } from "@tauri-apps/plugin-fs";
@@ -26,11 +27,34 @@ export async function createDesktopFolder(location: string, name: string): Promi
   return desktopFolder(path);
 }
 
+/**
+ * The app keeps the path of a project, by its ID (docs/adr/0085). It refuses a folder that the
+ * user did not pick.
+ */
+export const rememberDesktopProject = (id: string, path: string): Promise<void> =>
+  invoke("remember_project", { id, path });
+
+/** Forgets the path of a project. */
+export const forgetDesktopProject = (id: string): Promise<void> => invoke("forget_project", { id });
+
+/** Gives access to the folder of a project the app remembers; undefined when it is gone. */
+export async function findDesktopProject(id: string): Promise<FolderAccess | undefined> {
+  const path = await invoke<string | null>("find_project", { id });
+  return path === null ? undefined : desktopFolder(path);
+}
+
+/** Shows the folder of a project in the file manager of the system. */
+export const showDesktopProject = (id: string): Promise<void> => invoke("show_project", { id });
+
+/** Opens one of the pages the app knows in the user's browser. */
+export const openDesktopPage = (page: string): Promise<void> => invoke("open_page", { page });
+
 /** Gives access to a folder, by its absolute path. */
 export function desktopFolder(root: string, maxSize = MAX_SIZE_IN_MEMORY): FolderAccess {
   // Windows takes both separators.
   const absolute = (path: string) => (path === "" ? root : `${root}/${path}`);
   return {
+    place: { kind: "desktop", path: root },
     name: root.split(/[\\/]/).findLast((part) => part !== "") ?? root,
     maxSize,
     async readFolder(path) {

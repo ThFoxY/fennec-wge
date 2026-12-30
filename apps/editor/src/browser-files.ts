@@ -15,6 +15,10 @@ declare global {
       mode?: "read" | "readwrite";
     }) => Promise<FileSystemDirectoryHandle>;
   }
+  interface FileSystemDirectoryHandle {
+    /** Chromium only, as above. */
+    requestPermission?: (options: { mode: "readwrite" }) => Promise<PermissionState>;
+  }
 }
 
 /** Tells whether the editor can save into a folder here; other browsers use zip files. */
@@ -77,6 +81,18 @@ export function guardClosing(question: () => string | undefined): () => void {
   };
   window.addEventListener("beforeunload", warn);
   return () => window.removeEventListener("beforeunload", warn);
+}
+
+/** Lets the user pick a zip, just after a click. Nothing happens when they close the picker. */
+export function pickZip(onPick: (file: File) => void): void {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".zip";
+  input.addEventListener("change", () => {
+    const file = input.files?.[0];
+    if (file !== undefined) onPick(file);
+  });
+  input.click();
 }
 
 /** Gives a file to the user, as a download. */

@@ -1,9 +1,12 @@
 //! The Fennec desktop app (docs/adr/0012, docs/adr/0068): the web editor in a window. All of
 //! its logic is in `apps/editor`; the plugins give it the folder picker and the files of the
-//! folder picked.
+//! folder picked. The app keeps the paths of recent projects itself (docs/adr/0085).
 
 // A release build must not open a console window beside the app on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod pages;
+mod recent;
 
 #[cfg(target_os = "macos")]
 use tauri::{
@@ -61,6 +64,14 @@ fn main() {
         .plugin(own_pages())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
+        .manage(recent::RecentFile::default())
+        .invoke_handler(tauri::generate_handler![
+            pages::open_page,
+            recent::find_project,
+            recent::forget_project,
+            recent::remember_project,
+            recent::show_project,
+        ])
         .run(tauri::generate_context!())
         .expect("the Fennec window could not be opened");
 }

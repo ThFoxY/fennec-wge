@@ -107,6 +107,7 @@ export function Contents(props: {
   readonly onImport: (file: File) => void;
   readonly onEditImage: (image: ProjectImage) => void;
   readonly onGameVariables: () => void;
+  readonly onPicture: () => void;
   readonly onNewScene: () => void;
   readonly onEditScene: (sceneId: string) => void;
   readonly onMoveScene: (sceneId: string, place: number) => void;
@@ -127,6 +128,12 @@ export function Contents(props: {
           label="Game variables"
           disabled={props.busy}
           onClick={() => props.onGameVariables()}
+        />
+        <IconButton
+          icon="image"
+          label="Picture of the project"
+          disabled={props.busy}
+          onClick={() => props.onPicture()}
         />
       </header>
       <Group

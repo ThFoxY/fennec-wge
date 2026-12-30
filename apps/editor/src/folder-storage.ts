@@ -12,6 +12,7 @@ import {
   type ProjectStorage,
   ProjectStorageError,
 } from "./project-storage.ts";
+import type { ProjectPlace } from "./recent-projects.ts";
 
 /** Something a folder holds. */
 export interface FolderEntry {
@@ -24,6 +25,7 @@ export interface FolderEntry {
 export interface FolderAccess {
   /** The folder's name, for messages. */
   readonly name: string;
+  readonly place: ProjectPlace;
   /** Lists a folder; `""` is the project folder itself. */
   readFolder(path: string): Promise<readonly FolderEntry[]>;
   /** Reads a file. One read whole in memory fails when it is larger than `room`, in bytes. */
@@ -113,6 +115,7 @@ export function folderStorage(access: FolderAccess): ProjectStorage {
   };
   return {
     name: access.name,
+    place: access.place,
     saveLabel: "Save",
     async list() {
       const files = new Map<string, Blob>();

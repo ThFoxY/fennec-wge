@@ -20,6 +20,18 @@ export function suggestImagePath(fileName: string): string {
   return `assets/${toSlug(stem) || "image"}${extension}`;
 }
 
+/** Gives the path for a file the user picked, with a number when the project has it already. */
+export function freeImagePath(fileName: string, taken: Iterable<string>): string {
+  const used = [...taken];
+  const path = suggestImagePath(fileName);
+  const dot = path.lastIndexOf(".");
+  let free = path;
+  for (let next = 2; used.some((other) => other.toLowerCase() === free.toLowerCase()); next++) {
+    free = `${path.slice(0, dot)}-${next}${path.slice(dot)}`;
+  }
+  return free;
+}
+
 /** Explains why an image cannot be added at a path, or gives undefined when it can. */
 export function imagePathError(path: string, taken: Iterable<string>): string | undefined {
   if (classifyPath(path).kind !== "image") {

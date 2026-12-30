@@ -9,6 +9,7 @@ export function memoryStorage(
   const saves: StorageChanges[] = [];
   const storage: ProjectStorage = {
     name: "sample",
+    place: { kind: "zip" },
     saveLabel: "Save",
     // New blobs each time, as a real storage gives.
     list: async () => new Map([...blobs].map(([path, blob]) => [path, blob.slice()])),
