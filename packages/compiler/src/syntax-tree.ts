@@ -166,9 +166,12 @@ export interface ConditionNode extends LineNode {
   readonly test: ExpressionNode | ComparisonNode;
 }
 
-/** `or [not] …`: another branch of the `when` or `or` line above it. */
+/**
+ * `or [not] …` or `xor [not] …`: another test of the group of the line above it. The group holds
+ * when one of its tests does; with `xor`, when exactly one does (docs/adr/0079).
+ */
 export interface OrNode extends LineNode {
-  readonly kind: "or";
+  readonly kind: "or" | "xor";
   readonly negated: boolean;
   readonly test: ExpressionNode | ComparisonNode;
 }
@@ -245,10 +248,36 @@ export type BodyItem =
   | ReturnNode
   | EventNode;
 
-/** What a sheet holds at its top level. */
-export type SheetItem = EventNode | FunctionDeclarationNode | CommentNode;
+/** The two colors of a section, as `#rrggbb`. */
+export interface SectionColors {
+  readonly background: string;
+  readonly text: string;
+}
 
-/** A whole event sheet: its events, functions and comments, top to bottom. */
+/**
+ * `[disabled] section [id] "name" [icon name] [colors background text]`, then what it holds,
+ * indented by two spaces more. It changes nothing when the game runs (docs/adr/0078).
+ */
+export interface SectionNode extends LineNode {
+  readonly kind: "section";
+  /** Its stable ID, or undefined until `fennec format` adds one. */
+  readonly id: string | undefined;
+  readonly idAt: SourcePosition | undefined;
+  readonly name: string;
+  /** Nothing in a disabled section runs, and the names inside are not checked. */
+  readonly disabled: boolean;
+  readonly icon: { readonly name: string; readonly at: SourcePosition } | undefined;
+  readonly colors: SectionColors | undefined;
+  readonly body: readonly SectionItem[];
+}
+
+/** What a section holds. */
+export type SectionItem = EventNode | CommentNode | SectionNode;
+
+/** What a sheet holds at its top level. */
+export type SheetItem = SectionItem | FunctionDeclarationNode;
+
+/** A whole event sheet: its events, sections, functions and comments, top to bottom. */
 export interface EventSheet {
   readonly items: readonly SheetItem[];
 }

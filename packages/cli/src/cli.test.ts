@@ -504,7 +504,7 @@ describe("event sheets", () => {
     ]);
     writeFileSync(join(folder, SHEET), "evnt\n");
     expect((await run(["check", folder])).stdout[0]).toBe(
-      "scenes/level-1/level-1.events:1:1  error  event-syntax  A line starts with event, function, when, or, for, do, return or #. Check the spelling of the first word",
+      "scenes/level-1/level-1.events:1:1  error  event-syntax  A line starts with event, section, function, when, or, xor, for, do, return or #. Check the spelling of the first word",
     );
   });
 

@@ -128,6 +128,7 @@ problems are fixed by `fennec format`.
 | `broken-reference`    | error    | no      | An ID refers to an object, scene or layer that does not exist, or an object uses an image that does not exist     |
 | `event-syntax`        | error    | no      | A line of an event sheet does not follow the [event syntax](events.md)                                            |
 | `event-reference`     | error    | no      | An event sheet uses an object, condition or action that does not exist, or a built-in name an object also has     |
+| `unknown-icon`        | warning  | no      | A section of events has an icon that the editor does not have                                                     |
 | `file-name-mismatch`  | error    | yes     | A file's name does not match its entity's name                                                                    |
 | `not-canonical`       | error    | yes     | A valid file is not in canonical form, for example after a hand edit, or an image has no settings file            |
 | `outdated-version`    | warning  | yes     | The project uses an older format version                                                                          |

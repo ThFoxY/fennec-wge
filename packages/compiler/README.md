@@ -8,9 +8,9 @@ in Node and in the browser.
 |                       |                                                                            |
 | --------------------- | -------------------------------------------------------------------------- |
 | Layer                 | Project (see [ARCHITECTURE.md](../../ARCHITECTURE.md))                     |
-| Status                | Events, sub-events and `not` (M4); variables, expressions, `or`, `for each` and functions (M5); behavior members (M6) |
+| Status                | Events, sub-events and `not` (M4); variables, expressions, `or`, `for each` and functions (M5); behavior members (M6); sections and `xor` (M10) |
 | Internal dependencies | `@fennec-wge/format`, `@fennec-wge/runtime`                                |
-| Reference             | [Events](../../docs/reference/events.md), ADR-0052 to ADR-0062, ADR-0073, ADR-0076   |
+| Reference             | [Events](../../docs/reference/events.md), ADR-0052 to ADR-0062, ADR-0073, ADR-0076, ADR-0078, ADR-0079   |
 
 ## Usage
 
@@ -41,7 +41,7 @@ const checkEvents = createEventsCheck({
 
 | File              | Role                                                                   |
 | ----------------- | ---------------------------------------------------------------------- |
-| `syntax-tree.ts`  | The syntax tree: events, functions, conditions, `or`, `for each`, actions, comments, with positions |
+| `syntax-tree.ts`  | The syntax tree: sections, events, functions, conditions, `or`, `xor`, `for each`, actions, comments, with positions |
 | `parse.ts`        | Text → syntax tree, with every syntax mistake at its line and column   |
 | `parse-expression.ts` | Expressions, comparisons and assignments of one line               |
 | `format-sheet.ts` | Syntax tree → canonical text; IDs for events that have none            |
@@ -50,4 +50,5 @@ const checkEvents = createEventsCheck({
 | `generate.ts`     | Checked tree → readable TypeScript module                              |
 | `compile.ts`      | Entry points: compile, check, and the check given to `loadProject`     |
 | `object-references.ts` | Where a sheet names an object, and renaming it                    |
+| `section-icons.ts` | The icons a section may have                                          |
 | `issues.ts`       | Mistakes, with problem codes of the project format                     |

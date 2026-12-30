@@ -27,6 +27,7 @@ export type { ModuleLanguage } from "./generate.ts";
 export type { EventSheetIssue, EventSheetIssueCode } from "./issues.ts";
 export { findObjectReferences, renameInSheet, type SheetRenames } from "./object-references.ts";
 export { type EventLine, type ParseResult, parseEventLine, parseEventSheet } from "./parse.ts";
+export { SECTION_ICONS } from "./section-icons.ts";
 export type {
   ActionNode,
   AssignmentNode,
@@ -54,6 +55,9 @@ export type {
   ParameterNode,
   ReturnNode,
   ScopeVariableNode,
+  SectionColors,
+  SectionItem,
+  SectionNode,
   SheetItem,
   SourcePosition,
 } from "./syntax-tree.ts";

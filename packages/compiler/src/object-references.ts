@@ -98,6 +98,7 @@ function mapNames(
         return { ...item, owner: rename(item) };
       case "condition":
       case "or":
+      case "xor":
         return { ...item, test: expression(item.test) };
       case "return":
         return item.value === undefined ? item : { ...item, value: expression(item.value) };
@@ -114,6 +115,8 @@ function mapNames(
       }
       case "event":
       case "functionDeclaration":
+        return { ...item, body: item.body.map(mapItem) };
+      case "section":
         return { ...item, body: item.body.map(mapItem) };
     }
   };

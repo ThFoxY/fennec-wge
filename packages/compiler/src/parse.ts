@@ -26,6 +26,9 @@ import type {
   OrNode,
   ParameterNode,
   ReturnNode,
+  SectionColors,
+  SectionItem,
+  SectionNode,
   SheetItem,
   SourcePosition,
 } from "./syntax-tree.ts";
@@ -37,14 +40,17 @@ export interface ParseResult {
   readonly issues: readonly EventSheetIssue[];
 }
 
-/** An event or a function while it is read: its body grows, and its phase moves on. */
+/** An event, a function or a section while it is read: its body grows, and its phase moves on. */
 interface OpenBlock {
-  readonly body: BodyItem[];
+  readonly body: (BodyItem | SectionItem)[];
+  readonly isSection: boolean;
   /** 0 while conditions may come, 1 after an action, 2 after a sub-event. */
   phase: 0 | 1 | 2;
 }
 
 const ID_RUN = /[0-9A-Za-z_]+/y;
+const ICON_NAME = /[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?=[ \t]|$)/y;
+const COLOR = /#[0-9A-Fa-f]{6}(?=[ \t]|$)/y;
 const PARAMETER_TYPE = /number|string|boolean/y;
 /** Event function names are camelCase, so they make valid code (docs/adr/0060). */
 const FUNCTION_NAME = /^[a-z][A-Za-z0-9]*$/;
@@ -56,12 +62,29 @@ export function parseEventSheet(text: string): ParseResult {
   const open: OpenBlock[] = [];
   /** True while the outermost open block is a function. */
   let inFunction = false;
-  let pending: CommentNode[] = [];
+  let pending: { readonly comment: CommentNode; readonly level: number }[] = [];
   let blank = false;
   /** Puts the comments read before a line with it: one by one, as there may be too many to spread. */
   const moveComments = (nodes: (BodyItem | SheetItem)[]): void => {
-    for (const comment of pending) nodes.push(comment);
+    for (const { comment } of pending) nodes.push(comment);
     pending = [];
+  };
+  /**
+   * Ends the blocks deeper than a level. The comments left last in a section stay in it: their
+   * indentation says so. Elsewhere, comments are about what follows them.
+   */
+  const closeTo = (level: number): void => {
+    let deepest = open.length;
+    let moved = 0;
+    for (const { comment, level: own } of pending) {
+      deepest = Math.min(deepest, own);
+      while (deepest > level && open[deepest - 1]?.isSection !== true) deepest--;
+      if (deepest <= level) break;
+      open[deepest - 1]?.body.push(comment);
+      moved++;
+    }
+    pending = pending.slice(moved);
+    open.length = level;
   };
 
   const lines = text.split("\n");
@@ -86,7 +109,8 @@ export function parseEventSheet(text: string): ParseResult {
         issues.push({ code: "event-syntax", line, column: content.indexOf("#") + 1, message });
         return;
       }
-      pending.push({ kind: "comment", text, line, blankLineBefore });
+      const comment: CommentNode = { kind: "comment", text, line, blankLineBefore };
+      pending.push({ comment, level: Math.floor(indentation.length / 2) });
       return;
     }
     try {
@@ -104,47 +128,59 @@ export function parseEventSheet(text: string): ParseResult {
       const keyword = reader.peekWord();
       if (keyword === "function") {
         if (level > 0) {
-          throw new LineError(1, "A function is declared at the top level, not inside an event");
+          throw new LineError(
+            1,
+            "A function is declared at the top level, not inside an event or a section",
+          );
         }
         const node = readFunctionHeader(reader, line, blankLineBefore);
-        open.length = 0;
+        closeTo(0);
         inFunction = true;
         moveComments(items);
         items.push(node);
-        open.push({ body: node.body as BodyItem[], phase: 0 });
+        open.push({ body: node.body as BodyItem[], isSection: false, phase: 0 });
         return;
       }
-      if (keyword === "event" || keyword === "disabled") {
-        const node = readEventHeader(reader, line, blankLineBefore);
-        if (level > open.length) throw tooFar(level, open.length, "A sub-event");
-        open.length = level;
+      if (keyword === "event" || keyword === "section" || keyword === "disabled") {
+        const node = readHeader(reader, line, blankLineBefore);
+        const isSection = node.kind === "section";
+        if (level > open.length) {
+          throw tooFar(level, open.length, isSection ? "A section" : "A sub-event");
+        }
+        if (isSection && level > 0 && open[level - 1]?.isSection !== true) {
+          throw new LineError(
+            column,
+            "A section is at the top level or in another section, never in an event or a function",
+          );
+        }
+        closeTo(level);
         const parent = open.at(-1);
         if (parent === undefined) inFunction = false;
         const container: (BodyItem | SheetItem)[] = parent === undefined ? items : parent.body;
         if (parent !== undefined) parent.phase = 2;
         moveComments(container);
         container.push(node);
-        open.push({ body: node.body as BodyItem[], phase: 0 });
+        open.push({ body: node.body as OpenBlock["body"], isSection, phase: 0 });
         return;
       }
       const what = LINE_KINDS.get(keyword ?? "");
       if (what === undefined) {
         throw new LineError(
           column,
-          "A line starts with event, function, when, or, for, do, return or #. Check the spelling of the first word",
+          "A line starts with event, section, function, when, or, xor, for, do, return or #. Check the spelling of the first word",
         );
       }
-      if (level === 0) {
+      if (level === 0 || open[level - 1]?.isSection === true) {
         throw new LineError(
           1,
           `${what} belongs to an event: indent it by two spaces under its event line`,
         );
       }
       if (level > open.length) throw tooFar(level, open.length, what);
-      open.length = level;
       const owner = open[level - 1] as OpenBlock;
       const node = readBodyLine(keyword as string, reader, line, blankLineBefore);
       place(node, owner, inFunction, column);
+      closeTo(level);
       moveComments(owner.body);
       owner.body.push(node);
     } catch (error) {
@@ -152,6 +188,7 @@ export function parseEventSheet(text: string): ParseResult {
       issues.push({ code: "event-syntax", line, column: error.column, message: error.message });
     }
   });
+  closeTo(0);
   moveComments(items);
   return { sheet: { items }, issues };
 }
@@ -160,6 +197,7 @@ export function parseEventSheet(text: string): ParseResult {
 const LINE_KINDS: ReadonlyMap<string, string> = new Map([
   ["when", "A condition"],
   ["or", "An or line"],
+  ["xor", "An xor line"],
   ["for", "A for each line"],
   ["do", "An action"],
   ["return", "A return line"],
@@ -174,6 +212,7 @@ function readBodyLine(
   switch (keyword) {
     case "when":
     case "or":
+    case "xor":
       return readCondition(keyword, reader, line, blankLineBefore);
     case "for":
       return readForEach(reader, line, blankLineBefore);
@@ -195,16 +234,26 @@ function place(node: BodyItem, owner: OpenBlock, inFunction: boolean, column: nu
       return;
     case "condition":
     case "or":
+    case "xor":
       if (owner.phase > 0) {
         throw new LineError(
           column,
           "Put the conditions of an event before its actions and sub-events",
         );
       }
-      if (node.kind === "or" && last?.kind !== "condition" && last?.kind !== "or") {
-        throw new LineError(column, "An or line comes right after a when line, or another or line");
+      if (node.kind === "condition" || last?.kind === "condition" || last?.kind === node.kind) {
+        return;
       }
-      return;
+      if (last?.kind === "or" || last?.kind === "xor") {
+        throw new LineError(
+          column,
+          "One group has or lines, or xor lines, not both: start another group with when",
+        );
+      }
+      throw new LineError(
+        column,
+        `An ${node.kind} line comes right after a when line, or another ${node.kind} line`,
+      );
     case "return":
       if (!inFunction) throw new LineError(column, "return belongs to a function");
       break;
@@ -222,22 +271,27 @@ function tooFar(level: number, allowed: number, what: string): LineError {
   );
 }
 
-function readEventHeader(reader: LineReader, line: number, blankLineBefore: boolean): EventNode {
+/** Reads the first line of an event or a section. */
+function readHeader(
+  reader: LineReader,
+  line: number,
+  blankLineBefore: boolean,
+): EventNode | SectionNode {
   let disabled = false;
   if (reader.peekWord() === "disabled") {
     reader.word();
     disabled = true;
     reader.spaces();
-    if (reader.peekWord() !== "event") {
-      throw reader.error("Write disabled event, then the event's ID and name");
+    if (reader.peekWord() !== "event" && reader.peekWord() !== "section") {
+      throw reader.error("Write disabled event or disabled section, then its ID and name");
     }
   }
-  reader.word();
+  const kind = reader.word() as "event" | "section";
   let id: string | undefined;
   let idAt: SourcePosition | undefined;
   let name: string | undefined;
   if (!reader.atEnd() && reader.spaces() === 0) {
-    throw reader.error("Put a space after event");
+    throw reader.error(`Put a space after ${kind}`);
   }
   if (!reader.atEnd() && reader.peek() !== '"') {
     idAt = reader.position();
@@ -245,11 +299,21 @@ function readEventHeader(reader: LineReader, line: number, blankLineBefore: bool
     if (run === undefined || !ID_PATTERN.test(run)) {
       throw new LineError(
         idAt.column,
-        'An event ID is 12 characters from 0-9 and a-z, such as k3x9w2a7p1qd. Put the name in quotes: "Walk right"',
+        kind === "event"
+          ? 'An event ID is 12 characters from 0-9 and a-z, such as k3x9w2a7p1qd. Put the name in quotes: "Walk right"'
+          : 'A section ID is 12 characters from 0-9 and a-z, such as k3x9w2a7p1qd. Put the name in quotes: "Gems"',
       );
     }
     id = run;
     reader.spaces();
+  }
+  if (kind === "section") {
+    if (reader.peek() !== '"') throw reader.error('Give the section a name, in quotes: "Gems"');
+    const at = reader.position();
+    name = reader.string();
+    if (name.trim() === "") throw new LineError(at.column, "Give the section a name");
+    const look = readSectionLook(reader);
+    return { kind, id, idAt, name, disabled, ...look, body: [], line, blankLineBefore };
   }
   if (!reader.atEnd()) {
     if (reader.peek() !== '"') throw reader.error('Put the event\'s name in quotes: "Walk right"');
@@ -257,11 +321,46 @@ function readEventHeader(reader: LineReader, line: number, blankLineBefore: bool
     reader.spaces();
   }
   if (!reader.atEnd()) throw reader.error("Nothing comes after the event's name on its line");
-  return { kind: "event", id, idAt, name, disabled, body: [], line, blankLineBefore };
+  return { kind, id, idAt, name, disabled, body: [], line, blankLineBefore };
+}
+
+/** Reads `[icon name] [colors background text]`, up to the end of the line. */
+function readSectionLook(reader: LineReader): Pick<SectionNode, "icon" | "colors"> {
+  let icon: SectionNode["icon"];
+  let colors: SectionColors | undefined;
+  const isNext = (word: string) => reader.spaces() > 0 && reader.peekWord() === word;
+  const start = reader.save();
+  if (isNext("icon")) {
+    reader.word();
+    reader.spaces();
+    const at = reader.position();
+    const name = reader.match(ICON_NAME);
+    if (name === undefined) throw reader.error("Write the name of an icon after icon, such as gem");
+    icon = { name, at };
+  } else reader.restore(start);
+  const color = (): string => {
+    reader.spaces();
+    const found = reader.match(COLOR);
+    if (found === undefined) {
+      throw reader.error(
+        "Write two colors after colors, for the background and the text, such as #6b5430 #f4f2ea",
+      );
+    }
+    return found.toLowerCase();
+  };
+  if (isNext("colors")) {
+    reader.word();
+    colors = { background: color(), text: color() };
+  }
+  reader.spaces();
+  if (!reader.atEnd()) {
+    throw reader.error("Only icon, then colors, may come after the section's name on its line");
+  }
+  return { icon, colors };
 }
 
 function readCondition(
-  keyword: "when" | "or",
+  keyword: "when" | "or" | "xor",
   reader: LineReader,
   line: number,
   blankLineBefore: boolean,
@@ -275,7 +374,7 @@ function readCondition(
     negated = true;
   }
   const test = readConditionTest(reader);
-  return { kind: keyword === "when" ? "condition" : "or", negated, test, line, blankLineBefore };
+  return { kind: keyword === "when" ? "condition" : keyword, negated, test, line, blankLineBefore };
 }
 
 function readForEach(reader: LineReader, line: number, blankLineBefore: boolean): ForEachNode {
@@ -388,9 +487,9 @@ export type EventLine = ConditionNode | OrNode | ActionNode | ReturnNode;
 export function parseEventLine(
   text: string,
 ): { readonly line: EventLine } | { readonly error: string } {
-  const only = "Write one line that starts with when, or, do or return";
+  const only = "Write one line that starts with when, or, xor, do or return";
   if (/[\r\n]/.test(text)) return { error: only };
-  // In a function, every line is allowed; after a condition, or is too.
+  // In a function, every line is allowed; after a condition, or and xor are too.
   const { sheet, issues } = parseEventSheet(`function line()\n  when true\n  ${text.trim()}\n`);
   if (issues[0] !== undefined) return { error: issues[0].message };
   const [declaration] = sheet.items;
@@ -398,6 +497,7 @@ export function parseEventLine(
   switch (line?.kind) {
     case "condition":
     case "or":
+    case "xor":
     case "action":
     case "return":
       return { line };

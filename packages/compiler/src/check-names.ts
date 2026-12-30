@@ -24,6 +24,8 @@ import type {
   FunctionDeclarationNode,
   OrNode,
   ReturnNode,
+  SectionNode,
+  SheetItem,
   SourcePosition,
 } from "./syntax-tree.ts";
 
@@ -44,10 +46,22 @@ export type ConditionPlan =
    */
   | { readonly kind: "expression"; readonly object: EventSheetObject | undefined };
 
+/** The tests of an event or a function: each `when` line with its `or` or `xor` lines. */
+export function groupTests(items: readonly BodyItem[]): (ConditionNode | OrNode)[][] {
+  const groups: (ConditionNode | OrNode)[][] = [];
+  for (const item of items) {
+    if (item.kind === "condition") groups.push([item]);
+    else if (item.kind === "or" || item.kind === "xor") groups.at(-1)?.push(item);
+  }
+  return groups;
+}
+
 /** The mistakes found, and what the code generator needs to know. */
 export interface NameCheck extends Resolutions {
   readonly issues: readonly EventSheetIssue[];
   readonly conditions: ReadonlyMap<ConditionNode | OrNode, ConditionPlan>;
+  /** The object the tests of each `xor` group are about, by its first test; none for the game. */
+  readonly exclusive: ReadonlyMap<ConditionNode | OrNode, EventSheetObject | undefined>;
   /** The object each `for each` line loops over. */
   readonly loops: ReadonlyMap<ForEachNode, EventSheetObject>;
   /** The functions the module defines: shared ones first, then the sheet's own. */
@@ -71,6 +85,8 @@ const RESERVED = new Set([
   "when",
   "not",
   "or",
+  "xor",
+  "section",
   "for",
   "each",
   "do",
@@ -82,7 +98,7 @@ const RESERVED = new Set([
 ]);
 
 /**
- * Checks every enabled event and function, and that no two events share an ID. Mistakes in
+ * Checks every enabled event and function, and that no two events or sections share an ID. Mistakes in
  * shared functions carry the shared file's path.
  */
 export function checkNames(
@@ -104,6 +120,7 @@ export function checkNames(
   };
   const checker = new ExpressionChecker(context, report);
   const conditions = new Map<ConditionNode | OrNode, ConditionPlan>();
+  const exclusive = new Map<ConditionNode | OrNode, EventSheetObject | undefined>();
   const loops = new Map<ForEachNode, EventSheetObject>();
   const ids = new Set<string>();
   const objectNames = new Set(context.objects.map((object) => object.name));
@@ -200,6 +217,31 @@ export function checkNames(
     conditions.set(condition, { kind: "expression", object: objects[0] });
   };
 
+  /** The tests of an `xor` group are all about the game, or all about one object. */
+  const checkExclusive = (group: readonly (ConditionNode | OrNode)[]): void => {
+    const [first] = group;
+    if (first === undefined || group[1]?.kind !== "xor") return;
+    const subjects = group.map((condition) => {
+      const plan = conditions.get(condition);
+      if (plan?.kind === "expression") return { object: plan.object };
+      const { test } = condition;
+      const call = test.kind === "call" ? checker.resolutions.calls.get(test) : undefined;
+      if (plan === undefined || call === undefined) return undefined;
+      return { object: call.kind === "global" ? undefined : call.object };
+    });
+    subjects.forEach((subject, index) => {
+      const wanted = subjects[0];
+      if (subject === undefined || wanted === undefined || subject.object === wanted.object) return;
+      const nameOf = ({ object }: typeof subject) => object?.name ?? "the game";
+      report(
+        group[index]?.test.at ?? { line: first.line, column: 1 },
+        "invalid-value",
+        `The conditions joined by xor are all about the game, or all about one object, not about ${nameOf(wanted)} and ${nameOf(subject)}: use two events`,
+      );
+    });
+    exclusive.set(first, subjects[0]?.object);
+  };
+
   const checkAction = (action: ActionNode): void => {
     const { statement } = action;
     if (statement.kind === "call") {
@@ -280,6 +322,7 @@ export function checkNames(
     switch (item.kind) {
       case "condition":
       case "or":
+      case "xor":
         checkCondition(item);
         break;
       case "action":
@@ -295,42 +338,60 @@ export function checkNames(
         break;
     }
   };
+  const checkId = ({ kind, id, idAt, line }: EventNode | SectionNode): void => {
+    if (id === undefined) return;
+    if (ids.has(id)) {
+      report(
+        idAt ?? { line, column: 1 },
+        "duplicate-id",
+        `Another event or section already has the ID ${id}. Delete this ID, and fennec format gives the ${kind} a new one`,
+      );
+    }
+    ids.add(id);
+  };
+  const visitBody = (
+    body: readonly BodyItem[],
+    enabled: boolean,
+    owner: FunctionDeclarationNode | undefined,
+  ): void => {
+    for (const child of body) visit(child, enabled, owner);
+    if (enabled) groupTests(body).forEach(checkExclusive);
+  };
   const visitEvent = (
     event: EventNode,
     enabled: boolean,
     owner: FunctionDeclarationNode | undefined,
   ): void => {
-    if (event.id !== undefined) {
-      if (ids.has(event.id)) {
-        report(
-          event.idAt ?? { line: event.line, column: 1 },
-          "duplicate-id",
-          `Another event already has the ID ${event.id}. Delete this ID, and fennec format gives the event a new one`,
-        );
-      }
-      ids.add(event.id);
-    }
-    for (const child of event.body) visit(child, enabled && !event.disabled, owner);
+    checkId(event);
+    visitBody(event.body, enabled && !event.disabled, owner);
   };
   const visitFunction = (declaration: FunctionDeclarationNode): void => {
     checker.parameters = new Map(
       declaration.parameters.map((parameter) => [parameter.name, parameter]),
     );
-    for (const child of declaration.body) visit(child, true, declaration);
+    visitBody(declaration.body, true, declaration);
     checker.parameters = undefined;
   };
   const visitSheet = (items: EventSheet["items"], shared: boolean): void => {
     checker.shared = shared;
-    for (const item of items) {
-      if (item.kind === "functionDeclaration") visitFunction(item);
-      else if (item.kind === "event" && shared) {
+    const visitItem = (item: SheetItem, enabled: boolean): void => {
+      if (item.kind === "comment") return;
+      if (item.kind === "functionDeclaration") {
+        visitFunction(item);
+      } else if (shared) {
         report(
           { line: item.line, column: 1 },
           "event-syntax",
-          "functions.events holds functions only: move this event to a scene's event sheet",
+          `functions.events holds functions only: move this ${item.kind} to a scene's event sheet`,
         );
-      } else if (item.kind === "event") visitEvent(item, true, undefined);
-    }
+      } else if (item.kind === "event") {
+        visitEvent(item, enabled, undefined);
+      } else {
+        checkId(item);
+        for (const child of item.body) visitItem(child, enabled && !item.disabled);
+      }
+    };
+    for (const item of items) visitItem(item, true);
     checker.shared = false;
   };
 
@@ -354,6 +415,7 @@ export function checkNames(
   return {
     issues,
     conditions,
+    exclusive,
     loops,
     functions: [...checker.functions.values()],
     ...checker.resolutions,

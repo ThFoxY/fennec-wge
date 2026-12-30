@@ -13,6 +13,7 @@ import type {
   EventSheet,
   ExpressionNode,
   FunctionDeclarationNode,
+  SectionNode,
   SheetItem,
 } from "./syntax-tree.ts";
 
@@ -26,6 +27,9 @@ const VARIABLE = /^\p{L}[\p{L}\p{N}_]*$/u;
 
 /** Matches the ID of an event (docs/adr/0037). */
 const EVENT_ID = /^[0-9a-z]{12}$/;
+/** Matches a color, and the name of an icon, of a section. */
+const COLOR = /^#[0-9a-f]{6}$/;
+const ICON_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 /** Matches the name of a condition, an action, a function or a parameter. */
 const MEMBER = /^[a-z][A-Za-z0-9]*$/;
 
@@ -39,14 +43,14 @@ export function formatEventSheet(sheet: EventSheet): string {
   const write = (item: BodyItem | SheetItem, depth: number): void => {
     if (item.blankLineBefore && lines.length > 0) lines.push("");
     lines.push("  ".repeat(depth) + formatEventLine(item));
-    if (item.kind !== "event" && item.kind !== "functionDeclaration") return;
+    if (!("body" in item)) return;
     for (const child of item.body) write(child, depth + 1);
   };
   for (const item of sheet.items) write(item, 0);
   return lines.length === 0 ? "" : `${lines.join("\n")}\n`;
 }
 
-/** Writes one line of a sheet, without its indentation: of an event, only its first line. */
+/** Writes one line of a sheet, without its indentation: of an event or a section, only its first line. */
 export function formatEventLine(item: BodyItem | SheetItem): string {
   switch (item.kind) {
     case "comment":
@@ -56,7 +60,8 @@ export function formatEventLine(item: BodyItem | SheetItem): string {
       return `#${item.text === "" ? "" : ` ${item.text}`}`;
     case "condition":
     case "or":
-      return `${item.kind === "or" ? "or" : "when"} ${item.negated ? "not " : ""}${formatTest(item.test)}`;
+    case "xor":
+      return `${item.kind === "condition" ? "when" : item.kind} ${item.negated ? "not " : ""}${formatTest(item.test)}`;
     case "forEach":
       return `for each ${formatObjectName(item.owner)}`;
     case "action": {
@@ -71,23 +76,38 @@ export function formatEventLine(item: BodyItem | SheetItem): string {
       return `return${item.value === undefined ? "" : ` ${formatExpression(item.value)}`}`;
     case "event":
       return formatHeader(item);
+    case "section":
+      return formatHeader(item) + formatSectionLook(item);
     case "functionDeclaration":
       return formatFunctionHeader(item);
   }
 }
 
-function formatHeader(event: EventNode): string {
-  if (event.id !== undefined && !EVENT_ID.test(event.id)) {
+function formatHeader({ kind, id, name, disabled }: EventNode | SectionNode): string {
+  if (id !== undefined && !EVENT_ID.test(id)) {
     throw new TypeError(
-      `An event ID is 12 characters from 0-9 and a-z, not ${JSON.stringify(event.id)}`,
+      `The ID of an ${kind} is 12 characters from 0-9 and a-z, not ${JSON.stringify(id)}`,
     );
   }
   return [
-    ...(event.disabled ? ["disabled"] : []),
-    "event",
-    ...(event.id === undefined ? [] : [event.id]),
-    ...(event.name === undefined ? [] : [JSON.stringify(event.name)]),
+    ...(disabled ? ["disabled"] : []),
+    kind,
+    ...(id === undefined ? [] : [id]),
+    ...(name === undefined ? [] : [JSON.stringify(name)]),
   ].join(" ");
+}
+
+function formatSectionLook({ icon, colors }: SectionNode): string {
+  if (icon !== undefined && !ICON_NAME.test(icon.name)) {
+    throw new TypeError(`An icon has a name such as gem, not ${JSON.stringify(icon.name)}`);
+  }
+  const both = colors === undefined ? [] : [colors.background, colors.text];
+  for (const color of both) {
+    if (!COLOR.test(color)) {
+      throw new TypeError(`A color is written #rrggbb, not ${JSON.stringify(color)}`);
+    }
+  }
+  return `${icon === undefined ? "" : ` icon ${icon.name}`}${colors === undefined ? "" : ` colors ${both.join(" ")}`}`;
 }
 
 function formatFunctionHeader(declaration: FunctionDeclarationNode): string {
@@ -169,21 +189,20 @@ function variableName(name: string): string {
 }
 
 /**
- * Gives an ID to every event that has none, sub-events and disabled events included, so
+ * Gives an ID to every event and section that has none, sub-events and disabled ones included, so
  * `fennec format` can store them. New IDs never repeat an ID of the sheet.
  */
 export function addEventIds(sheet: EventSheet, newId: () => string = createId): EventSheet {
   const used = new Set<string>();
   const collect = (item: BodyItem | SheetItem): void => {
-    if (item.kind === "functionDeclaration") item.body.forEach(collect);
-    if (item.kind !== "event") return;
-    if (item.id !== undefined) used.add(item.id);
+    if (!("body" in item)) return;
+    if (item.kind !== "functionDeclaration" && item.id !== undefined) used.add(item.id);
     item.body.forEach(collect);
   };
   sheet.items.forEach(collect);
   const fill = <Item extends BodyItem | SheetItem>(item: Item): Item => {
     if (item.kind === "functionDeclaration") return { ...item, body: item.body.map(fill) };
-    if (item.kind !== "event") return item;
+    if (item.kind !== "event" && item.kind !== "section") return item;
     let id = item.id;
     while (id === undefined || (item.id === undefined && used.has(id))) id = newId();
     used.add(id);

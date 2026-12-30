@@ -123,7 +123,7 @@ describe("parseEventSheet", () => {
     [
       "evnt",
       [
-        "1:1 A line starts with event, function, when, or, for, do, return or #. Check the spelling of the first word",
+        "1:1 A line starts with event, section, function, when, or, xor, for, do, return or #. Check the spelling of the first word",
       ],
     ],
     [
@@ -144,7 +144,7 @@ describe("parseEventSheet", () => {
       ["3:3 Put the conditions of an event before its actions and sub-events"],
     ],
     ["event\n  event\n  do A.b()", ["3:3 Put the actions of an event before its sub-events"]],
-    ["disabled walk", ["1:10 Write disabled event, then the event's ID and name"]],
+    ["disabled walk", ["1:10 Write disabled event or disabled section, then its ID and name"]],
     ['event"Walk"', ["1:6 Put a space after event"]],
     [
       "event abc",
@@ -158,7 +158,7 @@ describe("parseEventSheet", () => {
     [
       "event\n  whenA.b()",
       [
-        "2:3 A line starts with event, function, when, or, for, do, return or #. Check the spelling of the first word",
+        "2:3 A line starts with event, section, function, when, or, xor, for, do, return or #. Check the spelling of the first word",
       ],
     ],
     ["event\n  do(A.b()", ["2:5 Put a space after do"]],

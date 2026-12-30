@@ -81,7 +81,7 @@ describe("formatEventSheet and comments", () => {
       "A comment cannot hold a line break",
     );
     expect(() => formatEventSheet({ items: [{ ...event, id: "bad" }] })).toThrow(
-      'An event ID is 12 characters from 0-9 and a-z, not "bad"',
+      'The ID of an event is 12 characters from 0-9 and a-z, not "bad"',
     );
     const renamed = { ...action, statement: { ...action.statement, member: "y()\ndo X.z" } };
     expect(() => formatEventSheet({ items: [{ ...event, body: [renamed] }] })).toThrow(

@@ -169,7 +169,7 @@ describe("name and argument checks", () => {
     [
       "event aaaaaaaaaaaa\nevent aaaaaaaaaaaa",
       [
-        "2:7 duplicate-id Another event already has the ID aaaaaaaaaaaa. Delete this ID, and fennec format gives the event a new one",
+        "2:7 duplicate-id Another event or section already has the ID aaaaaaaaaaaa. Delete this ID, and fennec format gives the event a new one",
       ],
     ],
     ["disabled event\n  do Nobody.jump()\n  event\n    do Nobody.run()", []],

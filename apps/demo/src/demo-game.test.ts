@@ -117,7 +117,7 @@ describe("the demo project", () => {
       "has no file scenes/desert/missing.events",
     );
     expect(() => compileProjectSheet(PROJECT, "fennec.json")).toThrow(
-      "The event sheet cannot be compiled:\nfennec.json:1:1 A line starts with event, function, when, or, for, do, return or #",
+      "The event sheet cannot be compiled:\nfennec.json:1:1 A line starts with event, section, function, when, or, xor, for, do, return or #",
     );
   });
 });
