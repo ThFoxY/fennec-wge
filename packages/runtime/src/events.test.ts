@@ -359,6 +359,36 @@ describe("or groups, for each and function calls", () => {
     expect(seen).toEqual([true, [2, 4], [2, 3, 4], [2, 3, 4], false]);
   });
 
+  it("keeps what exactly one branch of an xor group picks, and leaves other objects alone", () => {
+    const seen: (readonly number[] | boolean)[] = [];
+    const game = gameWith((library) => (current) => {
+      const tick = library.startTick(current);
+      const pick = tick.child();
+      seen.push(
+        pick.exactlyOne(
+          [
+            (branch) => branch.filter(DOT_ID, AT_LEAST_X, [10], false),
+            (branch) => branch.filter(DOT_ID, AT_LEAST_X, [20], false),
+            (branch) => branch.filter(DOT_ID, AT_LEAST_X, [99], false),
+            (branch) => branch.filterPair(DOT_ID, "dot000000002", NEAR_X, [5], false),
+          ],
+          DOT_ID,
+        ),
+        pick.instances(DOT_ID),
+        pick.instances("dot000000002"),
+      );
+      const both = [0, 1].map(
+        () => (branch: typeof tick) => branch.filter(DOT_ID, AT_LEAST_X, [0], false),
+      );
+      seen.push(tick.child().exactlyOne(both, DOT_ID));
+      const [yes, no] = [() => true, () => false];
+      seen.push(tick.child().exactlyOne([yes, no, no]), tick.child().exactlyOne([yes, yes, yes]));
+    });
+    game.step();
+    // 0 is near the other, 10 is near it too and at least 10, and 20 is counted twice.
+    expect(seen).toEqual([true, [2], [5], false, true, false]);
+  });
+
   it("loops over each picked instance, alone, and skips one destroyed by an earlier turn", () => {
     const turns: (readonly number[])[] = [];
     const game = gameWith((library) => (current) => {

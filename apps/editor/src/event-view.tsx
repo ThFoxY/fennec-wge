@@ -2,8 +2,11 @@
 import type { EventLine } from "@fennec-wge/compiler";
 import type { Project } from "@fennec-wge/format";
 import { type Element, Show } from "solid-js";
+import { colorStyle, splitComment } from "./event-colors.ts";
+import type { Join } from "./event-edits.ts";
 import type { SheetContext } from "./event-members.ts";
 import { type Column, type LineView, pathKey } from "./event-rows.ts";
+import type { RowDrag, SectionActions } from "./event-section.tsx";
 import { type Path, toVisible } from "./event-tree.ts";
 import { Icon } from "./icon.tsx";
 import { type ImageUrl, Thumbnail } from "./object-thumbnail.tsx";
@@ -27,6 +30,10 @@ export interface EventView {
   readonly showInPanel: (path: Path) => void;
   /** Puts a line in the place of another; false when it is refused. */
   readonly replace: (path: Path, line: () => EventLine) => boolean;
+  /** Changes how a condition joins those above it. */
+  readonly join: (path: Path, join: Join) => void;
+  readonly sections: SectionActions;
+  readonly drag: RowDrag;
 }
 
 /** An object in a sentence: its picture with its name to hover, or its icon and its name. */
@@ -92,11 +99,14 @@ export const rowEvents = (
 
 /** The comments above a line, or apart. */
 export function CommentLine(props: { readonly line: LineView; readonly view: EventView }) {
+  const comment = () => splitComment(props.line.comment);
   return (
     <Show when={props.line.comment !== ""}>
-      <SelectRow path={props.line.commentPath} class="comment" view={props.view}>
-        <Icon name="message-square" /> <span>{toVisible(props.line.comment)}</span>
-      </SelectRow>
+      <div class={comment().colors ? "colored" : ""} style={colorStyle(comment().colors)}>
+        <SelectRow path={props.line.commentPath} class="comment" view={props.view}>
+          <Icon name="message-square" /> <span>{toVisible(comment().text)}</span>
+        </SelectRow>
+      </div>
     </Show>
   );
 }

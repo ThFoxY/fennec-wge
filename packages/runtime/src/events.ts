@@ -464,6 +464,29 @@ export class Picking {
   }
 
   /**
+   * Tests the branches of an `xor` group (docs/adr/0079), each on a copy of this picking. Every
+   * branch is tested. Without an object, holds when exactly one branch does. With the object the
+   * branches are about, keeps its instances that exactly one branch picks, in creation order;
+   * the picking of other objects does not change.
+   */
+  exactlyOne(branches: readonly ((pick: Picking) => boolean)[], objectId?: string): boolean {
+    let held = 0;
+    const once = new Set<Entity>();
+    const more = new Set<Entity>();
+    for (const branch of branches) {
+      const pick = this.child();
+      if (!branch(pick)) continue;
+      held++;
+      if (objectId === undefined) continue;
+      for (const entity of pick.instances(objectId)) (once.has(entity) ? more : once).add(entity);
+    }
+    if (objectId === undefined) return held === 1;
+    const kept = this.instances(objectId).filter((entity) => once.has(entity) && !more.has(entity));
+    this.picked.set(objectId, kept);
+    return kept.length > 0;
+  }
+
+  /**
    * The picked instances of an object that are still alive: all of them until a condition
    * picks some.
    */

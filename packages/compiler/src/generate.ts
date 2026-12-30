@@ -6,7 +6,7 @@
  */
 import { SHARED_FUNCTIONS_PATH } from "@fennec-wge/format";
 import type { ValueType } from "@fennec-wge/runtime";
-import type { EventSheetObject, NameCheck } from "./check-names.ts";
+import { type EventSheetObject, groupTests, type NameCheck } from "./check-names.ts";
 import type {
   ActionNode,
   BodyItem,
@@ -19,6 +19,8 @@ import type {
   FunctionNode,
   OrNode,
   ParameterNode,
+  SectionNode,
+  SheetItem,
 } from "./syntax-tree.ts";
 
 /** Where an expression is written: its picking, and the instance it is on, if any. */
@@ -350,22 +352,18 @@ export function generateModule(
       out.push(`${indentation}{`);
       out.push(`${inner}const ${pick} = ${parent}.child();`);
     }
-    const tests: string[] = [];
     const lines: string[] = [];
     const children: EventNode[] = [];
-    const tested = items.filter((item) => item.kind === "condition" || item.kind === "or");
-    for (let index = 0; index < tested.length; index++) {
-      const first = tested[index] as ConditionNode;
-      const branches: (ConditionNode | OrNode)[] = [first];
-      while (tested[index + 1]?.kind === "or") branches.push(tested[++index] as OrNode);
-      tests.push(
-        branches.length === 1
-          ? condition(first, pick)
-          : `${pick}.any([\n${branches
-              .map((branch) => `${inner}    (branch) => ${condition(branch, "branch")},`)
-              .join("\n")}\n${inner}  ])`,
-      );
-    }
+    const tests = groupTests(items).map((group) => {
+      const [first, second] = group;
+      if (first !== undefined && second === undefined) return condition(first, pick);
+      const branches = group
+        .map((branch) => `${inner}    (branch) => ${condition(branch, "branch")},`)
+        .join("\n");
+      const isExclusive = second?.kind === "xor";
+      const object = isExclusive && first && check.exclusive.get(first);
+      return `${pick}.${isExclusive ? "exactlyOne" : "any"}([\n${branches}\n${inner}  ]${object ? `, ${objectConstant(object)}` : ""})`;
+    });
     for (const item of items) {
       if (item.kind === "action") lines.push(...action(item, pick));
       else if (item.kind === "return") {
@@ -392,6 +390,19 @@ export function generateModule(
     if (tests.length > 0) out.push(`${inner}}`);
     out.push(`${indentation}}`);
   };
+  const emitHeader = (
+    out: string[],
+    { kind, id, name, disabled, line }: EventNode | SectionNode,
+    indentation: string,
+  ): void => {
+    const header = [
+      ...(disabled ? ["disabled"] : []),
+      kind,
+      ...(id === undefined ? [] : [id]),
+      ...(name === undefined ? [] : [jsString(name)]),
+    ].join(" ");
+    out.push(`${indentation}// Line ${line}: ${header}${disabled ? ": it does not run." : ""}`);
+  };
   const emitEvent = (
     out: string[],
     event: EventNode,
@@ -400,17 +411,8 @@ export function generateModule(
     parent: string,
     owner: FunctionDeclarationNode | undefined,
   ): void => {
-    const header = [
-      ...(event.disabled ? ["disabled"] : []),
-      "event",
-      ...(event.id === undefined ? [] : [event.id]),
-      ...(event.name === undefined ? [] : [jsString(event.name)]),
-    ].join(" ");
-    if (event.disabled) {
-      out.push(`${indentation}// Line ${event.line}: ${header}: it does not run.`);
-      return;
-    }
-    out.push(`${indentation}// Line ${event.line}: ${header}`);
+    emitHeader(out, event, indentation);
+    if (event.disabled) return;
     emitBody(out, event.body, depth, indentation, parent, owner);
   };
 
@@ -451,9 +453,14 @@ export function generateModule(
   depthArgument = "1";
   const body: string[] = [];
   const indentation = "      ";
-  for (const item of sheet.items) {
+  /** The events of a section run as if they were in its place (docs/adr/0078). */
+  const emitItem = (item: SheetItem): void => {
     if (item.kind === "event") emitEvent(body, item, 1, indentation, "tick", undefined);
-  }
+    if (item.kind !== "section") return;
+    emitHeader(body, item, indentation);
+    if (!item.disabled) item.body.forEach(emitItem);
+  };
+  sheet.items.forEach(emitItem);
   const runs = body.some((line) => !line.trimStart().startsWith("//"));
   const run = runs
     ? [

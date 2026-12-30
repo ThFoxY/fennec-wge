@@ -214,7 +214,10 @@ describe("parsing and formatting or, for each and functions", () => {
     ["event\n  for Dot", "2:7 Write for each, then an object's name"],
     ["event\n  for each 3", '2:12 Expected an object\'s name, such as Gem or "Big coin"'],
     ["event\n  return 1", "2:3 return belongs to a function"],
-    ["event\n  function f()", "2:1 A function is declared at the top level, not inside an event"],
+    [
+      "event\n  function f()",
+      "2:1 A function is declared at the top level, not inside an event or a section",
+    ],
     [
       "function F()",
       "1:10 A function has a camelCase name: letters and digits, starting with a lower-case letter",
@@ -402,5 +405,55 @@ describe("running or, for each and functions", () => {
     await expect(
       play("function forever()\n  do forever()\n\nevent\n  do forever()"),
     ).rejects.toThrow("Event functions are nested more than 64 calls deep, at forever");
+  });
+});
+
+describe("xor lines", () => {
+  it("holds for the game when exactly one test holds", async () => {
+    log.length = 0;
+    const event = (...tests: string[]) =>
+      `event\n  when Console.${tests.join("\n  xor Console.")}\n  do Console.print("${tests.join(" ")}")\n`;
+    await play(
+      [
+        event("yes()", "no()"),
+        event("no()", "yes()"),
+        event("yes()", "yes()"),
+        event("no()", "no()"),
+        // Not "an odd number of tests".
+        event("yes()", "yes()", "yes()"),
+        event("no()", "no()", "yes()"),
+      ].join("\n"),
+    );
+    expect(log).toEqual(["yes() no()", "no() yes()", "no() no() yes()"]);
+  });
+
+  it("picks the instances of an object that exactly one test is true for", async () => {
+    const game = await play(`event
+  when Dot.atLeast(10)
+  xor Dot.x() >= 20
+  xor not Dot.atLeast(5)
+  do Dot.moveTo(99)
+`);
+    expect(game.world.query(Position).map((dot) => game.world.get(dot, Position)?.x)).toEqual([
+      99, 99, 20, 30,
+    ]);
+  });
+
+  it("writes them back, and refuses groups that mix or and xor, or what they are about", () => {
+    const text = "event\n  when Dot.atLeast(1)\n  xor not Dot.atLeast(2)\n";
+    expect(formatEventSheet(parseEventSheet(text).sheet)).toBe(text);
+    const mixed = "event\n  when Console.yes()\n  or Console.no()\n  xor Console.no()\n";
+    expect(issuesOf(mixed)).toEqual([
+      "4:3 One group has or lines, or xor lines, not both: start another group with when",
+    ]);
+    expect(issuesOf("event\n  xor Console.no()\n")).toEqual([
+      "2:3 An xor line comes right after a when line, or another xor line",
+    ]);
+    expect(
+      issuesOf("event\n  when Dot.atLeast(1)\n  xor Console.no()\n  xor Star.atLeast(1)\n"),
+    ).toEqual([
+      "3:7 The conditions joined by xor are all about the game, or all about one object, not about Dot and the game: use two events",
+      "4:7 The conditions joined by xor are all about the game, or all about one object, not about Dot and Star: use two events",
+    ]);
   });
 });

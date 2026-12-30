@@ -5,13 +5,20 @@ import {
   type FunctionDeclarationNode,
   formatEventLine,
 } from "@fennec-wge/compiler";
-import { CommentDialog, EventDialog, FunctionDialog } from "./event-dialogs.tsx";
+import {
+  CommentDialog,
+  EventDialog,
+  FunctionDialog,
+  type SectionChoice,
+  SectionDialog,
+} from "./event-dialogs.tsx";
 import {
   addBlock,
   addLine,
   changeEvent,
   commentAt,
   type Edited,
+  matchGroup,
   NEW_EVENT,
   readFunction,
   replaceItem,
@@ -19,8 +26,17 @@ import {
 } from "./event-edits.ts";
 import type { Statement } from "./event-line.ts";
 import type { SheetContext } from "./event-members.ts";
-import { type Item, itemAt, nodesOf, type Path } from "./event-tree.ts";
+import { pathKey, toPath } from "./event-rows.ts";
+import { isCondition, itemAt, nodesOf, type Path, toVisible } from "./event-tree.ts";
 import { LineDialog } from "./line-dialog.tsx";
+import {
+  addSection,
+  addSectionComment,
+  canMove,
+  changeSection,
+  moveToSection,
+  sectionsOf,
+} from "./section-edits.ts";
 
 /** What is open, and on what. */
 export type EventEditorDialogState =
@@ -33,10 +49,11 @@ export type EventEditorDialogState =
       readonly start?: Statement | undefined;
     }
   | { readonly kind: "event"; readonly path: Path; readonly isLoop?: boolean }
-  | { readonly kind: "comment"; readonly path: Path }
+  | { readonly kind: "comment"; readonly path: Path; readonly isNew?: boolean }
+  /** A new section, after what is selected or in another one. */
+  | { readonly kind: "newSection"; readonly after?: Path | undefined; readonly inside?: Path }
+  | { readonly kind: "section"; readonly path: Path }
   | { readonly kind: "function"; readonly path?: Path };
-
-const isTest = (item: Item) => item.kind === "condition" || item.kind === "or";
 
 /** The dialog that changes what is at a path. */
 export function dialogFor(sheet: EventSheet, path: Path): EventEditorDialogState | undefined {
@@ -47,13 +64,29 @@ export function dialogFor(sheet: EventSheet, path: Path): EventEditorDialogState
       return { kind: "comment", path };
     case "event":
       return { kind: "event", path };
+    case "section":
+      return { kind: "section", path };
     case "forEach":
       return { kind: "event", path: path.slice(0, -1), isLoop: true };
     case "functionDeclaration":
       return { kind: "function", path };
     default:
-      return { kind: "line", parent: path.slice(0, -1), path, isAction: !isTest(item) };
+      return { kind: "line", parent: path.slice(0, -1), path, isAction: !isCondition(item) };
   }
+}
+
+/** The sections of a sheet to choose from, without the one at a path and those inside it. */
+function sectionChoices(sheet: EventSheet, without?: Path): SectionChoice[] {
+  const names = new Map<string, string>();
+  for (const { path, section } of sectionsOf(sheet)) {
+    if (without !== undefined && pathKey(path.slice(0, without.length)) === pathKey(without)) {
+      continue;
+    }
+    const outer = names.get(pathKey(path.slice(0, -1)));
+    const name = toVisible(section.name);
+    names.set(pathKey(path), outer === undefined ? name : `${outer} / ${name}`);
+  }
+  return [...names].map(([key, name]) => ({ key, name }));
 }
 
 /** The function a path is in, if any. */
@@ -70,15 +103,13 @@ export function EventEditorDialog(props: {
   readonly error: string;
   /** Changes the sheet; false when the edit is refused. */
   readonly onChange: (action: (sheet: EventSheet) => Edited) => boolean;
-  readonly onRemove: (path: Path) => boolean;
+  readonly onRemove: (path: Path) => boolean | Promise<boolean>;
   readonly onClose: () => void;
 }) {
   const { shown } = props;
-  const item = shown.path && itemAt(props.sheet, shown.path);
-  const common = {
-    onClose: props.onClose,
-    onRemove: shown.path && (() => props.onRemove(shown.path as Path)),
-  };
+  const at = "path" in shown ? shown.path : undefined;
+  const item = at && itemAt(props.sheet, at);
+  const common = { onClose: props.onClose, onRemove: at && (() => props.onRemove(at)) };
   switch (shown.kind) {
     case "line": {
       const { parent, path } = shown;
@@ -91,15 +122,16 @@ export function EventEditorDialog(props: {
           line={item as EventLine | undefined}
           isAction={shown.isAction}
           start={shown.start}
-          canJoin={before.some(isTest)}
+          canJoin={before.some(isCondition)}
+          isNewEvent={parent === undefined}
           inFunction={functionAt(props.sheet, parent ?? [])}
           context={props.context}
-          onSubmit={(line) =>
+          onSubmit={(line, name) =>
             props.onChange((now) => {
-              if (path !== undefined) return replaceItem(now, path, line);
+              if (path !== undefined) return matchGroup(replaceItem(now, path, line));
               return parent === undefined
-                ? addBlock(now, { ...NEW_EVENT, body: [line] })
-                : addLine(now, parent, line);
+                ? addBlock(now, { ...NEW_EVENT, name: name.trim() || undefined, body: [line] })
+                : matchGroup(addLine(now, parent, line));
             })
           }
         />
@@ -114,7 +146,16 @@ export function EventEditorDialog(props: {
           error={props.error}
           event={item}
           objects={props.context.objects.map(({ name }) => name)}
-          onSubmit={(settings) => props.onChange((now) => changeEvent(now, shown.path, settings))}
+          sections={canMove(props.sheet, shown.path) ? sectionChoices(props.sheet) : []}
+          section={pathKey(shown.path.slice(0, -1))}
+          onSubmit={(settings, section) =>
+            props.onChange((now) => {
+              const { sheet } = changeEvent(now, shown.path, settings);
+              return canMove(sheet, shown.path)
+                ? moveToSection(sheet, shown.path, toPath(section))
+                : { sheet, path: shown.path };
+            })
+          }
         />
       ) : undefined;
     case "comment":
@@ -122,10 +163,57 @@ export function EventEditorDialog(props: {
         <CommentDialog
           error={props.error}
           onClose={common.onClose}
-          text={commentAt(props.sheet, shown.path)}
-          onSubmit={(comment) => props.onChange((now) => setComment(now, shown.path, comment))}
+          isNew={shown.isNew ?? false}
+          text={shown.isNew ? "" : commentAt(props.sheet, shown.path)}
+          hasColors={
+            shown.isNew ||
+            [undefined, "section"].includes(itemAt(props.sheet, shown.path.slice(0, -1))?.kind)
+          }
+          onSubmit={(comment) =>
+            props.onChange((now) =>
+              shown.isNew
+                ? addSectionComment(now, shown.path, comment)
+                : setComment(now, shown.path, comment),
+            )
+          }
         />
       );
+    case "newSection":
+      return (
+        <SectionDialog
+          {...common}
+          error={props.error}
+          section={undefined}
+          sections={sectionChoices(props.sheet)}
+          inside={pathKey(shown.inside ?? [])}
+          onSubmit={(settings, key) =>
+            props.onChange((now) => {
+              const inside = toPath(key);
+              const place = inside === undefined ? { after: shown.after } : { inside };
+              return addSection(now, settings, place);
+            })
+          }
+        />
+      );
+    case "section":
+      return item?.kind === "section" ? (
+        <SectionDialog
+          {...common}
+          error={props.error}
+          section={item}
+          sections={sectionChoices(props.sheet, shown.path)}
+          inside={pathKey(shown.path.slice(0, -1))}
+          onSubmit={(settings, key) =>
+            props.onChange((now) =>
+              moveToSection(
+                changeSection(now, shown.path, settings).sheet,
+                shown.path,
+                toPath(key),
+              ),
+            )
+          }
+        />
+      ) : undefined;
     case "function": {
       const previous = item?.kind === "functionDeclaration" ? item : undefined;
       return (

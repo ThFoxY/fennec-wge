@@ -15,6 +15,7 @@ import { addEventIds, formatEventSheet } from "./format-sheet.ts";
 import { generateModule, type ModuleLanguage } from "./generate.ts";
 import type { EventSheetIssue } from "./issues.ts";
 import { parseEventSheet } from "./parse.ts";
+import { unknownIcons } from "./section-icons.ts";
 
 /** The text of the project's shared functions (docs/adr/0060). */
 export interface SharedFunctions {
@@ -63,7 +64,7 @@ export function compileEventSheet(text: string, options: CompileOptions): Compil
 export interface EventSheetCheck {
   readonly issues: readonly EventSheetIssue[];
   /**
-   * The canonical text, with an ID for every event, or undefined when a syntax mistake
+   * The canonical text, with an ID for every event and section, or undefined when a syntax mistake
    * prevents formatting.
    */
   readonly formatted: string | undefined;
@@ -100,7 +101,7 @@ export function checkEventSheet(
   };
   const names = checkNames(parsed.sheet, context, nameOptions);
   return {
-    issues: sortIssues(names.issues),
+    issues: sortIssues([...names.issues, ...unknownIcons(parsed.sheet)]),
     formatted: formatEventSheet(addEventIds(parsed.sheet, newId)),
   };
 }

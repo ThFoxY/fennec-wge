@@ -13,7 +13,10 @@ Decisions: [ADR-0052](../adr/0052-event-text-syntax.md) (syntax),
 [ADR-0056](../adr/0056-typed-variables-in-three-scopes.md) (variables),
 [ADR-0057](../adr/0057-expressions-in-event-sheets.md) (expressions),
 [ADR-0059](../adr/0059-or-lines-and-for-each-loops.md) (`or` lines and `for each`),
-[ADR-0060](../adr/0060-event-functions.md) (functions).
+[ADR-0060](../adr/0060-event-functions.md) (functions),
+[ADR-0078](../adr/0078-event-sections.md) (sections),
+[ADR-0079](../adr/0079-xor-lines.md) (`xor` lines),
+[ADR-0080](../adr/0080-event-titles-and-comments.md) (names and comments).
 
 ## An example
 
@@ -60,11 +63,21 @@ frame: drag one to change the order. `Gem.isNear(Fennec, 12)` reads "is within 1
 the pictures of the two objects; point at a picture to see its name. The numbers of the events
 follow their order, and are not in the file.
 
+[Sections](#sections) group events under a bar that folds. **New section** asks for a name, an
+icon and two colors, which the numbers of its events take. The "…" of a section, or a right click
+on it, adds an event, a section or a comment inside, turns the section off, or removes it with or
+without its events. To put an event in a section, drag it by its handle, or choose the section in
+the settings of the event. What is folded stays on your device: it is not in the project.
+
 - **Add** a condition or an action with menus: choose an object or a built-in, then what it
   does, then the values. **Compare values**, **Change a variable** and **Call a function** are
   in the same menu.
 - **Values** are written as in the file, such as `Fennec.x() + 8`; a menu inserts variables and
   values. A text needs no quotes, unless you choose to calculate it.
+- **and, or, xor:** the word before a condition says how it joins those above. Click it to
+  change it. A bracket shows the conditions of one group.
+- **Comments** between events can have colors. The editor warns when the text would be hard to
+  read.
 - **Double-click** a value to change it in its place, or the rest of a line to change all of it.
 - **Edit as text** opens any line as the file writes it.
 - **Keys:** the arrows go from line to line, Enter changes a line, F2 its first value in
@@ -82,12 +95,14 @@ follow their order, and are not in the file.
 | `when not Owner.condition(values)` | The opposite condition                                                     |
 | `when a < b`                       | A comparison: `=`, `!=`, `<`, `<=`, `>` or `>=`                            |
 | `or [not] test`                    | Another test for the `when` line above: [or lines](#or-lines)              |
+| `xor [not] test`                   | The same, when only one test may hold: [xor lines](#xor-lines)             |
 | `for each Owner`                   | Runs the event once per picked instance: [loops](#for-each-loops)          |
 | `do Owner.action(values)`          | An action of the event above                                               |
 | `do scene.score += 10`             | Changes a variable: `=`, `+=` or `-=`                                      |
 | `do addScore(10)`                  | Calls a [function](#functions)                                             |
 | `function name(p: type): type`     | Declares a function, at the top level                                      |
 | `return [value]`                   | Ends a function, with the value it gives                                   |
+| `section [id] "name"`              | Groups events: [sections](#sections)                                       |
 | `# text`                           | A comment, on its own line                                                 |
 
 - **Indentation:** two spaces per level, never tabs. Conditions and actions are indented
@@ -102,8 +117,10 @@ follow their order, and are not in the file.
   for a quote, `\\` for a backslash and `\n` for a new line), `true` and `false`, or an
   [expression](#variables-and-expressions).
 - **Comments** belong to the line that comes after them: `fennec format` indents them like
-  it, so a comment under the last action of an event moves above the next event.
-- **IDs:** each event gets a stable 12-character ID. Leave it out when you write an event
+  it, so a comment under the last action of an event moves above the next event. A comment left
+  last in a section stays there. A comment may start with two colors, for the background and the
+  text, that the editor shows: `# [#3f5a3f #f4f2ea] Three lives.`
+- **IDs:** each event and each section gets a stable 12-character ID. Leave it out when you write an event
   by hand: `fennec format` adds it. Never copy an ID to another event.
 
 `fennec check` reports every mistake at its line and column; `fennec format` writes the
@@ -194,6 +211,45 @@ event "Walk right"
 - A test that holds without picking an object, such as a key being held, leaves that
   object's instances as they were.
 - When no test holds, the event stops.
+
+## Xor lines
+
+`xor` joins tests like `or`, but the group holds when **exactly one** of them does: left or
+right, not both.
+
+```text
+event "Walk"
+  when Keyboard.keyHeldByPosition("ArrowLeft")
+  xor Keyboard.keyHeldByPosition("ArrowRight")
+  do Fennec.playAnimation("run")
+```
+
+- With three tests or more, still only one may hold.
+- The tests are all about the game, such as keys, or all about the same object. The group then
+  picks the instances for which exactly one test is true. It does not change what is picked of
+  other objects, such as `Fennec` in `Gem.isNear(Fennec, 12)`.
+- A group has `or` lines or `xor` lines, not both.
+
+## Sections
+
+A section groups events under a name, with an icon and two colors if you like. What is indented
+under it belongs to it: events, comments and other sections.
+
+```text
+section "Gems" icon gem colors #6b5430 #f4f2ea
+  event "Collect a gem"
+    when Gem.isNear(Fennec, 12)
+    do Gem.destroy()
+```
+
+- **It changes nothing in the game.** Events run in the order of the sheet, and picking does not
+  pass through sections.
+- `disabled section` turns off everything inside it. Its events keep their own state for when it
+  is turned on again.
+- A section is at the top level or in another section, never in an event or a function.
+  Functions stay outside sections.
+- The colors are the background, then the text, written `#rrggbb`. The icons are those the editor
+  offers; `fennec check` warns about another name.
 
 ## For each loops
 

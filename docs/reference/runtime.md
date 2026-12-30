@@ -292,6 +292,9 @@ leaves every picking at once.
 
 - `picking.any(branches)` runs the tests of an `or` group, each from the same picking,
   and keeps the union of the instances they picked, in creation order.
+- `picking.exactlyOne(branches, objectId)` does the same for an `xor` group: it keeps the
+  instances of the object that exactly one test picked. Without an object, it holds when
+  exactly one test does.
 - `picking.eachInstance(objectId)` gives one picking per picked instance, for a
   `for each` loop, skipping instances destroyed meanwhile.
 - `picking.only(objectId, entity)` is the picking a function gets when it is called for

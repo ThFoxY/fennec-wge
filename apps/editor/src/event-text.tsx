@@ -3,7 +3,7 @@ import { For } from "solid-js";
 import { toVisible } from "./event-tree.ts";
 
 const FIRST_WORDS =
-  /^(\s*)(#.*|(?:disabled )?event\b|function\b|(?:when|or)\b(?: not\b)?|do\b|for each\b|return\b)?(.*)$/;
+  /^(\s*)(#.*|(?:disabled )?(?:event|section)\b|function\b|(?:when|or|xor)\b(?: not\b)?|do\b|for each\b|return\b)?(.*)$/;
 const STRINGS = /("(?:\\.|[^"\\])*")/;
 
 /** The text of a sheet, with the number of each line. */

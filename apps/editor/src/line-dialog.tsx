@@ -14,7 +14,7 @@ import {
   toDraft,
 } from "./event-line.ts";
 import type { SheetContext } from "./event-members.ts";
-import { toVisible } from "./event-tree.ts";
+import { isCondition, toVisible } from "./event-tree.ts";
 import { CheckField } from "./fields.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 import { ProjectStorageError } from "./project-storage.ts";
@@ -27,14 +27,16 @@ export function LineDialog(props: {
   readonly isAction: boolean;
   /** What a new line starts from; nothing chosen when undefined. */
   readonly start?: Statement | undefined;
-  /** True when a condition comes before: this one may be joined to it with or. */
+  /** True when a condition comes before: this one may be joined to it with or, or xor. */
   readonly canJoin: boolean;
+  /** True for the first condition of a new event, which may have a name too. */
+  readonly isNewEvent: boolean;
   /** The function the line is in, if any. */
   readonly inFunction: FunctionDeclarationNode | undefined;
   readonly context: SheetContext;
   readonly error: string;
-  readonly onSubmit: (line: EventLine) => boolean;
-  readonly onRemove: (() => boolean) | undefined;
+  readonly onSubmit: (line: EventLine, name: string) => boolean;
+  readonly onRemove: (() => boolean | Promise<boolean>) | undefined;
   readonly onClose: () => void;
 }) {
   // The dialog is made anew for each line: what it starts from does not change.
@@ -55,6 +57,7 @@ export function LineDialog(props: {
   const [draft, setDraft] = createSignal<LineDraft>(opened ?? first);
   const [asText, setAsText] = createSignal(opened === undefined);
   const [text, setText] = createSignal(line === undefined ? "" : formatEventLine(line));
+  const [name, setName] = createSignal("");
   const [mistake, setMistake] = createSignal("");
 
   const statement = () => draft().statement;
@@ -67,9 +70,9 @@ export function LineDialog(props: {
   /** Reads the text of a line of the kind this dialog is for. */
   const readOwn = (written: string): EventLine => {
     const read = readLine(written);
-    if ((read.kind === "condition" || read.kind === "or") !== isAction) return read;
+    if (isCondition(read) !== isAction) return read;
     throw new ProjectStorageError(
-      isAction ? "An action starts with do" : "A condition starts with when, or with or",
+      isAction ? "An action starts with do" : "A condition starts with when, or or xor",
     );
   };
   const toMenus = () => {
@@ -90,7 +93,7 @@ export function LineDialog(props: {
     try {
       const read = readOwn(asText() ? text() : draftText(draft()));
       setMistake("");
-      return props.onSubmit(read);
+      return props.onSubmit(read, name());
     } catch (error) {
       setMistake(error instanceof Error ? error.message : String(error));
       return false;
@@ -129,11 +132,14 @@ export function LineDialog(props: {
             Joined to the condition above with
             <select
               onChange={(event) => {
-                const keyword = event.currentTarget.value as "when" | "or";
+                const keyword = event.currentTarget.value as "when" | "or" | "xor";
                 setDraft((now) => ({ ...now, keyword }));
               }}
             >
-              <Options of={{ when: "and", or: "or" }} value={draft().keyword} />
+              <Options
+                of={{ when: "and", or: "or", xor: "xor: exactly one of them" }}
+                value={draft().keyword}
+              />
             </select>
           </label>
         </Show>
@@ -165,6 +171,16 @@ export function LineDialog(props: {
             <code>{toVisible(canonicalLine(draftText(draft())) ?? draftText(draft()))}</code>
           </p>
         </Show>
+      </Show>
+      <Show when={props.isNewEvent}>
+        <label>
+          Name of the event, if you want one
+          <input
+            type="text"
+            value={name()}
+            onInput={(event) => setName(event.currentTarget.value)}
+          />
+        </label>
       </Show>
       <button type="button" class="link" onClick={() => (asText() ? toMenus() : toText())}>
         {asText() ? "Edit with menus" : "Edit as text"}

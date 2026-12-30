@@ -6,6 +6,7 @@ import "./frame.css";
 import "./folders.css";
 import "./events.css";
 import "./event-lines.css";
+import "./event-sections.css";
 import "./new-project.css";
 import "./home.css";
 

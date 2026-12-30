@@ -67,6 +67,11 @@ export const PROBLEM_CODES = {
     summary:
       "An event sheet uses an object, condition or action that does not exist, or a built-in name that an object also has.",
   },
+  "unknown-icon": {
+    severity: "warning",
+    fixable: false,
+    summary: "A section of events has an icon that the editor does not have.",
+  },
   "file-name-mismatch": {
     severity: "error",
     fixable: true,

@@ -21,8 +21,6 @@ const isSamePhrase = (one: Phrase, other: Phrase): boolean =>
 export function PhraseRow(props: {
   readonly line: EventLine | ForEachNode;
   readonly path: Path;
-  /** What joins a condition to those above. */
-  readonly word?: "and" | "or" | undefined;
   readonly view: EventView;
 }) {
   const [field, setField] = createSignal<ValueField | undefined>(undefined);
@@ -88,9 +86,6 @@ export function PhraseRow(props: {
   };
   const Sentence = () => (
     <>
-      <Show when={props.word}>
-        <span class="word">{props.word}</span>{" "}
-      </Show>
       <Show when={isNegated()}>
         <span class="word not">not</span>{" "}
       </Show>

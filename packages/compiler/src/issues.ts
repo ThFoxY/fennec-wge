@@ -7,7 +7,7 @@ import type { ProblemCode } from "@fennec-wge/format";
 /** The problem codes an event sheet can have. */
 export type EventSheetIssueCode = Extract<
   ProblemCode,
-  "event-syntax" | "event-reference" | "invalid-value" | "duplicate-id"
+  "event-syntax" | "event-reference" | "invalid-value" | "duplicate-id" | "unknown-icon"
 >;
 
 /** One mistake in an event sheet, at its line and column. */

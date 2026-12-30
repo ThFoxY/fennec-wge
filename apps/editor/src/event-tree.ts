@@ -1,13 +1,16 @@
 /**
  * Finding and changing the nodes of an event sheet (docs/adr/0075). A path gives the place of
- * an item: its index in the sheet, then in the body of each event it is in.
+ * an item: its index in the sheet, then in the body of each section or event it is in.
  */
 import type {
   BodyItem,
   CommentNode,
+  ConditionNode,
   EventNode,
   EventSheet,
   FunctionDeclarationNode,
+  OrNode,
+  SectionNode,
   SheetItem,
 } from "@fennec-wge/compiler";
 
@@ -61,10 +64,21 @@ export function toUnits(nodes: readonly Item[]): Unit[] {
   return units;
 }
 
-export const isBlock = (item: Item | undefined): item is EventNode | FunctionDeclarationNode =>
-  item?.kind === "event" || item?.kind === "functionDeclaration";
+/** What holds other items. */
+export type Block = EventNode | FunctionDeclarationNode | SectionNode;
 
-/** The nodes a path is in: those of the sheet, or of the body of an event. */
+export const isBlock = (item: Item | undefined): item is Block =>
+  item?.kind === "event" || item?.kind === "functionDeclaration" || item?.kind === "section";
+
+/** True for a condition, first of its group or joined to those above it. */
+export const isCondition = (item: Item | undefined): item is ConditionNode | OrNode =>
+  item?.kind === "condition" || isJoined(item);
+
+/** True for a condition joined with `or` or `xor` to those above it. */
+export const isJoined = (item: Item | undefined): item is OrNode =>
+  item?.kind === "or" || item?.kind === "xor";
+
+/** The nodes a path is in: those of the sheet, or of the body of a section or an event. */
 export function nodesOf(sheet: EventSheet, container: Path): readonly Item[] {
   let nodes: readonly Item[] = sheet.items;
   for (const index of container) {
@@ -88,9 +102,7 @@ export function changeNodes(
     const [index, ...rest] = path;
     if (index === undefined) return change(nodes);
     return nodes.map((node, position) =>
-      position === index && isBlock(node)
-        ? { ...node, body: at(node.body, rest) as readonly BodyItem[] }
-        : node,
+      position === index && isBlock(node) ? ({ ...node, body: at(node.body, rest) } as Item) : node,
     );
   };
   return { items: at(sheet.items, container) as readonly SheetItem[] };

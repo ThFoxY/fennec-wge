@@ -1,5 +1,6 @@
 /** The panel of the event selected: its conditions, and its actions in the order they run. */
 import { createSignal, For, Show } from "solid-js";
+import { colorStyle } from "./event-colors.ts";
 import { Tests } from "./event-grid.tsx";
 import { type BlockRow, titleOf } from "./event-rows.ts";
 import { type Path, toVisible } from "./event-tree.ts";
@@ -53,7 +54,10 @@ function Selected(props: {
   return (
     <>
       <header>
-        <span class="event-badge">
+        <span
+          class={`event-badge ${props.row.colors ? "colored" : ""}`}
+          style={colorStyle(props.row.colors)}
+        >
           <Show when={props.row.number} fallback={<Icon name="square-function" />}>
             {props.row.number}
           </Show>
@@ -62,6 +66,7 @@ function Selected(props: {
           <h2>{toVisible(title())}</h2>
           <p class="detail">
             {isEvent() ? "Event" : "Function"}
+            {props.row.section ? `, in the section ${toVisible(props.row.section.name)}` : ""}
             {props.row.isOff ? ", does not run" : ""}
           </p>
         </div>

@@ -49,7 +49,7 @@ describe("rowsOf", () => {
       rows.map((row) => [
         row.path.join("."),
         row.depth,
-        row.kind === "comment" ? row.comment : titleOf(row),
+        row.kind === "block" ? titleOf(row) : row.kind === "comment" && row.comment,
       ]),
     ).toEqual([
       ["0", 0, "About the level."],
