@@ -21,6 +21,7 @@ import {
   scenePaths,
 } from "@fennec-wge/format";
 import { editNamed, editNamedObject, type NewScene } from "./create-project.ts";
+import { folderPaths, settleFolders } from "./folders.ts";
 import { freeImagePath } from "./image-import.ts";
 import { editProject, type OpenProject, setImage } from "./open-project.ts";
 import { ProjectStorageError } from "./project-storage.ts";
@@ -64,7 +65,8 @@ function keepOwnVariables({ variables = {}, ...instance }: Instance, rows: reado
 }
 
 /** What the user may change in an object. */
-export interface ObjectChange extends Pick<ObjectDefinition, "name" | "properties" | "behaviors"> {
+export interface ObjectChange
+  extends Pick<ObjectDefinition, "name" | "folder" | "properties" | "behaviors"> {
   readonly variables: readonly VariableRow[];
   /** New names of its animations, by the names they had. */
   readonly renamedAnimations?: ReadonlyMap<string, string>;
@@ -87,7 +89,7 @@ export function changeObject(
     const renamed = renameInEvents(project, {
       object: { name, to: change.name, variables: renamedVariables, keys: { animations } },
     });
-    return {
+    const changed = {
       ...renamed,
       objects: project.objects.map((object) =>
         object.id === objectId ? { ...object, ...change, variables } : object,
@@ -99,6 +101,7 @@ export function changeObject(
         ),
       })),
     };
+    return settleFolders(changed, folderPaths(project));
   });
 }
 
@@ -181,25 +184,40 @@ function eventUses(open: OpenProject, project: Project, name: string): string[] 
   );
 }
 
+/** Takes objects and their instances out. Refuses when events use one, and says where. */
+export function withoutObjects(
+  open: OpenProject,
+  project: Project,
+  objects: readonly ObjectDefinition[],
+): Project {
+  const used = objects.flatMap(({ name }) => {
+    const uses = eventUses(open, project, name);
+    return uses.length === 0 ? [] : [{ name, uses }];
+  });
+  if (used.length > 0) {
+    const names = list(used.map(({ name }) => name));
+    const uses = list([...new Set(used.flatMap((one) => one.uses))]);
+    throw new ProjectStorageError(
+      `Events use ${names}, so ${used.length === 1 ? "it" : "they"} cannot be removed. Change them first: ${uses}`,
+    );
+  }
+  const removed = new Set(objects.map(({ id }) => id));
+  return {
+    ...project,
+    objects: project.objects.filter(({ id }) => !removed.has(id)),
+    scenes: project.scenes.map((scene) => ({
+      ...scene,
+      instances: scene.instances.filter(({ objectId }) => !removed.has(objectId)),
+    })),
+  };
+}
+
 /** Removes an object and its instances. Refuses one that events use, and says where. */
 export function removeObject(open: OpenProject, objectId: string): OpenProject {
-  const { name } = objectOf(open.project, objectId);
-  return editProject(open, (project) => {
-    const uses = eventUses(open, project, name);
-    if (uses.length > 0) {
-      throw new ProjectStorageError(
-        `Events use ${name}, so it cannot be removed. Change them first: ${list(uses)}`,
-      );
-    }
-    return {
-      ...project,
-      objects: project.objects.filter(({ id }) => id !== objectId),
-      scenes: project.scenes.map((scene) => ({
-        ...scene,
-        instances: scene.instances.filter((instance) => instance.objectId !== objectId),
-      })),
-    };
-  });
+  const object = objectOf(open.project, objectId);
+  return editProject(open, (project) =>
+    settleFolders(withoutObjects(open, project, [object]), folderPaths(project)),
+  );
 }
 
 /**

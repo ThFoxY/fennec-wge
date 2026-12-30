@@ -35,6 +35,15 @@ import {
 } from "./create-project.ts";
 import { EventEditor } from "./event-editor.tsx";
 import type { EventLayout } from "./event-tools.tsx";
+import { type EditedFolder, FolderDialog } from "./folder-dialog.tsx";
+import {
+  moveObject,
+  objectsWithin,
+  removeFolder,
+  removeFolderWithContent,
+  setFolder,
+} from "./folder-edits.ts";
+import { folderPaths } from "./folders.ts";
 import { Home } from "./home.tsx";
 import { Icon, IconButton } from "./icon.tsx";
 import { type EditedImage, ImageDialog } from "./image-dialog.tsx";
@@ -108,6 +117,8 @@ export function App() {
   /** The scene or object whose settings are open, as it was when they opened. */
   const [sceneSettings, setSceneSettings] = createSignal<ProjectScene | undefined>(undefined);
   const [objectSettings, setObjectSettings] = createSignal<ObjectDefinition | undefined>(undefined);
+  /** The folder being created or changed. */
+  const [folder, setFolderDialog] = createSignal<EditedFolder | undefined>(undefined);
   const [view, setView] = createSignal<View>("scene");
   const [eventLayout, setEventLayout] = createSignal<EventLayout>("grid");
   const [inEvents, setInEvents] = createSignal(false);
@@ -119,7 +130,7 @@ export function App() {
   /** A dialog shows its own errors, over the window. */
   const inDialog = () =>
     inEvents() ||
-    [edited(), creating(), sceneSettings(), objectSettings(), playing(), pictured()].some(
+    [edited(), creating(), sceneSettings(), objectSettings(), playing(), pictured(), folder()].some(
       (what) => what !== undefined,
     );
 
@@ -464,6 +475,38 @@ export function App() {
     );
   };
 
+  const editFolder = (edited: EditedFolder) => {
+    if (isRefused()) return;
+    setError("");
+    setFolderDialog(edited);
+  };
+
+  const removeFolderAfter = async (path: string, withContent: boolean) => {
+    const name = toPrintable(path);
+    if (!withContent) {
+      if (edit((current) => removeFolder(current, path))) setStatus(`Deleted the folder ${name}`);
+      return;
+    }
+    const names = objectsWithin(open()?.project ?? { objects: [] }, path).map((object) =>
+      toPrintable(object.name),
+    );
+    const more = names.length > 10 ? ` and ${names.length - 10} more` : "";
+    const count = `${names.length} object${names.length === 1 ? "" : "s"}`;
+    const content = names.length === 0 ? "" : `: ${names.slice(0, 10).join(", ")}${more}`;
+    await removeAfter(
+      `Delete the folder "${name}" with its ${count}${content}? Their instances go too. Undo brings everything back.`,
+      (current) => removeFolderWithContent(current, path),
+      name,
+    );
+  };
+
+  const putInFolder = (id: string, path: string) => {
+    const before = open();
+    if (!edit((current) => moveObject(current, id, path)) || open() === before) return;
+    const name = open()?.project?.objects.find((object) => object.id === id)?.name ?? "";
+    setStatus(path === "" ? `Moved ${name} to the top level` : `Moved ${name} to ${path}`);
+  };
+
   const reorderScene = (id: string, place: number) => {
     const before = open();
     if (!edit((current) => moveScene(current, id, place)) || open() === before) return;
@@ -609,6 +652,9 @@ export function App() {
                       startCreating(image === undefined ? "label" : toEdited(image))
                     }
                     onEditObject={editObject}
+                    onMoveObject={putInFolder}
+                    onEditFolder={editFolder}
+                    onRemoveFolder={removeFolderAfter}
                   />
                 )}
               </Show>
@@ -765,6 +811,19 @@ export function App() {
           />
         )}
       </Show>
+      <Show when={folder()} keyed>
+        {(shown) => (
+          <FolderDialog
+            folder={shown}
+            folders={folderPaths(open()?.project ?? { objects: [] })}
+            error={error()}
+            onClose={() => setFolderDialog((now) => (now === shown ? undefined : now))}
+            onSubmit={(chosen) =>
+              edit((current) => setFolder(current, chosen, shown.isNew ? undefined : shown.path))
+            }
+          />
+        )}
+      </Show>
       <Show when={creating() === "label"}>
         <LabelDialog error={error()} onClose={() => stopCreating("label")} onSubmit={newLabel} />
       </Show>
@@ -802,6 +861,7 @@ export function App() {
           <ObjectSettingsDialog
             object={shown}
             images={shownImages()}
+            folders={folderPaths(open()?.project ?? { objects: [] })}
             error={error()}
             onClose={() => {
               if (objectSettings() === shown) showSettings();

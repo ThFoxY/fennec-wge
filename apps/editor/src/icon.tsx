@@ -29,6 +29,7 @@ import film from "./icons/film.svg?raw";
 import flipVertical2 from "./icons/flip-vertical-2.svg?raw";
 import folder from "./icons/folder.svg?raw";
 import folderOpen from "./icons/folder-open.svg?raw";
+import folderPlus from "./icons/folder-plus.svg?raw";
 import folderSearch from "./icons/folder-search.svg?raw";
 import footprints from "./icons/footprints.svg?raw";
 import gamepad2 from "./icons/gamepad-2.svg?raw";
@@ -120,6 +121,7 @@ const ICONS = {
   "flip-vertical-2": flipVertical2,
   folder,
   "folder-open": folderOpen,
+  "folder-plus": folderPlus,
   "folder-search": folderSearch,
   footprints,
   "gamepad-2": gamepad2,

@@ -30,6 +30,7 @@ export interface AnimationRow extends NamedRow {
 /** What the dialog changes. Which fields count depends on the type of the object. */
 export interface ObjectDraft {
   readonly name: string;
+  readonly folder: string;
   readonly behaviors: readonly BehaviorDefinition[];
   readonly variables: readonly VariableRow[];
   /** Of an Active. */
@@ -58,10 +59,11 @@ export function isTooLarge({ type, properties, variables }: ObjectDefinition): b
 
 /** Starts from an object of a project without errors: its plugin accepted its properties. */
 export function toDraft(object: ObjectDefinition): ObjectDraft {
-  const { name, type, properties, behaviors, variables } = object;
+  const { name, folder, type, properties, behaviors, variables } = object;
   const active = type === "fennec.active" ? (properties as unknown as ActiveValue) : undefined;
   return {
     name,
+    folder,
     behaviors,
     variables: toRows(variables),
     animations: Object.entries(active?.animations ?? {}).map(([from, animation]) => ({
@@ -81,9 +83,9 @@ export function toChange(
   draft: ObjectDraft,
   { type, properties }: Pick<ObjectDefinition, "type" | "properties">,
 ): ObjectChange {
-  const { animations, behaviors, variables, picture, start } = draft;
+  const { folder, animations, behaviors, variables, picture, start } = draft;
   const name = draft.name.trim();
-  const change = { name, behaviors, variables };
+  const change = { name, folder, behaviors, variables };
   if (type === "fennec.backdrop" && picture !== undefined) {
     return { ...change, properties: toJson(picture) };
   }

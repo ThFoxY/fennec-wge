@@ -56,9 +56,10 @@ function reopen(texts: Map<string, string>) {
 function change(open: OpenProject, values: Partial<ObjectChange>, id = COIN): OpenProject {
   const object = open.project?.objects.find((candidate) => candidate.id === id);
   if (object === undefined) throw new Error("The sample has this object");
-  const { name, properties, behaviors, variables } = object;
+  const { name, folder, properties, behaviors, variables } = object;
   return changeObject(open, id, {
     name,
+    folder,
     properties,
     behaviors,
     variables: toRows(variables),
@@ -269,6 +270,8 @@ describe("removeObject", () => {
     const after = removeObject(open, COIN);
     expect(after.problems).toEqual([]);
     expect(changed(open, after)).toEqual([
+      // Its folder stays, now empty.
+      "folders/items.folder.json",
       "objects/coin.object.json",
       "scenes/level-1/instances.jsonl",
     ]);
